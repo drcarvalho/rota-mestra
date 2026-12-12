@@ -3,6 +3,7 @@ import {
     checkRateLimit,
     isOriginAllowed,
     parsePositiveIntEnv,
+    parseRequestBody,
     readJsonCache,
     writeJsonCache
 } from './_upstash.js';
@@ -16,18 +17,6 @@ const EDGE_CACHE_HEADER = 'public, s-maxage=3600, stale-while-revalidate=86400';
 const ALLOWED_SERVICES = new Set(['route', 'table', 'trip']);
 const COORDS_PATTERN = /^-?\d+(?:\.\d+)?,-?\d+(?:\.\d+)?(?:;-?\d+(?:\.\d+)?,-?\d+(?:\.\d+)?)+$/;
 const MAX_COORDS_POINTS = 120;
-
-const parseBody = async (req) => {
-    if (req.body && typeof req.body === 'object') return req.body;
-    if (typeof req.body === 'string') {
-        try {
-            return JSON.parse(req.body);
-        } catch {
-            return {};
-        }
-    }
-    return {};
-};
 
 const buildQueryParams = (service, input) => {
     const params = new URLSearchParams();
@@ -77,7 +66,7 @@ export default async function handler(req, res) {
         return;
     }
 
-    const input = req.method === 'POST' ? await parseBody(req) : (req.query || {});
+    const input = req.method === 'POST' ? await parseRequestBody(req) : (req.query || {});
     const service = String(input.service || '').trim().toLowerCase();
     const coords = String(input.coords || '').trim();
 

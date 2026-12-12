@@ -1,6 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import Button from '../ui/Button';
+import { useModalAccessibility } from '../../hooks/useModalAccessibility';
 
 const MAPPER_FIELDS = [
     { key: 'address', label: 'Endereço / Logradouro *' },
@@ -18,19 +19,13 @@ const MAPPER_FIELDS = [
 
 const ColumnMapperModal = ({ inspection, onApply, onCancel }) => {
     const [mapping, setMapping] = useState(() => ({ ...(inspection?.suggestedMapping || {}) }));
+    const modalRef = useRef(null);
 
     useEffect(() => {
         setMapping({ ...(inspection?.suggestedMapping || {}) });
     }, [inspection]);
 
-    useEffect(() => {
-        if (!inspection) return undefined;
-        const onKeyDown = (e) => {
-            if (e.key === 'Escape') onCancel();
-        };
-        window.addEventListener('keydown', onKeyDown);
-        return () => window.removeEventListener('keydown', onKeyDown);
-    }, [inspection, onCancel]);
+    useModalAccessibility(Boolean(inspection), onCancel, modalRef);
 
     if (!inspection) return null;
 
@@ -54,7 +49,7 @@ const ColumnMapperModal = ({ inspection, onApply, onCancel }) => {
                 if (e.target === e.currentTarget) onCancel();
             }}
         >
-            <div className="sheet-modal sheet-modal-lg">
+            <div className="sheet-modal sheet-modal-lg" ref={modalRef} tabIndex={-1}>
                 <div className="sheet-handle" aria-hidden="true" />
                 <div className="sheet-modal-head">
                     <h3 className="sheet-modal-title">

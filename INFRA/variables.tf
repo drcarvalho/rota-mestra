@@ -4,6 +4,12 @@ variable "proxmox_api_url" {
   default     = "https://192.168.15.125:8006/"
 }
 
+variable "proxmox_tls_insecure" {
+  description = "Skip TLS certificate verification for self-signed Proxmox endpoints"
+  type        = bool
+  default     = false
+}
+
 variable "pm_token_id" {
   description = "The ID for the Proxmox API token"
   type        = string

@@ -1,12 +1,13 @@
 const NOMINATIM_URL = 'https://nominatim.openstreetmap.org/search';
-import { buildPinKey } from './navigation';
+import { buildPinKey } from './navigation.js';
 
-const BACKEND_ENDPOINT = (import.meta.env.VITE_GEOCODE_API_URL || '/api/geocode').trim();
-const PINS_ENDPOINT = (import.meta.env.VITE_PINS_API_URL || '/api/pins').trim();
+const BACKEND_ENDPOINT = (import.meta?.env?.VITE_GEOCODE_API_URL || '/api/geocode').trim();
+const PINS_ENDPOINT = (import.meta?.env?.VITE_PINS_API_URL || '/api/pins').trim();
 const CACHE_KEY = 'geocode_cache_v4';
 const LEGACY_CACHE_KEY = 'geocode_cache_v3';
+const MANUAL_PINS_KEY = 'manual_pins_v1';
 const CACHE_LIMIT = 3000;
-const DEFAULT_LOCALITY_HINT = (import.meta.env.VITE_DEFAULT_CITY_HINT || '').trim();
+const DEFAULT_LOCALITY_HINT = (import.meta?.env?.VITE_DEFAULT_CITY_HINT || '').trim();
 const DEFAULT_CITY_TOKEN = DEFAULT_LOCALITY_HINT.split(',')[0].trim().toLowerCase();
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -83,6 +84,35 @@ const savePersistentCache = (cache) => {
     }
 };
 
+const loadLocalManualPins = () => {
+    const pins = new Map();
+    if (typeof localStorage === 'undefined') return pins;
+    try {
+        const raw = localStorage.getItem(MANUAL_PINS_KEY);
+        if (!raw) return pins;
+        const parsed = JSON.parse(raw);
+        if (!Array.isArray(parsed)) return pins;
+        parsed.forEach(([entryKey, entryVal]) => {
+            if (entryKey && entryVal && Number.isFinite(entryVal.lat) && Number.isFinite(entryVal.lon)) {
+                pins.set(entryKey, entryVal);
+            }
+        });
+    } catch {
+        // ignore corrupted storage
+    }
+    return pins;
+};
+
+const saveLocalManualPins = (pins) => {
+    try {
+        if (typeof localStorage === 'undefined') return;
+        const serialized = JSON.stringify(Array.from(pins.entries()).slice(-CACHE_LIMIT));
+        localStorage.setItem(MANUAL_PINS_KEY, serialized);
+    } catch {
+        // noop
+    }
+};
+
 export const clearGeocodeCache = () => {
     try {
         if (typeof localStorage === 'undefined') return;
@@ -116,7 +146,6 @@ export const lookupSharedManualPins = async (items) => {
 
 export const saveManualPin = async (item, coords) => {
     if (!item || !coords || !Number.isFinite(coords.lat) || !Number.isFinite(coords.lon)) return false;
-    const cache = loadPersistentCache();
     const record = {
         lat: Number(coords.lat.toFixed(6)),
         lon: Number(coords.lon.toFixed(6)),
@@ -127,11 +156,13 @@ export const saveManualPin = async (item, coords) => {
         approximate: false,
         source: 'manual-pin'
     };
-    const itemKey = buildItemCacheKey(item);
-    if (itemKey) cache.set(itemKey, record);
-    savePersistentCache(cache);
-
     const pinKey = buildPinKey(item);
+    const itemKey = buildItemCacheKey(item);
+    const localPins = loadLocalManualPins();
+    if (pinKey) localPins.set(pinKey, record);
+    if (itemKey) localPins.set(itemKey, record);
+    saveLocalManualPins(localPins);
+
     if (!pinKey || typeof window === 'undefined') return false;
     try {
         const res = await fetchJsonWithTimeout(PINS_ENDPOINT, {
@@ -338,10 +369,14 @@ const requestBackendGeocode = async (query, timeoutMs, { limit = 3, zipCode = ''
     const response = await fetchJsonWithTimeout(url, {
         headers: { Accept: 'application/json' }
     }, timeoutMs);
+    if (response.status === 403 || response.status === 429) {
+        return { blocked: true, status: response.status, data: [], source: 'backend-blocked', cepHint: null };
+    }
     if (!response.ok) return null;
     const payload = await response.json();
     if (!payload || !Array.isArray(payload.data)) return null;
     return {
+        blocked: false,
         data: payload.data,
         source: payload.source || 'backend',
         cepHint: payload.cepHint || null
@@ -379,8 +414,11 @@ const geocodeAddress = async (item, settings, runtime, triedQueries) => {
         if (triedQueries.has(dedupKey)) return null;
         triedQueries.add(dedupKey);
 
-        const waitMs = Math.max(0, settings.minRequestIntervalMs - (Date.now() - runtime.lastRequestAt));
-        if (waitMs > 0) await sleep(waitMs);
+        // Only throttle when the previous request actually hit Nominatim (not Upstash/Redis/HERE/CEP cache).
+        if (runtime.lastNominatimAt > 0) {
+            const waitMs = Math.max(0, settings.minRequestIntervalMs - (Date.now() - runtime.lastNominatimAt));
+            if (waitMs > 0) await sleep(waitMs);
+        }
 
         runtime.networkRequests += 1;
         try {
@@ -388,14 +426,24 @@ const geocodeAddress = async (item, settings, runtime, triedQueries) => {
                 zipCode: item?.zipCode || '',
                 cepFallback: entry.useCepFallback
             });
-            runtime.lastRequestAt = Date.now();
+
+            if (response?.blocked) {
+                return null;
+            }
+
+            const backendHitNominatim = !response
+                || response.source === 'nominatim-api'
+                || response.source === 'vite-proxy';
+            if (backendHitNominatim) {
+                runtime.lastNominatimAt = Date.now();
+            }
 
             if (!response) {
-                const directWaitMs = Math.max(0, settings.minRequestIntervalMs - (Date.now() - runtime.lastRequestAt));
+                const directWaitMs = Math.max(0, settings.minRequestIntervalMs - (Date.now() - runtime.lastNominatimAt));
                 if (directWaitMs > 0) await sleep(directWaitMs);
                 runtime.networkRequests += 1;
                 response = await requestDirectGeocode(entry.query, settings.timeoutMs);
-                runtime.lastRequestAt = Date.now();
+                runtime.lastNominatimAt = Date.now();
             }
 
             if (response?.cepHint) lastCepHint = response.cepHint;
@@ -416,7 +464,7 @@ const geocodeAddress = async (item, settings, runtime, triedQueries) => {
                 score: scoreResult(best, entry.query, item)
             };
         } catch {
-            runtime.lastRequestAt = Date.now();
+            runtime.lastNominatimAt = Date.now();
             return null;
         }
     };
@@ -458,11 +506,12 @@ export const geocodeBatch = async (items, onProgress, options = {}) => {
     const phaseOneSettings = toSettings(mode === 'accurate' ? 'accurate' : 'fast');
     const phaseTwoSettings = mode === 'fast' ? toSettings('accurate') : null;
     const onMetrics = typeof options.onMetrics === 'function' ? options.onMetrics : null;
-    const runtime = { networkRequests: 0, lastRequestAt: 0 };
+    const runtime = { networkRequests: 0, lastNominatimAt: 0 };
     const startedAt = Date.now();
     const hasValidCoords = (item) =>
         Boolean(item?.coords && Number.isFinite(item.coords.lat) && Number.isFinite(item.coords.lon));
     const runCache = loadPersistentCache();
+    const localManualPins = loadLocalManualPins();
     let newCacheEntries = 0;
     const results = new Array(items.length);
     let completed = 0;
@@ -524,30 +573,32 @@ export const geocodeBatch = async (items, onProgress, options = {}) => {
     for (const group of addressGroups.values()) {
         const pinKey = buildPinKey(group.sampleItem);
         const sharedPin = pinKey ? sharedPins[pinKey] : null;
-        if (sharedPin && Number.isFinite(sharedPin.lat) && Number.isFinite(sharedPin.lon)) {
+        const localPin = (pinKey && localManualPins.get(pinKey)) || localManualPins.get(group.cacheKey) || null;
+        const manualPin = sharedPin || localPin;
+        const isSharedManual = Boolean(sharedPin);
+        if (manualPin && Number.isFinite(manualPin.lat) && Number.isFinite(manualPin.lon)) {
             metrics.cacheHits += group.indices.length;
             const pinRecord = {
-                lat: sharedPin.lat,
-                lon: sharedPin.lon,
-                display_name: sharedPin.address || group.sampleItem.address,
+                lat: manualPin.lat,
+                lon: manualPin.lon,
+                display_name: manualPin.address || manualPin.display_name || group.sampleItem.address,
                 query_used: group.sampleItem.address,
                 strategy: 'manual',
                 precision: 'manual',
                 approximate: false,
-                source: 'manual-pin'
+                source: isSharedManual ? 'manual-pin' : 'manual-local'
             };
-            runCache.set(group.cacheKey, pinRecord);
             group.indices.forEach((index) => {
                 const original = items[index];
                 results[index] = {
                     ...original,
-                    coords: { lat: sharedPin.lat, lon: sharedPin.lon },
-                    cacheStatus: 'MANUAL_SHARED',
+                    coords: { lat: manualPin.lat, lon: manualPin.lon },
+                    cacheStatus: isSharedManual ? 'MANUAL_SHARED' : 'MANUAL',
                     geocodeMeta: {
                         strategy: 'manual',
                         precision: 'manual',
                         approximate: false,
-                        source: 'manual-pin',
+                        source: pinRecord.source,
                         displayName: pinRecord.display_name,
                         queryUsed: pinRecord.query_used
                     },

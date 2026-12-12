@@ -45,3 +45,17 @@ export const setIdbItem = async (key, value) => {
         // Fallback silently; caller can mirror to localStorage
     }
 };
+
+export const removeIdbItem = async (key) => {
+    try {
+        const db = await openDatabase();
+        await new Promise((resolve) => {
+            const tx = db.transaction(STORE_NAME, 'readwrite');
+            tx.objectStore(STORE_NAME).delete(key);
+            tx.oncomplete = () => resolve();
+            tx.onerror = () => resolve();
+        });
+    } catch {
+        // noop
+    }
+};

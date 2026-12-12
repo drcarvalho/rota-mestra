@@ -21,6 +21,7 @@ import {
     buildSingleStopGoogleMapsUrl,
     buildSingleStopWazeUrl
 } from '../utils/navigation';
+import { handleTabListKeyDown } from '../utils/a11y';
 
 const pluralize = (count, singular, plural = `${singular}s`) => `${count} ${count === 1 ? singular : plural}`;
 
@@ -222,14 +223,21 @@ const RouteDetails = ({
                 )}
 
                 <div className="filter-pill-row" role="tablist" aria-label="Filtrar entregas por status">
-                    {filterOptions.map((opt) => (
+                    {filterOptions.map((opt, tabIndex) => (
                         <button
                             key={opt.key}
                             type="button"
                             role="tab"
                             aria-selected={statusFilter === opt.key}
+                            tabIndex={statusFilter === opt.key ? 0 : -1}
                             className={`filter-pill tabular-nums ${statusFilter === opt.key ? 'filter-pill-active' : ''}`}
                             onClick={() => setStatusFilter(opt.key)}
+                            onKeyDown={(e) => handleTabListKeyDown(
+                                e,
+                                filterOptions.map((item) => item.key),
+                                tabIndex,
+                                setStatusFilter
+                            )}
                         >
                             {opt.label} <span>{opt.count}</span>
                         </button>

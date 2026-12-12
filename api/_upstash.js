@@ -44,15 +44,71 @@ export const writeJsonCache = async (key, value, ttlSeconds) => {
 };
 
 export const getClientIp = (req) => {
-    const forwarded = req.headers?.['x-forwarded-for'];
-    if (typeof forwarded === 'string' && forwarded.trim()) {
-        return forwarded.split(',')[0].trim().slice(0, 64);
+    const vercelForwarded = req.headers?.['x-vercel-forwarded-for'];
+    if (typeof vercelForwarded === 'string' && vercelForwarded.trim()) {
+        return vercelForwarded.split(',')[0].trim().slice(0, 64);
     }
     const realIp = req.headers?.['x-real-ip'];
     if (typeof realIp === 'string' && realIp.trim()) {
         return realIp.trim().slice(0, 64);
     }
+    const forwarded = req.headers?.['x-forwarded-for'];
+    if (typeof forwarded === 'string' && forwarded.trim()) {
+        return forwarded.split(',')[0].trim().slice(0, 64);
+    }
+    const socketAddr = req.socket?.remoteAddress;
+    if (typeof socketAddr === 'string' && socketAddr.trim()) {
+        return socketAddr.trim().slice(0, 64);
+    }
     return 'unknown';
+};
+
+export const parseRequestBody = async (req, maxBytes = 128 * 1024) => {
+    if (req.body && typeof req.body === 'object') return req.body;
+    if (typeof req.body === 'string') {
+        try {
+            return JSON.parse(req.body);
+        } catch {
+            return {};
+        }
+    }
+    if (typeof req?.on !== 'function') return {};
+    return new Promise((resolve) => {
+        const chunks = [];
+        let totalBytes = 0;
+        let settled = false;
+        const finish = (value) => {
+            if (!settled) {
+                settled = true;
+                resolve(value);
+            }
+        };
+        req.on('data', (chunk) => {
+            if (settled) return;
+            const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk));
+            totalBytes += buf.length;
+            if (totalBytes > maxBytes) {
+                finish({});
+                return;
+            }
+            chunks.push(buf);
+        });
+        req.on('end', () => {
+            if (settled) return;
+            const raw = Buffer.concat(chunks).toString('utf8').trim();
+            if (!raw) {
+                finish({});
+                return;
+            }
+            try {
+                const parsed = JSON.parse(raw);
+                finish(parsed && typeof parsed === 'object' ? parsed : {});
+            } catch {
+                finish({});
+            }
+        });
+        req.on('error', () => finish({}));
+    });
 };
 
 export const checkRateLimit = async (req, namespace, maxPerMinute = 120) => {

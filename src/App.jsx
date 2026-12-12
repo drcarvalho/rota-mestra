@@ -14,6 +14,8 @@ import { cleanOptimizationItems } from './utils/routeCleanup';
 import { buildStopGroups } from './utils/stopGrouping';
 import { exportEnrichedExcel } from './utils/cacheExport';
 import { hasValidCoords, buildSingleStopGoogleMapsUrl, buildSingleStopWazeUrl } from './utils/navigation';
+import { removeIdbItem } from './utils/idbStorage';
+import { handleTabListKeyDown } from './utils/a11y';
 
 import FileUploader from './components/FileUploader';
 import RouteDetails from './components/RouteDetails';
@@ -25,6 +27,7 @@ import ActiveDeliveryCard from './components/app/ActiveDeliveryCard';
 import DriverModeOverlay from './components/app/DriverModeOverlay';
 import FailureReasonModal from './components/app/FailureReasonModal';
 import ColumnMapperModal from './components/app/ColumnMapperModal';
+import ConfirmDialog from './components/app/ConfirmDialog';
 import { useWorkspacePersistence, useRouteHistory } from './hooks/useRoutePersistence';
 import { usePwaInstall } from './hooks/usePwaInstall';
 
@@ -138,6 +141,7 @@ function App() {
   const [stopStatuses, setStopStatuses] = useState({});
   const [failureReasons, setFailureReasons] = useState({});
   const [failureTarget, setFailureTarget] = useState(null);
+  const [confirmDialog, setConfirmDialog] = useState(null);
   const [lastUploadedFile, setLastUploadedFile] = useState(null);
   const [columnInspection, setColumnInspection] = useState(null);
   const [isLocatingGps, setIsLocatingGps] = useState(false);
@@ -293,8 +297,7 @@ function App() {
     }
   }, [geocodeMode]);
 
-  const resetWorkspace = () => {
-    if (!window.confirm('Começar nova rota? Isso limpa a rota atual.')) return;
+  const performResetWorkspace = () => {
     reoptSeqRef.current += 1;
     undoSnapshotRef.current = null;
     setItems([]);
@@ -326,7 +329,35 @@ function App() {
     } catch {
       // noop
     }
+    void removeIdbItem(WORKSPACE_KEY);
     showToast('Rota limpa.', 'info');
+  };
+
+  const resetWorkspace = () => {
+    setConfirmDialog({
+      title: 'Começar nova rota?',
+      message: 'Isso limpa a rota atual carregada neste aparelho.',
+      confirmLabel: 'Limpar rota',
+      onConfirm: () => {
+        setConfirmDialog(null);
+        performResetWorkspace();
+      }
+    });
+  };
+
+  const requestClearHistory = () => {
+    if (routeHistory.length === 0) return;
+    setConfirmDialog({
+      title: 'Apagar histórico?',
+      message: 'Todas as rotas salvas no histórico serão removidas.',
+      confirmLabel: 'Apagar tudo',
+      onConfirm: () => {
+        setConfirmDialog(null);
+        persistHistory([]);
+        void removeIdbItem(HISTORY_KEY);
+        showToast('Histórico apagado.', 'info');
+      }
+    });
   };
 
   const toggleTheme = () => {
@@ -565,8 +596,30 @@ function App() {
       showToast('Edite ao menos um endereço para atualizar.', 'info');
       return;
     }
-    setItems((prev) => prev.map((item) => (updates.has(String(item.id)) ? { ...item, address: updates.get(String(item.id)) } : item)));
-    setGeocodeIssues((prev) => prev.map((issue) => (updates.has(String(issue.id)) ? { ...issue, address: updates.get(String(issue.id)) } : issue)));
+    setItems((prev) => prev.map((item) => (
+      updates.has(String(item.id))
+        ? {
+            ...item,
+            address: updates.get(String(item.id)),
+            displayAddress: updates.get(String(item.id)),
+            streetAddress: null,
+            neighborhood: null,
+            city: null,
+            state: null,
+            zipCode: null,
+            hasStreetNumber: undefined,
+            isSpecialZip: false,
+            isGenericZip: false,
+            coords: null,
+            status: 'pending'
+          }
+        : item
+    )));
+    setGeocodeIssues((prev) => prev.map((issue) => (
+      updates.has(String(issue.id))
+        ? { ...issue, address: updates.get(String(issue.id)) }
+        : issue
+    )));
     showToast(`${updates.size} endereço(s) atualizado(s). Otimize novamente.`, 'success');
   };
 
@@ -603,17 +656,18 @@ function App() {
       setGeocodeIssues(unresolvedItems);
       setGeocodeIssueEdits(Object.fromEntries(unresolvedItems.map((issue) => [String(issue.id), issue.address])));
       const approximateCount = geo.filter((item) => item.status === 'success' && item.geocodeMeta?.approximate).length;
+      const notices = [];
       if (unresolvedItems.length > 0) {
-        showToast(`${unresolvedItems.length} endereço(s) não localizado(s).`, 'info');
+        notices.push(`${unresolvedItems.length} não localizado(s)`);
       } else if (approximateCount > 0) {
-        showToast(`${approximateCount} pino(s) aproximado(s). Arraste no mapa se precisar.`, 'info');
+        notices.push(`${approximateCount} pino(s) aproximado(s)`);
       }
       const validItemsRaw = geo.filter((item) => item.status === 'success' && hasValidCoords(item));
       if (!validItemsRaw.length) throw new Error('Não foi possível localizar os endereços da planilha.');
       const cleaned = cleanOptimizationItems(validItemsRaw);
       const validItems = cleaned.items;
-      if (cleaned.removedDuplicates > 0) showToast(`${cleaned.removedDuplicates} duplicidade(s) removida(s).`, 'info');
-      if (cleaned.removedOutliers > 0) showToast(`${cleaned.removedOutliers} ponto(s) distante(s) removido(s).`, 'info');
+      if (cleaned.removedDuplicates > 0) notices.push(`${cleaned.removedDuplicates} duplicidade(s) removida(s)`);
+      if (cleaned.removedOutliers > 0) notices.push(`${cleaned.removedOutliers} ponto(s) distante(s) removido(s)`);
       if (validItems.length < 2) throw new Error('Não há pontos suficientes para otimizar após validação.');
 
       setStatus('optimizing');
@@ -625,8 +679,14 @@ function App() {
       let res;
       let orderedItems;
       if (deliveryCountMode === 'stops') {
-        const startItem = validItems[0];
-        const groups = buildStopGroups(validItems);
+        const chosenStartIdx = startPointId
+          ? validItems.findIndex((item) => String(item.id) === String(startPointId))
+          : -1;
+        const stopSourceItems = chosenStartIdx > 0
+          ? [validItems[chosenStartIdx], ...validItems.filter((_, i) => i !== chosenStartIdx)]
+          : validItems;
+        const startItem = stopSourceItems[0];
+        const groups = buildStopGroups(stopSourceItems);
         const stopItems = [
           { ...startItem, id: 'stop-origin', label: 'Início', isOrigin: true },
           ...groups.map((group) => {
@@ -634,23 +694,11 @@ function App() {
             return { ...markerItem, id: `stop-${group.key}`, label: `Parada ${group.stopOrder}`, groupKey: group.key };
           })
         ];
-        const matchedGroupIdx = startPointId && String(startPointId) !== String(startItem.id)
-          ? groups.findIndex((group) => group.items.some((item) => String(item.id) === String(startPointId)))
-          : -1;
-        const startGroupIndex = matchedGroupIdx >= 0 ? matchedGroupIdx + 1 : 0;
-        const stopResult = await optimizeRoute(stopItems, { roundTrip, startIndex: startGroupIndex, optimizeBy, routeProfile });
+        const stopResult = await optimizeRoute(stopItems, { roundTrip, startIndex: 0, optimizeBy, routeProfile });
         const groupsByKey = new Map(groups.map((group) => [group.key, group]));
-        orderedItems = stopResult.orderedItems.flatMap((stop, stopOrderIdx) => {
+        orderedItems = stopResult.orderedItems.flatMap((stop) => {
           if (stop.isOrigin) return [startItem];
-          const groupItems = [...(groupsByKey.get(stop.groupKey)?.items || [])];
-          if (stopOrderIdx === 0) {
-            const preferredStartIdx = groupItems.findIndex((item) => String(item.id) === String(startPointId));
-            if (preferredStartIdx > 0) {
-              const [preferred] = groupItems.splice(preferredStartIdx, 1);
-              groupItems.unshift(preferred);
-            }
-          }
-          return groupItems;
+          return [...(groupsByKey.get(stop.groupKey)?.items || [])];
         });
         res = { ...stopResult, orderedItems };
       } else {
@@ -674,7 +722,10 @@ function App() {
       const km = Number.isFinite(res?.distance) ? res.distance / 1000 : null;
       const min = Number.isFinite(res?.duration) ? Math.round(res.duration / 60) : null;
       if (km !== null && min !== null) {
-        showToast(`Rota pronta: ${km.toFixed(1)} km · ${min} min`, 'success');
+        const summaryPrefix = `Rota pronta: ${km.toFixed(1)} km · ${min} min`;
+        showToast(notices.length > 0 ? `${summaryPrefix} (${notices.join(', ')})` : summaryPrefix, 'success');
+      } else if (notices.length > 0) {
+        showToast(notices.join(' · '), 'info');
       }
       confetti({ particleCount: 90, spread: 60, origin: { y: 0.72 } });
     } catch (err) {
@@ -685,11 +736,54 @@ function App() {
     }
   };
 
+  const triggerLiveReoptimize = (anchorIdx, nextStatuses) => {
+    if (!autoReoptimize || status !== 'ready' || anchorIdx < 1 || !isOnline) return;
+    const currentAnchor = items[anchorIdx];
+    if (!hasValidCoords(currentAnchor)) return;
+    const anchorId = String(currentAnchor.id);
+    const fixedPart = items.filter((item, itemIdx) => (
+      itemIdx === 0
+      || String(item.id) === anchorId
+      || (nextStatuses[String(item.id)] || 'pending') !== 'pending'
+    ));
+    const pendingTail = items.filter((item, itemIdx) => (
+      itemIdx > 0
+      && String(item.id) !== anchorId
+      && (nextStatuses[String(item.id)] || 'pending') === 'pending'
+      && hasValidCoords(item)
+    ));
+    if (pendingTail.length < 2) return;
+
+    const seq = ++reoptSeqRef.current;
+    setTimeout(async () => {
+      try {
+        const optimizedTail = await optimizeRoute([currentAnchor, ...pendingTail], {
+          roundTrip: false,
+          startIndex: 0,
+          optimizeBy,
+          routeProfile
+        });
+        if (seq !== reoptSeqRef.current) return;
+        setItems([...fixedPart, ...optimizedTail.orderedItems.slice(1)]);
+        setRouteInfo((prev) => ({
+          ...prev,
+          geometry: optimizedTail.geometry || prev?.geometry || null,
+          distance: Number.isFinite(optimizedTail.distance) ? optimizedTail.distance : prev?.distance,
+          duration: Number.isFinite(optimizedTail.duration) ? optimizedTail.duration : prev?.duration,
+          meta: { ...(prev?.meta || {}), liveReoptimized: true }
+        }));
+      } catch {
+        // noop
+      }
+    }, 150);
+  };
+
   const markStatus = (idx, s, reason = '') => {
     if (!items[idx]) return;
     captureUndoSnapshot();
     const stopId = String(items[idx].id);
-    setStopStatuses((prev) => ({ ...prev, [stopId]: s }));
+    const nextStatuses = { ...stopStatuses, [stopId]: s };
+    setStopStatuses(nextStatuses);
     setFailureReasons((prev) => {
       const next = { ...prev };
       if (s === 'failed' && reason) next[stopId] = reason;
@@ -697,6 +791,7 @@ function App() {
       return next;
     });
     if (!isOnline) {
+      reoptSeqRef.current += 1;
       setPendingActions((current) => [...current, { stopId, status: s, reason, timestamp: Date.now() }]);
       showToast('Salvo offline.', 'info', { canUndo: true });
       return;
@@ -706,37 +801,15 @@ function App() {
       s === 'done' ? 'success' : 'error',
       { canUndo: true }
     );
-    if (!autoReoptimize || status !== 'ready' || idx < 1) return;
-    const currentAnchor = items[idx];
-    const nextStatuses = { ...stopStatuses, [stopId]: s };
-    const fixedPart = items.filter((item, itemIdx) => itemIdx <= idx || (nextStatuses[String(item.id)] || 'pending') !== 'pending');
-    const pendingTail = items.filter((item, itemIdx) => itemIdx > idx && (nextStatuses[String(item.id)] || 'pending') === 'pending');
-    if (pendingTail.length < 2 || !hasValidCoords(currentAnchor)) return;
-    const seq = ++reoptSeqRef.current;
-    setTimeout(async () => {
-      try {
-        const optimizedTail = await optimizeRoute([currentAnchor, ...pendingTail], { roundTrip: false, startIndex: 0, optimizeBy, routeProfile });
-        if (seq !== reoptSeqRef.current) return;
-        setItems([...fixedPart, ...optimizedTail.orderedItems.slice(1)]);
-        setRouteInfo((prev) => ({
-          ...prev,
-          geometry: optimizedTail.geometry || prev?.geometry || null,
-          meta: { ...(prev?.meta || {}), liveReoptimized: true }
-        }));
-      } catch {
-        // noop
-      }
-    }, 150);
+    triggerLiveReoptimize(idx, nextStatuses);
   };
 
   const markStopByItemIds = (itemIds, s, reason = '') => {
     if (!Array.isArray(itemIds) || itemIds.length === 0) return;
     captureUndoSnapshot();
-    setStopStatuses((prev) => {
-      const next = { ...prev };
-      itemIds.forEach((id) => { next[String(id)] = s; });
-      return next;
-    });
+    const nextStatuses = { ...stopStatuses };
+    itemIds.forEach((id) => { nextStatuses[String(id)] = s; });
+    setStopStatuses(nextStatuses);
     setFailureReasons((prev) => {
       const next = { ...prev };
       itemIds.forEach((id) => {
@@ -746,6 +819,7 @@ function App() {
       return next;
     });
     if (!isOnline) {
+      reoptSeqRef.current += 1;
       setPendingActions((current) => [...current, ...itemIds.map((id) => ({ stopId: String(id), status: s, reason, timestamp: Date.now() }))]);
       showToast('Parada salva offline.', 'info', { canUndo: true });
       return;
@@ -755,6 +829,11 @@ function App() {
       s === 'done' ? 'success' : 'error',
       { canUndo: true }
     );
+    const lastId = String(itemIds[itemIds.length - 1]);
+    const anchorIdx = items.findIndex((item) => String(item.id) === lastId);
+    if (anchorIdx > 0) {
+      triggerLiveReoptimize(anchorIdx, nextStatuses);
+    }
   };
 
   const requestFailItem = (idx) => {
@@ -1014,14 +1093,21 @@ function App() {
         <aside className={`side-panel ${isMobile && mobileView === 'map' ? 'hidden' : ''}`}>
           <nav className="panel-tabbar-wrapper no-print" aria-label="Seções principais">
             <div className="panel-tabbar" role="tablist">
-              {PANEL_TABS.map((tab) => (
+              {PANEL_TABS.map((tab, tabIndex) => (
                 <button
                   key={tab.key}
                   type="button"
                   role="tab"
                   aria-selected={activeTab === tab.key}
+                  tabIndex={activeTab === tab.key ? 0 : -1}
                   className={`panel-tab ${activeTab === tab.key ? 'panel-tab-active' : ''}`}
                   onClick={() => switchToTab(tab.key)}
+                  onKeyDown={(e) => handleTabListKeyDown(
+                    e,
+                    PANEL_TABS.map((item) => item.key),
+                    tabIndex,
+                    switchToTab
+                  )}
                 >
                   <tab.Icon size={15} aria-hidden="true" />
                   <span>{tab.label}</span>
@@ -1318,7 +1404,7 @@ function App() {
             {activeTab === 'history' && (
               <HistoryPanel
                 routeHistory={routeHistory}
-                onClear={() => persistHistory([])}
+                onClear={requestClearHistory}
                 onDeleteEntry={handleDeleteHistoryEntry}
                 onLoad={loadHistoryEntry}
               />
@@ -1327,7 +1413,7 @@ function App() {
             {activeTab === 'settings' && (
               <SettingsPanel
                 onClearWorkspace={resetWorkspace}
-                onClearHistory={() => persistHistory([])}
+                onClearHistory={requestClearHistory}
                 onBackToOptimizer={() => switchToTab('optimizer')}
                 onToggleTheme={toggleTheme}
                 isDarkMode={isDarkMode}
@@ -1488,6 +1574,15 @@ function App() {
           onCancel={() => setColumnInspection(null)}
         />
       )}
+
+      <ConfirmDialog
+        isOpen={Boolean(confirmDialog)}
+        title={confirmDialog?.title || ''}
+        message={confirmDialog?.message || ''}
+        confirmLabel={confirmDialog?.confirmLabel || 'Confirmar'}
+        onConfirm={() => confirmDialog?.onConfirm?.()}
+        onCancel={() => setConfirmDialog(null)}
+      />
 
       {toast && (
         <div className={`app-toast app-toast-${toast.type} no-print`} role="status" aria-live="polite">

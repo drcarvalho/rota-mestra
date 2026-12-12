@@ -1,23 +1,18 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import Button from '../ui/Button';
 import { FAILURE_REASONS } from '../../utils/navigation';
+import { useModalAccessibility } from '../../hooks/useModalAccessibility';
 
 const FailureReasonModal = ({ target, onConfirm, onCancel }) => {
     const [customReason, setCustomReason] = useState('');
+    const modalRef = useRef(null);
 
     useEffect(() => {
         setCustomReason('');
     }, [target]);
 
-    useEffect(() => {
-        if (!target) return undefined;
-        const onKeyDown = (e) => {
-            if (e.key === 'Escape') onCancel();
-        };
-        window.addEventListener('keydown', onKeyDown);
-        return () => window.removeEventListener('keydown', onKeyDown);
-    }, [target, onCancel]);
+    useModalAccessibility(Boolean(target), onCancel, modalRef);
 
     if (!target) return null;
 
@@ -42,7 +37,7 @@ const FailureReasonModal = ({ target, onConfirm, onCancel }) => {
                 if (e.target === e.currentTarget) onCancel();
             }}
         >
-            <div className="sheet-modal">
+            <div className="sheet-modal" ref={modalRef} tabIndex={-1}>
                 <div className="sheet-handle" aria-hidden="true" />
                 <div className="sheet-modal-head">
                     <h3 className="sheet-modal-title">Motivo da não entrega</h3>

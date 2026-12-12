@@ -147,11 +147,7 @@ const SettingsPanel = ({
                             size="sm"
                             fullWidth
                             className="btn-danger-soft"
-                            onClick={() => {
-                                if (window.confirm('Apagar todo o histórico de rotas salvas?')) {
-                                    onClearHistory();
-                                }
-                            }}
+                            onClick={onClearHistory}
                         >
                             <History size={14} /> Limpar histórico
                         </Button>

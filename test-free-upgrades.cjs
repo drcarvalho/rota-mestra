@@ -1,9 +1,10 @@
 const assert = require('node:assert/strict');
+const { Readable } = require('node:stream');
 
 const run = async () => {
     const { buildGoogleMapsBlocks, buildPinKey } = await import('./src/utils/navigation.js');
     const { processData } = await import('./src/utils/fileParser.js');
-    const { isOriginAllowed } = await import('./api/_upstash.js');
+    const { isOriginAllowed, getClientIp, parseRequestBody } = await import('./api/_upstash.js');
 
     // 1. Overlapping Google Maps blocks of up to 9 intermediate waypoints (step = 10 edges -> 11 stops)
     const stops = Array.from({ length: 25 }, (_, i) => ({
@@ -48,6 +49,30 @@ const run = async () => {
     assert.equal(isOriginAllowed({ headers: { origin: 'https://qualquer.vercel.app' } }, ''), true);
     assert.equal(isOriginAllowed({ headers: { origin: 'https://meu-app.vercel.app' } }, 'https://meu-app.vercel.app'), true);
     assert.equal(isOriginAllowed({ headers: { origin: 'https://intruso.com' } }, 'https://meu-app.vercel.app'), false);
+
+    // 5. Trusted client IP extraction & stream body parser
+    assert.equal(
+        getClientIp({ headers: { 'x-vercel-forwarded-for': '203.0.113.5, 10.0.0.1', 'x-forwarded-for': '198.51.100.9' } }),
+        '203.0.113.5'
+    );
+    const streamReq = Readable.from([JSON.stringify({ service: 'route', coords: '-49.06,-22.31;-49.07,-22.32' })]);
+    const parsedStreamBody = await parseRequestBody(streamReq);
+    assert.equal(parsedStreamBody.service, 'route');
+
+    // 6. Manual pins survive clearGeocodeCache
+    const store = new Map();
+    global.localStorage = {
+        getItem: (k) => (store.has(k) ? store.get(k) : null),
+        setItem: (k, v) => store.set(k, String(v)),
+        removeItem: (k) => store.delete(k)
+    };
+    const { saveManualPin, clearGeocodeCache } = await import('./src/utils/geocoding.js');
+    await saveManualPin({ address: 'Rua Teste, 100, Bauru, SP', city: 'Bauru', zipCode: '17010-130' }, { lat: -22.315, lon: -49.061 });
+    store.set('geocode_cache_v4', JSON.stringify([['rua x', { lat: -22.3, lon: -49.0 }]]));
+    clearGeocodeCache();
+    assert.equal(store.has('geocode_cache_v4'), false);
+    assert.equal(store.has('manual_pins_v1'), true, 'clearGeocodeCache não deve apagar pinos manuais locais');
+    delete global.localStorage;
 
     console.log('ok - free upgrades');
 };

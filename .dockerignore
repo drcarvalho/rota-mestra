@@ -6,3 +6,11 @@ dist
 .terraform
 terraform.tfstate*
 .env
+INFRA
+.agent
+.agents
+.github
+server
+test-*.cjs
+rota-mestra
+*.md

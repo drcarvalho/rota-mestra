@@ -1,4 +1,5 @@
 import React from 'react';
+import { removeIdbItem } from '../utils/idbStorage';
 
 class ErrorBoundary extends React.Component {
     constructor(props) {
@@ -24,7 +25,9 @@ class ErrorBoundary extends React.Component {
         } catch {
             // noop
         }
-        window.location.reload();
+        void removeIdbItem('rota_mestra_v4_elite').finally(() => {
+            window.location.reload();
+        });
     };
 
     render() {

@@ -54,7 +54,8 @@ export const cleanOptimizationItems = (routeItems) => {
         return { items: deduped, removedDuplicates, removedOutliers: 0 };
     }
 
-    // Use median coordinates so a single distant geocoding outlier does not skew the cluster center.
+    // Use median coordinates and robust upper-quartile distance so a distant outlier
+    // cannot inflate the threshold in small routes (<= 10 stops).
     const center = {
         lat: computeMedian(latList),
         lon: computeMedian(lonList)
@@ -64,8 +65,11 @@ export const cleanOptimizationItems = (routeItems) => {
         .map((item) => getDistance(center, item.coords))
         .filter(Number.isFinite)
         .sort((a, b) => a - b);
-    const p90 = dists[Math.floor(dists.length * 0.9)] || 0;
-    const maxAllowed = Math.max(45, p90 * 3);
+    const medianDist = computeMedian(dists);
+    const q75Index = Math.min(dists.length - 1, Math.floor((dists.length - 1) * 0.75));
+    const q75Dist = dists[q75Index] || 0;
+    const referenceRadius = Math.max(medianDist, q75Dist);
+    const maxAllowed = Math.max(45, referenceRadius * 3);
     const filtered = [
         deduped[0],
         ...deduped.slice(1).filter((item) => getDistance(center, item.coords) <= maxAllowed)

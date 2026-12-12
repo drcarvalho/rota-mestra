@@ -18,6 +18,10 @@ const run = async () => {
     assert.equal(result.items.length, 4);
     assert.equal(result.items[0].id, '0');
 
+    const smallWithOutlier = cleanOptimizationItems([baseStart, p1, p2, outlier]);
+    assert.equal(smallWithOutlier.removedOutliers, 1);
+    assert.equal(smallWithOutlier.items.length, 3);
+
     console.log('test-route-cleanup: OK');
 };
 

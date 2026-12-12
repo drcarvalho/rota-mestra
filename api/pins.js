@@ -3,6 +3,7 @@ import {
     isOriginAllowed,
     isUpstashConfigured,
     parsePositiveIntEnv,
+    parseRequestBody,
     upstashCommand,
     writeJsonCache
 } from './_upstash.js';
@@ -17,18 +18,6 @@ const sanitizePinKey = (value) =>
         .toLowerCase()
         .replace(/[^a-z0-9|_-]/g, '')
         .slice(0, 180);
-
-const parseBody = async (req) => {
-    if (req.body && typeof req.body === 'object') return req.body;
-    if (typeof req.body === 'string') {
-        try {
-            return JSON.parse(req.body);
-        } catch {
-            return {};
-        }
-    }
-    return {};
-};
 
 export default async function handler(req, res) {
     res.setHeader('Cache-Control', 'no-store');
@@ -56,7 +45,7 @@ export default async function handler(req, res) {
         return;
     }
 
-    const body = await parseBody(req);
+    const body = await parseRequestBody(req);
     const action = String(body?.action || '').trim();
 
     if (action === 'lookup') {

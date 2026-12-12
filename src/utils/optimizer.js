@@ -229,6 +229,18 @@ const twoOptImprove = (baseRoute, matrix, roundTrip = false) => {
     return route;
 };
 
+const reverseSegmentInPlace = (arr, start, end) => {
+    let left = start;
+    let right = end;
+    while (left < right) {
+        const tmp = arr[left];
+        arr[left] = arr[right];
+        arr[right] = tmp;
+        left += 1;
+        right -= 1;
+    }
+};
+
 const twoOptImproveWithConstraints = (baseRoute, costMatrix, durationMatrix, items, roundTrip, startIndex, profile, avgCost = averagePositiveCost(costMatrix)) => {
     const route = [...baseRoute];
     const n = route.length;
@@ -257,11 +269,9 @@ const twoOptImproveWithConstraints = (baseRoute, costMatrix, durationMatrix, ite
 
         for (let i = 1; i < n - 2; i++) {
             for (let k = i + 1; k < n - 1; k++) {
-                const candidate = [...route];
-                const reversed = candidate.slice(i, k + 1).reverse();
-                candidate.splice(i, reversed.length, ...reversed);
+                reverseSegmentInPlace(route, i, k);
 
-                const candidateScore = routeScoreWithConstraints(candidate, {
+                const candidateScore = routeScoreWithConstraints(route, {
                     costMatrix,
                     durationMatrix,
                     items,
@@ -272,11 +282,10 @@ const twoOptImproveWithConstraints = (baseRoute, costMatrix, durationMatrix, ite
                 });
 
                 if (candidateScore < currentScore - 1e-9) {
-                    for (let m = 0; m < candidate.length; m++) {
-                        route[m] = candidate[m];
-                    }
                     currentScore = candidateScore;
                     improved = true;
+                } else {
+                    reverseSegmentInPlace(route, i, k);
                 }
             }
         }
@@ -284,11 +293,9 @@ const twoOptImproveWithConstraints = (baseRoute, costMatrix, durationMatrix, ite
         if (roundTrip) {
             const lastIdx = n - 1;
             for (let i = 1; i < n - 1; i++) {
-                const candidate = [...route];
-                const reversed = candidate.slice(i).reverse();
-                candidate.splice(i, reversed.length, ...reversed);
+                reverseSegmentInPlace(route, i, lastIdx);
 
-                const candidateScore = routeScoreWithConstraints(candidate, {
+                const candidateScore = routeScoreWithConstraints(route, {
                     costMatrix,
                     durationMatrix,
                     items,
@@ -299,11 +306,10 @@ const twoOptImproveWithConstraints = (baseRoute, costMatrix, durationMatrix, ite
                 });
 
                 if (candidateScore < currentScore - 1e-9) {
-                    for (let m = 0; m < candidate.length; m++) {
-                        route[m] = candidate[m];
-                    }
                     currentScore = candidateScore;
                     improved = true;
+                } else {
+                    reverseSegmentInPlace(route, i, lastIdx);
                 }
             }
         }
@@ -430,7 +436,31 @@ export const optimizeRoute = async (items, options = { roundTrip: false, startIn
         return promise;
     };
     const baselineRoute = baselineOrder.map((idx) => items[idx]);
-    const baselineMetrics = await getCachedOSRMRoute(baselineRoute, options.roundTrip);
+    const baselineMetrics = roadTable?.distanceMatrix && roadTable?.durationMatrix
+        ? {
+            distance: routeDistance(baselineOrder, roadTable.distanceMatrix, options.roundTrip),
+            duration: routeDistance(baselineOrder, roadTable.durationMatrix, options.roundTrip)
+        }
+        : await getCachedOSRMRoute(baselineRoute, options.roundTrip);
+    const estimateOrFetchCandidate = async (indexRoute, orderedItems, meta) => {
+        if (roadTable?.distanceMatrix && roadTable?.durationMatrix) {
+            return {
+                orderedItems,
+                geometry: null,
+                distance: routeDistance(indexRoute, roadTable.distanceMatrix, options.roundTrip),
+                duration: routeDistance(indexRoute, roadTable.durationMatrix, options.roundTrip),
+                meta
+            };
+        }
+        const pathData = await getCachedOSRMRoute(orderedItems, options.roundTrip);
+        return {
+            orderedItems,
+            geometry: pathData.geometry,
+            distance: pathData.distance,
+            duration: pathData.duration,
+            meta
+        };
+    };
     const attachBaseline = (result) => ({
         ...result,
         optimizeBy,
@@ -446,61 +476,66 @@ export const optimizeRoute = async (items, options = { roundTrip: false, startIn
     // Exact best route on real road costs for smaller inputs.
     // With <=14 points, this is still practical and guarantees optimality.
     if (items.length <= 14 && !advancedConstraints && roadTable) {
-        const exactRoad = await getExactRoadOptimized(items, startIdx, options.roundTrip, optimizeBy, roadTable, getCachedOSRMRoute);
+        const exactRoad = await getExactRoadOptimized(items, startIdx, options.roundTrip, optimizeBy, roadTable, estimateOrFetchCandidate);
         if (exactRoad) {
             candidates.push(attachBaseline(exactRoad));
         }
     }
 
     // Better road heuristic for larger inputs using OSRM matrix + 2-opt.
-    const roadHeuristic = await getRoadHeuristicOptimized(items, startIdx, options.roundTrip, optimizeBy, routeProfile, roadTable, getCachedOSRMRoute);
+    const roadHeuristic = await getRoadHeuristicOptimized(items, startIdx, options.roundTrip, optimizeBy, routeProfile, roadTable, estimateOrFetchCandidate);
     if (roadHeuristic) {
         candidates.push(attachBaseline(roadHeuristic));
     }
 
     // Cluster-aware candidate for larger inputs, then select by objective.
     if (items.length >= 18) {
-        const clustered = await getClusterHybridOptimized(items, startIdx, options.roundTrip, getCachedOSRMRoute);
+        const clustered = await getClusterHybridOptimized(items, startIdx, options.roundTrip, estimateOrFetchCandidate);
         if (clustered) {
             candidates.push(attachBaseline(clustered));
         }
     }
 
-    // Fallback road optimizer for larger inputs.
-    const tripOptimized = await getOSRMTripOptimized(items, startIdx, options.roundTrip);
-    if (tripOptimized) {
-        candidates.push(attachBaseline({
-            ...tripOptimized,
-            meta: {
-                solver: 'osrm-trip',
-                exact: false,
-                costBasis: optimizeBy,
-                profile: routeProfile
-            }
-        }));
+    // Fallback road optimizer when roadTable is unavailable or for larger inputs.
+    if (!roadTable || items.length > 14) {
+        const tripOptimized = await getOSRMTripOptimized(items, startIdx, options.roundTrip);
+        if (tripOptimized) {
+            candidates.push(attachBaseline({
+                ...tripOptimized,
+                meta: {
+                    solver: 'osrm-trip',
+                    exact: false,
+                    costBasis: optimizeBy,
+                    profile: routeProfile
+                }
+            }));
+        }
     }
 
     // Guaranteed fallback: local optimizer + OSRM route geometry.
     const indexRoute = getBestSequence(items, startIdx, options.roundTrip);
     const route = indexRoute.map((idx) => items[idx]);
-    const pathData = await getCachedOSRMRoute(route, options.roundTrip);
-    candidates.push(attachBaseline({
-        orderedItems: route,
-        geometry: pathData.geometry,
-        distance: pathData.distance,
-        duration: pathData.duration,
-        meta: {
-            solver: 'local-haversine',
-            exact: false,
-            costBasis: optimizeBy,
-            profile: routeProfile
-        }
-    }));
+    candidates.push(attachBaseline(await estimateOrFetchCandidate(indexRoute, route, {
+        solver: 'local-haversine',
+        exact: false,
+        costBasis: optimizeBy,
+        profile: routeProfile
+    })));
 
-    return chooseBestRouteCandidate(candidates, optimizeBy, advancedConstraints);
+    const winner = chooseBestRouteCandidate(candidates, optimizeBy, advancedConstraints);
+    if (winner && !winner.geometry && winner.orderedItems?.length >= 2) {
+        const pathData = await getCachedOSRMRoute(winner.orderedItems, options.roundTrip);
+        return {
+            ...winner,
+            geometry: pathData.geometry,
+            distance: pathData.distance,
+            duration: pathData.duration
+        };
+    }
+    return winner;
 };
 
-const getExactRoadOptimized = async (items, startIndex, roundTrip = false, optimizeBy = 'distance', table = null, routeFetcher = getOSRMRoute) => {
+const getExactRoadOptimized = async (items, startIndex, roundTrip = false, optimizeBy = 'distance', table = null, candidateBuilder = null) => {
     if (!table) return null;
 
     const costMatrix = selectCostMatrix(table, optimizeBy);
@@ -510,26 +545,28 @@ const getExactRoadOptimized = async (items, startIndex, roundTrip = false, optim
     if (!indexRoute || indexRoute.length !== items.length) return null;
 
     const route = indexRoute.map((idx) => items[idx]);
-    const pathData = await routeFetcher(route, roundTrip);
-
     const baselineRoute = buildBaselineOrder(items.length, startIndex);
-
+    const meta = {
+        solver: 'osrm-table-held-karp',
+        exact: true,
+        costBasis: optimizeBy,
+        selectedCost: routeDistance(indexRoute, costMatrix, roundTrip),
+        baselineCost: routeDistance(baselineRoute, costMatrix, roundTrip)
+    };
+    if (candidateBuilder) {
+        return candidateBuilder(indexRoute, route, meta);
+    }
+    const pathData = await getOSRMRoute(route, roundTrip);
     return {
         orderedItems: route,
         geometry: pathData.geometry,
         distance: pathData.distance,
         duration: pathData.duration,
-        meta: {
-            solver: 'osrm-table-held-karp',
-            exact: true,
-            costBasis: optimizeBy,
-            selectedCost: routeDistance(indexRoute, costMatrix, roundTrip),
-            baselineCost: routeDistance(baselineRoute, costMatrix, roundTrip)
-        }
+        meta
     };
 };
 
-const getRoadHeuristicOptimized = async (items, startIndex, roundTrip = false, optimizeBy = 'distance', routeProfile = 'neutral', table = null, routeFetcher = getOSRMRoute) => {
+const getRoadHeuristicOptimized = async (items, startIndex, roundTrip = false, optimizeBy = 'distance', routeProfile = 'neutral', table = null, candidateBuilder = null) => {
     if (!table) return null;
 
     const costMatrix = selectCostMatrix(table, optimizeBy);
@@ -593,23 +630,26 @@ const getRoadHeuristicOptimized = async (items, startIndex, roundTrip = false, o
     if (!bestIndexRoute) return null;
 
     const route = bestIndexRoute.map((idx) => items[idx]);
-    const pathData = await routeFetcher(route, roundTrip);
-
     const baselineRoute = buildBaselineOrder(items.length, startIndex);
+    const meta = {
+        solver: 'osrm-table-2opt',
+        exact: false,
+        costBasis: optimizeBy,
+        profile: routeProfile,
+        selectedCost: routeDistance(bestIndexRoute, costMatrix, roundTrip),
+        baselineCost: routeDistance(baselineRoute, costMatrix, roundTrip)
+    };
+    if (candidateBuilder) {
+        return candidateBuilder(bestIndexRoute, route, meta);
+    }
+    const pathData = await getOSRMRoute(route, roundTrip);
 
     return {
         orderedItems: route,
         geometry: pathData.geometry,
         distance: pathData.distance,
         duration: pathData.duration,
-        meta: {
-            solver: 'osrm-table-2opt',
-            exact: false,
-            costBasis: optimizeBy,
-            profile: routeProfile,
-            selectedCost: routeDistance(bestIndexRoute, costMatrix, roundTrip),
-            baselineCost: routeDistance(baselineRoute, costMatrix, roundTrip)
-        }
+        meta
     };
 };
 
@@ -627,7 +667,7 @@ const randomRoutePerturbation = (route) => {
     return next;
 };
 
-const getClusterHybridOptimized = async (items, startIndex, roundTrip = false, routeFetcher = getOSRMRoute) => {
+const getClusterHybridOptimized = async (items, startIndex, roundTrip = false, candidateBuilder = null) => {
     if (items.length < 8) return null;
     const startItem = items[startIndex];
     const nonStart = items.map((item, idx) => ({ item, idx })).filter(({ idx }) => idx !== startIndex);
@@ -749,16 +789,20 @@ const getClusterHybridOptimized = async (items, startIndex, roundTrip = false, r
     const matrix = buildDistanceMatrix(items);
     const improvedIndexRoute = twoOptImprove(orderedIndices, matrix, roundTrip);
     const route = improvedIndexRoute.map((idx) => items[idx]);
-    const pathData = await routeFetcher(route, roundTrip);
+    const meta = {
+        solver: 'cluster-hybrid-kmeans',
+        exact: false
+    };
+    if (candidateBuilder) {
+        return candidateBuilder(improvedIndexRoute, route, meta);
+    }
+    const pathData = await getOSRMRoute(route, roundTrip);
     return {
         orderedItems: route,
         geometry: pathData.geometry,
         distance: pathData.distance,
         duration: pathData.duration,
-        meta: {
-            solver: 'cluster-hybrid-kmeans',
-            exact: false
-        }
+        meta
     };
 };
 
@@ -885,7 +929,7 @@ const fetchOSRMJson = async (url, timeoutMs = 12000) => {
 };
 
 const getOSRMTableMatrix = async (items) => {
-    if (items.length < 2) return null;
+    if (items.length < 2 || items.length > 100) return null;
     const coords = items.map((item) => `${item.coords.lon},${item.coords.lat}`).join(';');
     const url = `https://router.project-osrm.org/table/v1/driving/${coords}?annotations=distance,duration`;
 

@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { getIdbItem, setIdbItem } from '../utils/idbStorage';
 
+const MAX_LOCALSTORAGE_BYTES = 512 * 1024;
+
 const safeStorageRead = (key) => {
     try {
         return localStorage.getItem(key);
@@ -9,8 +11,12 @@ const safeStorageRead = (key) => {
     }
 };
 
-const safeStorageWrite = (key, value) => {
+const safeStorageWriteBounded = (key, value) => {
     try {
+        if (value.length > MAX_LOCALSTORAGE_BYTES) {
+            localStorage.removeItem(key);
+            return;
+        }
         localStorage.setItem(key, value);
     } catch {
         // Storage can fail in private mode or when quota is exceeded.
@@ -43,14 +49,10 @@ export const useWorkspacePersistence = ({
     const hasHydratedRef = useRef(false);
 
     useEffect(() => {
-        const savedWorkspace = safeStorageRead(storageKey);
-        if (!savedWorkspace) {
-            hasHydratedRef.current = true;
-            return;
-        }
+        let active = true;
 
-        try {
-            const parsed = JSON.parse(savedWorkspace);
+        const applyParsedWorkspace = (parsed) => {
+            if (!parsed || typeof parsed !== 'object') return;
             if (Array.isArray(parsed.items)) setItems(parsed.items);
             if (parsed.routeInfo && typeof parsed.routeInfo === 'object') setRouteInfo(parsed.routeInfo);
             if (typeof parsed.roundTrip === 'boolean') setRoundTrip(parsed.roundTrip);
@@ -63,10 +65,35 @@ export const useWorkspacePersistence = ({
             if (parsed.status === 'ready' && parsed.routeInfo && Array.isArray(parsed.items) && parsed.items.length > 0) {
                 setStatus('ready');
             }
-        } catch (workspaceError) {
-            console.error('Falha ao restaurar dados locais:', workspaceError);
-        }
-        hasHydratedRef.current = true;
+        };
+
+        const hydrate = async () => {
+            const idbWorkspace = await getIdbItem(storageKey);
+            if (!active) return;
+
+            if (idbWorkspace && typeof idbWorkspace === 'object') {
+                applyParsedWorkspace(idbWorkspace);
+                hasHydratedRef.current = true;
+                return;
+            }
+
+            const savedWorkspace = safeStorageRead(storageKey);
+            if (savedWorkspace) {
+                try {
+                    const parsed = JSON.parse(savedWorkspace);
+                    applyParsedWorkspace(parsed);
+                    void setIdbItem(storageKey, parsed);
+                } catch (workspaceError) {
+                    console.error('Falha ao restaurar dados locais:', workspaceError);
+                }
+            }
+            hasHydratedRef.current = true;
+        };
+
+        void hydrate();
+        return () => {
+            active = false;
+        };
     }, [
         storageKey,
         setItems,
@@ -97,7 +124,8 @@ export const useWorkspacePersistence = ({
             deliveryCountMode,
             status: status === 'ready' ? 'ready' : 'idle'
         };
-        safeStorageWrite(storageKey, JSON.stringify(payload));
+        void setIdbItem(storageKey, payload);
+        safeStorageWriteBounded(storageKey, JSON.stringify(payload));
     }, [
         storageKey,
         items,
@@ -115,12 +143,7 @@ export const useWorkspacePersistence = ({
 
 export const useRouteHistory = (historyKey) => {
     const [routeHistory, setRouteHistory] = useState(() => {
-        let savedHistory = null;
-        try {
-            savedHistory = localStorage.getItem(historyKey);
-        } catch {
-            savedHistory = null;
-        }
+        const savedHistory = safeStorageRead(historyKey);
         if (!savedHistory) return [];
         try {
             const parsed = JSON.parse(savedHistory);
@@ -134,16 +157,11 @@ export const useRouteHistory = (historyKey) => {
     const persistHistory = (nextHistory) => {
         setRouteHistory(nextHistory);
         void setIdbItem(historyKey, nextHistory);
-        try {
-            localStorage.setItem(historyKey, JSON.stringify(nextHistory));
-        } catch {
-            // noop
-        }
+        safeStorageWriteBounded(historyKey, JSON.stringify(nextHistory));
     };
 
     useEffect(() => {
         let active = true;
-        if (routeHistory.length > 0) return undefined;
         getIdbItem(historyKey).then((stored) => {
             if (active && Array.isArray(stored) && stored.length > 0) {
                 setRouteHistory(stored);
@@ -152,7 +170,7 @@ export const useRouteHistory = (historyKey) => {
         return () => {
             active = false;
         };
-    }, [historyKey, routeHistory.length]);
+    }, [historyKey]);
 
     return { routeHistory, persistHistory };
 };

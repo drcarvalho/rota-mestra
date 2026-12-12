@@ -19,7 +19,6 @@ const formatRouteMeta = (entry) => {
 const HistoryPanel = ({ routeHistory, onClear, onDeleteEntry, onLoad }) => {
     const handleClearAll = () => {
         if (routeHistory.length === 0) return;
-        if (!window.confirm('Apagar todo o histórico de rotas salvas?')) return;
         onClear();
     };
 
