@@ -13,7 +13,8 @@
     "test:stops": "node test-stop-grouping.cjs",
     "test:address": "node test-address-sanitization.cjs",
     "test:spx": "node test-spx-parser.cjs",
-    "test": "npm run test:logic && npm run test:stops && npm run test:address && npm run test:spx"
+    "test": "npm run test:logic && npm run test:stops && npm run test:address && npm run test:spx && npm run test:upgrades",
+    "test:upgrades": "node test-free-upgrades.cjs"
   },
   "dependencies": {
     "canvas-confetti": "^1.9.4",

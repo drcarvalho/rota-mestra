@@ -25,6 +25,7 @@ export const useWorkspacePersistence = ({
     optimizeBy,
     routeProfile,
     stopStatuses,
+    failureReasons,
     status,
     deliveryCountMode,
     setItems,
@@ -34,6 +35,7 @@ export const useWorkspacePersistence = ({
     setOptimizeBy,
     setRouteProfile,
     setStopStatuses,
+    setFailureReasons,
     setStatus,
     setDeliveryCountMode
 }) => {
@@ -55,6 +57,7 @@ export const useWorkspacePersistence = ({
             if (parsed.optimizeBy === 'distance' || parsed.optimizeBy === 'duration') setOptimizeBy(parsed.optimizeBy);
             if (parsed.routeProfile === 'neutral' || parsed.routeProfile === 'shopee' || parsed.routeProfile === 'mercado_livre') setRouteProfile(parsed.routeProfile);
             if (parsed.stopStatuses && typeof parsed.stopStatuses === 'object') setStopStatuses(parsed.stopStatuses);
+            if (parsed.failureReasons && typeof parsed.failureReasons === 'object') setFailureReasons(parsed.failureReasons);
             if (parsed.deliveryCountMode === 'stops' || parsed.deliveryCountMode === 'packages') setDeliveryCountMode(parsed.deliveryCountMode);
             if (parsed.status === 'ready' && parsed.routeInfo && Array.isArray(parsed.items) && parsed.items.length > 0) {
                 setStatus('ready');
@@ -72,6 +75,7 @@ export const useWorkspacePersistence = ({
         setOptimizeBy,
         setRouteProfile,
         setStopStatuses,
+        setFailureReasons,
         setStatus,
         setDeliveryCountMode
     ]);
@@ -88,6 +92,7 @@ export const useWorkspacePersistence = ({
             optimizeBy,
             routeProfile,
             stopStatuses,
+            failureReasons,
             deliveryCountMode,
             status: status === 'ready' ? 'ready' : 'idle'
         };
@@ -101,7 +106,7 @@ export const useWorkspacePersistence = ({
         optimizeBy,
         routeProfile,
         stopStatuses,
-        deliveryCountMode,
+        failureReasons,
         status
     ]);
 };

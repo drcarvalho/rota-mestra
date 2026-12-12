@@ -27,10 +27,7 @@ jobs:
         run: npm run lint
 
       - name: Run unit tests
-        run: |
-          npm run test:logic
-          npm run test:stops
-          npm run test:address
+        run: npm test
 
       - name: Build production bundle
         run: npm run build

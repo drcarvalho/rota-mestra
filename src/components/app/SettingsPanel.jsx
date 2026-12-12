@@ -25,7 +25,7 @@ const SettingsPanel = ({
             <SectionHeader
                 title={(
                     <span className="settings-title-glow">
-                        <Settings size={18} className="icon-pulse" /> Ajustes do Sistema
+                        <Settings size={18} /> Ajustes do Sistema
                     </span>
                 )}
                 subtitle="Configure e limpe dados do seu workspace"
@@ -45,7 +45,7 @@ const SettingsPanel = ({
                                 onChange={(e) => onChangeGeocodeMode(e.target.value)}
                                 className="premium-select"
                             >
-                                <option value="fast">Rápido (Recomendado - OSM)</option>
+                                <option value="fast">Rápido (Recomendado - OSM / CEP / HERE)</option>
                                 <option value="accurate">Preciso (Osm/Lookup extra)</option>
                             </select>
                         </div>
@@ -113,6 +113,11 @@ const SettingsPanel = ({
                             <span className="metric-box-label">Sucessos</span>
                         </div>
                     </div>
+                    {(geocodeMetrics?.approximateCount > 0 || geocodeMetrics?.errorCount > 0) && (
+                        <p className="clean-muted" style={{ fontSize: '0.73rem' }}>
+                            Aproximados: {geocodeMetrics?.approximateCount || 0} · Não localizados: {geocodeMetrics?.errorCount || 0}
+                        </p>
+                    )}
                 </div>
 
                 {/* 4. DADOS E SEGURANÇA */}

@@ -24,7 +24,7 @@ export const formatPrecisionLabel = (item) => {
     return PRECISION_LABELS.none;
 };
 
-const buildExportRow = (item, sequenceNumber, deliveryStatus) => {
+const buildExportRow = (item, sequenceNumber, deliveryStatus, failureReason = '') => {
     const base = item?.originalData && typeof item.originalData === 'object'
         ? { ...item.originalData }
         : {
@@ -49,11 +49,12 @@ const buildExportRow = (item, sequenceNumber, deliveryStatus) => {
     base[cacheKey] = item?.cacheStatus || (hasCoords ? 'GEOCODED' : 'NOT_FOUND');
     base['Precisão Geocoding'] = formatPrecisionLabel(item);
     base['Status Entrega'] = DELIVERY_STATUS_LABELS[deliveryStatus] || deliveryStatus || 'Pendente';
+    base['Motivo Falha'] = deliveryStatus === 'failed' ? (failureReason || '') : '';
 
     return base;
 };
 
-export const exportEnrichedExcel = async (routeItems, stopStatuses = {}, { unresolvedItems = [], filename = 'rota_cache_atualizado.xlsx' } = {}) => {
+export const exportEnrichedExcel = async (routeItems, stopStatuses = {}, { unresolvedItems = [], failureReasons = {}, filename = 'rota_cache_atualizado.xlsx' } = {}) => {
     const XLSX = await import('xlsx');
     const safeRoute = Array.isArray(routeItems) ? routeItems : [];
     const includedIds = new Set(safeRoute.map((item) => String(item.id)));
@@ -63,7 +64,7 @@ export const exportEnrichedExcel = async (routeItems, stopStatuses = {}, { unres
     const rows = [
         ...safeRoute.map((item, idx) => {
             const st = idx === 0 ? 'partida' : (stopStatuses[String(item.id)] || 'pending');
-            return buildExportRow(item, idx + 1, st);
+            return buildExportRow(item, idx + 1, st, failureReasons[String(item.id)] || '');
         }),
         ...safeUnresolved.map((item) => buildExportRow(item, null, 'pending'))
     ];

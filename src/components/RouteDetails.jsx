@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo, useState } from 'react';
 import {
     Navigation,
     MapPin,
@@ -16,28 +16,35 @@ import SectionHeader from './ui/SectionHeader';
 import StatusBadge from './ui/StatusBadge';
 import { buildStopGroups } from '../utils/stopGrouping';
 import { exportEnrichedExcel, formatPrecisionLabel } from '../utils/cacheExport';
+import {
+    buildGoogleMapsBlocks,
+    buildSingleStopGoogleMapsUrl,
+    buildSingleStopWazeUrl
+} from '../utils/navigation';
 
-const RouteDetails = ({ items, unresolvedItems = [], stopStatuses = {}, deliveryCountMode = 'packages', onMarkDone, onMarkFailed, onCopyAddress, onActionFeedback }) => {
-    const [searchTerm, setSearchTerm] = React.useState('');
-    const pluralize = (count, singular, plural = `${singular}s`) => `${count} ${count === 1 ? singular : plural}`;
-    const routeItems = React.useMemo(() => (Array.isArray(items) ? items : []), [items]);
+const pluralize = (count, singular, plural = `${singular}s`) => `${count} ${count === 1 ? singular : plural}`;
 
-    const openGoogleMaps = () => {
-        if (routeItems.length < 2) {
-            onActionFeedback?.('Adicione pelo menos duas entregas para abrir a rota no Google Maps.', 'info');
-            return;
-        }
-        const MAX_WAYPOINTS = 9;
-        const formatPoint = (item) => (item.coords ? `${item.coords.lat},${item.coords.lon}` : item.address);
-        const sliced = routeItems.slice(0, MAX_WAYPOINTS + 2);
-        if (routeItems.length > sliced.length) {
-            onActionFeedback?.(`O Google Maps aceita até ${MAX_WAYPOINTS} paradas intermediárias. Abrindo as primeiras ${sliced.length}.`, 'info');
-        }
-        const origin = formatPoint(sliced[0]);
-        const waypoints = sliced.slice(1, -1).map(formatPoint).join('|');
-        const destination = formatPoint(sliced[sliced.length - 1]);
-        const waypointsParam = waypoints ? `&waypoints=${encodeURIComponent(waypoints)}` : '';
-        const url = `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(origin)}&destination=${encodeURIComponent(destination)}${waypointsParam}&travelmode=driving`;
+const RouteDetails = ({
+    items,
+    unresolvedItems = [],
+    stopStatuses = {},
+    failureReasons = {},
+    deliveryCountMode = 'packages',
+    onMarkDone,
+    onMarkFailed,
+    onCopyAddress,
+    onActionFeedback
+}) => {
+    const [searchTerm, setSearchTerm] = useState('');
+    const [blocksOnlyPending, setBlocksOnlyPending] = useState(true);
+    const routeItems = useMemo(() => (Array.isArray(items) ? items : []), [items]);
+
+    const mapsBlocks = useMemo(
+        () => buildGoogleMapsBlocks(routeItems, { onlyPending: blocksOnlyPending, stopStatuses }),
+        [routeItems, blocksOnlyPending, stopStatuses]
+    );
+
+    const openUrl = (url) => {
         window.open(url, '_blank', 'noopener,noreferrer');
     };
 
@@ -47,11 +54,7 @@ const RouteDetails = ({ items, unresolvedItems = [], stopStatuses = {}, delivery
             onActionFeedback?.('Nenhuma entrega pendente para navegação.', 'info');
             return;
         }
-        const destination = next.coords
-            ? `${next.coords.lat},${next.coords.lon}`
-            : next.address;
-        const url = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(destination)}&travelmode=driving`;
-        window.open(url, '_blank', 'noopener,noreferrer');
+        openUrl(buildSingleStopGoogleMapsUrl(next));
     };
 
     const openNextStopWaze = () => {
@@ -60,10 +63,7 @@ const RouteDetails = ({ items, unresolvedItems = [], stopStatuses = {}, delivery
             onActionFeedback?.('Nenhuma entrega pendente para navegação.', 'info');
             return;
         }
-        const url = next.coords
-            ? `https://waze.com/ul?ll=${next.coords.lat},${next.coords.lon}&navigate=yes`
-            : `https://waze.com/ul?q=${encodeURIComponent(next.address)}&navigate=yes`;
-        window.open(url, '_blank', 'noopener,noreferrer');
+        openUrl(buildSingleStopWazeUrl(next));
     };
 
     const shareWhatsApp = () => {
@@ -71,35 +71,41 @@ const RouteDetails = ({ items, unresolvedItems = [], stopStatuses = {}, delivery
             onActionFeedback?.('Adicione entregas antes de compartilhar a rota.', 'info');
             return;
         }
-        const lines = routeItems.slice(1, 21).map((item, i) => {
+        const lines = routeItems.slice(1, 26).map((item, i) => {
             const st = stopStatuses[String(item.id)] || 'pending';
-            const badge = st === 'done' ? '✅' : st === 'failed' ? '❌' : '📦';
-            return `${i + 1}. ${badge} ${item.address}`;
+            const badge = st === 'done' ? '[OK]' : st === 'failed' ? '[FALHA]' : '[PEND]';
+            const reason = st === 'failed' && failureReasons[String(item.id)] ? ` (${failureReasons[String(item.id)]})` : '';
+            const tn = item.trackingCode ? `${item.trackingCode} - ` : '';
+            return `${i + 1}. ${badge} ${tn}${item.displayAddress || item.address}${reason}`;
         });
-        if (routeItems.length > 21) {
-            lines.push(`... e mais ${routeItems.length - 21} entrega(s).`);
+        if (routeItems.length > 26) {
+            lines.push(`... e mais ${routeItems.length - 26} entrega(s).`);
         }
-        const text = `🚚 *RotaBoa - Lista de Entregas*\nPartida: ${routeItems[0].address}\n\n${lines.join('\n')}`;
-        window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener,noreferrer');
+        const text = `*RotaBoa - Lista de Entregas*\nPartida: ${routeItems[0].displayAddress || routeItems[0].address}\n\n${lines.join('\n')}`;
+        openUrl(`https://wa.me/?text=${encodeURIComponent(text)}`);
     };
 
     const exportCSV = () => {
         const esc = (val) => `"${String(val ?? '').replace(/"/g, '""')}"`;
-        const headers = ['Ordem', 'SPX TN', 'AT ID', 'Status', 'Endereço', 'Bairro', 'CEP', 'Observação', 'Lat', 'Lon', 'Cache Status', 'Precisão'];
-        const rows = routeItems.map((item, idx) => [
-            idx + 1,
-            esc(item.trackingCode || ''),
-            esc(item.taskId || ''),
-            idx === 0 ? 'partida' : (stopStatuses[String(item.id)] || 'pending'),
-            esc(item.address || ''),
-            esc(item.neighborhood || ''),
-            esc(item.zipCode || ''),
-            esc(item.observation || ''),
-            item.coords?.lat ?? '',
-            item.coords?.lon ?? '',
-            esc(item.cacheStatus || ''),
-            esc(formatPrecisionLabel(item))
-        ]);
+        const headers = ['Ordem', 'SPX TN', 'AT ID', 'Status', 'Motivo Falha', 'Endereço', 'Bairro', 'CEP', 'Observação', 'Lat', 'Lon', 'Cache Status', 'Precisão'];
+        const rows = routeItems.map((item, idx) => {
+            const st = idx === 0 ? 'partida' : (stopStatuses[String(item.id)] || 'pending');
+            return [
+                idx + 1,
+                esc(item.trackingCode || ''),
+                esc(item.taskId || ''),
+                st,
+                esc(st === 'failed' ? (failureReasons[String(item.id)] || '') : ''),
+                esc(item.address || ''),
+                esc(item.neighborhood || ''),
+                esc(item.zipCode || ''),
+                esc(item.observation || ''),
+                item.coords?.lat ?? '',
+                item.coords?.lon ?? '',
+                esc(item.cacheStatus || ''),
+                esc(formatPrecisionLabel(item))
+            ];
+        });
 
         const csvContent = [
             headers.join(','),
@@ -118,7 +124,7 @@ const RouteDetails = ({ items, unresolvedItems = [], stopStatuses = {}, delivery
 
     const handleExportExcel = async () => {
         try {
-            const count = await exportEnrichedExcel(routeItems, stopStatuses, { unresolvedItems });
+            const count = await exportEnrichedExcel(routeItems, stopStatuses, { unresolvedItems, failureReasons });
             onActionFeedback?.(`Excel com cache salvo (${count} registros).`, 'success');
         } catch {
             onActionFeedback?.('Não foi possível exportar o Excel.', 'error');
@@ -130,43 +136,40 @@ const RouteDetails = ({ items, unresolvedItems = [], stopStatuses = {}, delivery
         const value = stopStatuses[String(item.id)] || 'pending';
         if (value === 'done') return { label: 'Entregue', color: '#10b981', background: 'rgba(16, 185, 129, 0.06)' };
         if (value === 'failed') return { label: 'Não entregue', color: '#ef4444', background: 'rgba(239, 68, 68, 0.06)' };
-        return { label: 'Pendente', color: '#3b82f6', background: 'var(--bg)' };
+        return { label: 'Pendente', color: '#2563eb', background: 'var(--bg)' };
     };
 
     const normalizedSearch = searchTerm.trim().toLowerCase();
-    const indexedItems = routeItems.map((item, idx) => ({ item, idx }));
-    const filteredItems = indexedItems.filter(({ item, idx }) => {
-        if (!normalizedSearch) return true;
-        return [
-            item.address,
-            item.neighborhood,
-            item.zipCode,
-            item.trackingCode,
-            item.taskId,
-            item.externalStop,
-            item.label,
-            idx + 1
-        ].some((field) => String(field ?? '').toLowerCase().includes(normalizedSearch));
-    });
+    const filteredItems = useMemo(() => {
+        return routeItems
+            .map((item, idx) => ({ item, idx }))
+            .filter(({ item, idx }) => {
+                if (!normalizedSearch) return true;
+                return [
+                    item.address,
+                    item.neighborhood,
+                    item.zipCode,
+                    item.trackingCode,
+                    item.taskId,
+                    item.externalStop,
+                    item.label,
+                    failureReasons[String(item.id)],
+                    idx + 1
+                ].some((field) => String(field ?? '').toLowerCase().includes(normalizedSearch));
+            });
+    }, [routeItems, normalizedSearch, failureReasons]);
+
     const showSearch = routeItems.length > 8;
     const hasPendingStop = routeItems.some((item, idx) => idx > 0 && (stopStatuses[String(item.id)] || 'pending') === 'pending');
     const hasRouteToOpen = routeItems.length >= 2;
-    const stopGroups = React.useMemo(() => buildStopGroups(routeItems), [routeItems]);
-    const itemIndexById = React.useMemo(() => {
+    const stopGroups = useMemo(() => buildStopGroups(routeItems), [routeItems]);
+    const itemIndexById = useMemo(() => {
         const map = new Map();
         routeItems.forEach((item, idx) => map.set(String(item.id), idx));
         return map;
     }, [routeItems]);
 
     if (routeItems.length === 0) return null;
-
-    const handlePrint = () => {
-        if (routeItems.length === 0) {
-            onActionFeedback?.('Não há entregas para imprimir.', 'info');
-            return;
-        }
-        window.print();
-    };
 
     return (
         <div className="route-details-wrap">
@@ -189,7 +192,7 @@ const RouteDetails = ({ items, unresolvedItems = [], stopStatuses = {}, delivery
                         <Search size={14} className="route-search-icon" />
                         <input
                             type="text"
-                            placeholder="Buscar endereço, bairro, CEP, SPX TN ou ordem..."
+                            placeholder="Buscar endereço, bairro, CEP, SPX TN ou motivo..."
                             value={searchTerm}
                             onChange={(e) => setSearchTerm(e.target.value)}
                             className="route-search-input"
@@ -208,7 +211,7 @@ const RouteDetails = ({ items, unresolvedItems = [], stopStatuses = {}, delivery
                                 else acc.pending += 1;
                                 return acc;
                             }, { done: 0, failed: 0, pending: 0 });
-                            const groupAddress = group.items[0]?.address || '-';
+                            const groupAddress = group.items[0]?.displayAddress || group.items[0]?.address || '-';
                             return (
                                 <details key={group.key} className="route-stop-item" style={{ padding: '0.7rem', borderRadius: '12px' }}>
                                     <summary style={{ cursor: 'pointer', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.6rem' }}>
@@ -223,16 +226,21 @@ const RouteDetails = ({ items, unresolvedItems = [], stopStatuses = {}, delivery
                                             const packageIndex = group.indices[packageLocalIndex] ?? itemIndexById.get(String(packageItem.id)) ?? 0;
                                             const statusValue = stopStatuses[String(packageItem.id)] || 'pending';
                                             const statusLabel = statusValue === 'done' ? 'Entregue' : statusValue === 'failed' ? 'Não entregue' : 'Pendente';
+                                            const reason = statusValue === 'failed' ? failureReasons[String(packageItem.id)] : '';
                                             return (
                                                 <div key={packageItem.id} style={{ border: '1px solid var(--border)', borderRadius: '10px', padding: '0.48rem 0.55rem', background: 'rgba(var(--card-bg-rgb),0.75)' }}>
-                                                    <p style={{ fontWeight: 700, fontSize: '0.78rem' }}>Pacote #{packageIndex + 1} {packageItem.label ? `· ${packageItem.label}` : ''}</p>
-                                                    <p style={{ fontSize: '0.76rem', marginTop: '0.18rem' }}>{packageItem.address}</p>
+                                                    <p style={{ fontWeight: 700, fontSize: '0.78rem' }}>
+                                                        Pacote #{packageIndex + 1} {packageItem.trackingCode ? `· ${packageItem.trackingCode}` : (packageItem.label ? `· ${packageItem.label}` : '')}
+                                                    </p>
+                                                    <p style={{ fontSize: '0.76rem', marginTop: '0.18rem' }}>{packageItem.displayAddress || packageItem.address}</p>
                                                     {packageItem.observation && (
                                                         <p style={{ fontSize: '0.74rem', color: 'var(--text-muted)', marginTop: '0.08rem' }}>
                                                             Ref.: {packageItem.observation}
                                                         </p>
                                                     )}
-                                                    <p style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: '0.15rem' }}>Status: {statusLabel}</p>
+                                                    <p style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: '0.15rem' }}>
+                                                        Status: {statusLabel}{reason ? ` · ${reason}` : ''}
+                                                    </p>
                                                 </div>
                                             );
                                         })}
@@ -247,6 +255,7 @@ const RouteDetails = ({ items, unresolvedItems = [], stopStatuses = {}, delivery
                     {filteredItems.map(({ item, idx }) => {
                         const meta = statusMeta(item, idx);
                         const badgeTone = meta.label === 'Entregue' ? 'success' : meta.label === 'Não entregue' ? 'error' : meta.label === 'Pendente' ? 'warning' : 'info';
+                        const reason = stopStatuses[String(item.id)] === 'failed' ? failureReasons[String(item.id)] : '';
                         return (
                             <div key={item.id} className="route-stop-item" style={{ background: meta.background, borderColor: idx === 0 ? 'var(--success)' : undefined }}>
                                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.7rem' }}>
@@ -255,7 +264,7 @@ const RouteDetails = ({ items, unresolvedItems = [], stopStatuses = {}, delivery
                                     </div>
                                     <div style={{ flex: 1, minWidth: 0 }}>
                                         <p style={{ fontSize: '0.82rem', fontWeight: 700, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                                            {idx === 0 ? 'Ponto de Partida' : (item.displayAddress || item.address)}
+                                            {idx === 0 ? `Partida: ${item.displayAddress || item.address}` : (item.displayAddress || item.address)}
                                         </p>
                                         {(item.trackingCode || item.zipCode) && (
                                             <p style={{ fontSize: '0.71rem', color: 'var(--text-muted)', marginTop: '0.06rem' }}>
@@ -265,6 +274,11 @@ const RouteDetails = ({ items, unresolvedItems = [], stopStatuses = {}, delivery
                                         {idx > 0 && item.observation && (
                                             <p style={{ fontSize: '0.74rem', color: 'var(--text-muted)', marginTop: '0.08rem' }}>
                                                 Ref.: {item.observation}
+                                            </p>
+                                        )}
+                                        {reason && (
+                                            <p style={{ fontSize: '0.72rem', color: '#dc2626', fontWeight: 700, marginTop: '0.1rem' }}>
+                                                Motivo: {reason}
                                             </p>
                                         )}
                                         <div style={{ display: 'flex', gap: '0.3rem', flexWrap: 'wrap', marginTop: '0.2rem' }}>
@@ -280,7 +294,7 @@ const RouteDetails = ({ items, unresolvedItems = [], stopStatuses = {}, delivery
                                             <CheckCircle2 size={13} /> Concluir
                                         </Button>
                                         <Button variant="danger" size="sm" className="route-stop-mini-btn" onClick={() => onMarkFailed?.(idx)}>
-                                            <XCircle size={13} /> Marcar falha
+                                            <XCircle size={13} /> Falha
                                         </Button>
                                         <Button variant="outline" size="sm" className="route-stop-mini-btn" onClick={() => onCopyAddress?.(item.address)}>
                                             <Copy size={13} /> Copiar
@@ -294,7 +308,7 @@ const RouteDetails = ({ items, unresolvedItems = [], stopStatuses = {}, delivery
             </Card>
 
             <Card style={{ padding: '0.9rem' }}>
-                <SectionHeader title="Navegação" subtitle="Envie a próxima etapa ou a rota completa para o Google Maps." />
+                <SectionHeader title="Navegação e exportação" subtitle="Abra a próxima parada ou a rota em blocos no Google Maps." />
                 <div className="route-external-actions">
                     <Button variant="primary" onClick={openNextStopGoogleMaps} disabled={!hasPendingStop}>
                         <Navigation size={16} /> Google Maps (próxima)
@@ -302,16 +316,54 @@ const RouteDetails = ({ items, unresolvedItems = [], stopStatuses = {}, delivery
                     <Button variant="outline" onClick={openNextStopWaze} disabled={!hasPendingStop}>
                         <Navigation size={16} /> Waze (próxima)
                     </Button>
-                    <Button variant="outline" onClick={openGoogleMaps} disabled={!hasRouteToOpen}>
-                        <ExternalLink size={16} /> Rota completa no Maps
-                    </Button>
+                </div>
+
+                {hasRouteToOpen && (
+                    <div className="maps-blocks-wrap">
+                        <div className="maps-blocks-head">
+                            <span className="config-label">Google Maps em blocos (até 9 paradas)</span>
+                            <button
+                                type="button"
+                                className="maps-blocks-toggle"
+                                onClick={() => setBlocksOnlyPending((prev) => !prev)}
+                            >
+                                {blocksOnlyPending ? 'Mostrando pendentes' : 'Mostrando todos'}
+                            </button>
+                        </div>
+                        {mapsBlocks.length === 0 ? (
+                            <p className="clean-muted">Nenhuma entrega pendente para montar bloco.</p>
+                        ) : (
+                            <div className="maps-blocks-grid">
+                                {mapsBlocks.map((block) => (
+                                    <Button
+                                        key={`maps-block-${block.index}`}
+                                        variant="outline"
+                                        size="sm"
+                                        className="maps-block-btn"
+                                        onClick={() => openUrl(block.url)}
+                                    >
+                                        <ExternalLink size={13} /> Bloco {block.index} ({block.fromOrder}–{block.toOrder})
+                                    </Button>
+                                ))}
+                            </div>
+                        )}
+                    </div>
+                )}
+
+                <div className="route-external-actions" style={{ marginTop: '0.65rem' }}>
                     <Button variant="outline" onClick={shareWhatsApp} disabled={!hasRouteToOpen}>
-                        <Share2 size={16} /> Enviar no WhatsApp
+                        <Share2 size={15} /> WhatsApp
                     </Button>
-                    <Button variant="outline" size="sm" onClick={handleExportExcel} style={{ gridColumn: '1 / -1' }} disabled={items.length === 0}>
-                        <Download size={15} /> Exportar Excel com cache (.xlsx)
+                    <Button variant="outline" onClick={handleExportExcel} disabled={routeItems.length === 0}>
+                        <Download size={15} /> Excel (.xlsx)
                     </Button>
-                    <Button variant="outline" size="sm" onClick={handlePrint} style={{ gridColumn: '1 / -1' }} disabled={items.length === 0}>
+                    <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => window.print()}
+                        style={{ gridColumn: '1 / -1' }}
+                        disabled={routeItems.length === 0}
+                    >
                         Imprimir lista operacional
                     </Button>
                 </div>

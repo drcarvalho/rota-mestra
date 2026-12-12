@@ -4,21 +4,38 @@
  * Features: Auto-column detection, neighborhood/SPX TN extraction, UF inference from CEP,
  *           Roman numeral preservation, Lat/Lon validation, junk removal.
  */
-export const parseFile = async (file) => {
+const readRawRows = async (file) => {
     const extension = file.name.split('.').pop().toLowerCase();
 
     if (extension === 'csv') {
-        return parseCsvFile(file);
+        return readCsvRows(file);
     }
 
     if (extension === 'xlsx' || extension === 'xls') {
-        return parseExcelFile(file);
+        return readExcelRawRows(file);
     }
 
     throw new Error('Formato não suportado. Use CSV ou Excel.');
 };
 
-const parseCsvFile = async (file) => {
+export const inspectFileColumns = async (file) => {
+    const rows = await readRawRows(file);
+    const firstRow = rows.find((row) => row && typeof row === 'object' && Object.keys(row).length > 0);
+    const headers = firstRow ? Object.keys(firstRow) : [];
+    return {
+        headers,
+        sampleRows: rows.slice(0, 3),
+        totalRows: rows.length,
+        suggestedMapping: detectColumnMapping(firstRow || {})
+    };
+};
+
+export const parseFile = async (file, columnOverrides = null) => {
+    const rows = await readRawRows(file);
+    return processData(rows, columnOverrides);
+};
+
+const readCsvRows = async (file) => {
     const { default: Papa } = await import('papaparse');
     return new Promise((resolve, reject) => {
         Papa.parse(file, {
@@ -30,14 +47,14 @@ const parseCsvFile = async (file) => {
                     reject(new Error('Erro ao ler CSV. Verifique o formato do arquivo.'));
                     return;
                 }
-                resolve(processData(results.data));
+                resolve(results.data);
             },
             error: (error) => reject(new Error(`Erro no CSV: ${error.message}`))
         });
     });
 };
 
-const parseExcelFile = async (file) => {
+const readExcelRawRows = async (file) => {
     const XLSX = await import('xlsx');
     return new Promise((resolve, reject) => {
         const reader = new FileReader();
@@ -47,8 +64,7 @@ const parseExcelFile = async (file) => {
                 const workbook = XLSX.read(data, { type: 'array' });
                 const firstSheetName = workbook.SheetNames[0];
                 const worksheet = workbook.Sheets[firstSheetName];
-                const jsonData = parseExcelRows(worksheet, XLSX);
-                resolve(processData(jsonData));
+                resolve(parseExcelRows(worksheet, XLSX));
             } catch {
                 reject(new Error('Erro ao abrir Excel. Verifique se o arquivo está liberado.'));
             }
@@ -350,31 +366,52 @@ const parseExcelRows = (worksheet, XLSX) => {
         });
 };
 
-export const processData = (data) => {
-    if (!data || data.length === 0) return [];
+const COLUMN_SYNONYMS = {
+    address: ['destination address', 'destinationaddress', 'delivery address', 'endereco', 'endereço', 'logradouro', 'address', 'rua', 'destino', 'local'],
+    number: ['numero', 'número', 'num', 'nº', 'n'],
+    neighborhood: ['bairro', 'neighborhood', 'neighbourhood', 'district', 'suburb', 'setor', 'distrito'],
+    city: ['city', 'cidade', 'municipio', 'município', 'loc'],
+    state: ['uf', 'estado', 'state'],
+    zip: ['zipcode/postal code', 'zipcode', 'postal code', 'cep', 'cod_postal', 'zip', 'postal'],
+    lat: ['latitude', 'lat', 'y'],
+    lon: ['longitude', 'long', 'lon', 'x'],
+    name: ['nome', 'cliente', 'razao_social', 'destinatario', 'recipient'],
+    trackingCode: ['spx tn', 'spxtn', 'tracking number', 'codigo rastreio', 'tracking', 'rastreio', 'waybill', 'awb', 'etiqueta', 'order id', 'pedido'],
+    taskId: ['at id', 'atid', 'task id', 'taskid', 'romaneio', 'manifest'],
+    sequence: ['sequence', 'sequencia', 'sequência', 'seq', 'ordem'],
+    externalStop: ['stop', 'parada', 'stop number', 'stopno'],
+    cacheStatus: ['valkey cache status', 'cache status', 'redis status', 'geocode status', 'geostatus'],
+    priority: ['prioridade', 'priority', 'prio', 'urgencia', 'urgência'],
+    windowStart: ['janela_inicio', 'janela inicio', 'inicio_janela', 'start_time', 'hora_inicio', 'inicio'],
+    windowEnd: ['janela_fim', 'janela fim', 'fim_janela', 'end_time', 'hora_fim', 'fim'],
+    windowRange: ['janela', 'time_window', 'horario', 'horário', 'sla'],
+    platform: ['plataforma', 'marketplace', 'canal', 'origem'],
+    observation: ['observacao', 'observação', 'obs', 'referencia', 'referência', 'complemento', 'nota', 'note']
+};
 
-    const maps = {
-        address: ['destination address', 'destinationaddress', 'delivery address', 'endereco', 'endereço', 'logradouro', 'address', 'rua', 'destino', 'local'],
-        number: ['numero', 'número', 'num', 'nº', 'n'],
-        neighborhood: ['bairro', 'neighborhood', 'neighbourhood', 'district', 'suburb', 'setor', 'distrito'],
-        city: ['city', 'cidade', 'municipio', 'município', 'loc'],
-        state: ['uf', 'estado', 'state'],
-        zip: ['zipcode/postal code', 'zipcode', 'postal code', 'cep', 'cod_postal', 'zip', 'postal'],
-        lat: ['latitude', 'lat', 'y'],
-        lon: ['longitude', 'long', 'lon', 'x'],
-        name: ['nome', 'cliente', 'razao_social', 'destinatario', 'recipient'],
-        trackingCode: ['spx tn', 'spxtn', 'tracking number', 'codigo rastreio', 'tracking', 'rastreio', 'waybill', 'awb', 'etiqueta', 'order id', 'pedido'],
-        taskId: ['at id', 'atid', 'task id', 'taskid', 'romaneio', 'manifest'],
-        sequence: ['sequence', 'sequencia', 'sequência', 'seq', 'ordem'],
-        externalStop: ['stop', 'parada', 'stop number', 'stopno'],
-        cacheStatus: ['valkey cache status', 'cache status', 'redis status', 'geocode status', 'geostatus'],
-        priority: ['prioridade', 'priority', 'prio', 'urgencia', 'urgência'],
-        windowStart: ['janela_inicio', 'janela inicio', 'inicio_janela', 'start_time', 'hora_inicio', 'inicio'],
-        windowEnd: ['janela_fim', 'janela fim', 'fim_janela', 'end_time', 'hora_fim', 'fim'],
-        windowRange: ['janela', 'time_window', 'horario', 'horário', 'sla'],
-        platform: ['plataforma', 'marketplace', 'canal', 'origem'],
-        observation: ['observacao', 'observação', 'obs', 'referencia', 'referência', 'complemento', 'nota', 'note']
-    };
+const matchRowKey = (row, candidates) => {
+    const keys = Object.keys(row ?? {});
+    const normalizedCandidates = candidates.map(normalizeKey);
+    const exact = keys.find((key) => normalizedCandidates.includes(normalizeKey(key)));
+    if (exact) return exact;
+    return keys.find((key) => {
+        const keyNorm = normalizeKey(key);
+        return normalizedCandidates.some((candidate) => candidate.length >= 3 && keyNorm.includes(candidate));
+    });
+};
+
+const detectColumnMapping = (sampleRow) => {
+    const mapping = {};
+    Object.entries(COLUMN_SYNONYMS).forEach(([field, candidates]) => {
+        mapping[field] = matchRowKey(sampleRow, candidates) || '';
+    });
+    return mapping;
+};
+
+export const processData = (data, columnOverrides = null) => {
+    if (!data || data.length === 0) return [];
+    const maps = COLUMN_SYNONYMS;
+    const overrides = columnOverrides && typeof columnOverrides === 'object' ? columnOverrides : null;
 
     const parsePriorityWeight = (value) => {
         if (value === null || value === undefined || value === '') return 1;
@@ -414,15 +451,12 @@ export const processData = (data) => {
         };
     };
 
-    const findKey = (row, candidates) => {
-        const keys = Object.keys(row ?? {});
-        const normalizedCandidates = candidates.map(normalizeKey);
-        const exact = keys.find((key) => normalizedCandidates.includes(normalizeKey(key)));
-        if (exact) return exact;
-        return keys.find((key) => {
-            const keyNorm = normalizeKey(key);
-            return normalizedCandidates.some((candidate) => candidate.length >= 3 && keyNorm.includes(candidate));
-        });
+    const findKey = (row, candidates, fieldName) => {
+        if (overrides && fieldName && Object.prototype.hasOwnProperty.call(overrides, fieldName)) {
+            const chosen = overrides[fieldName];
+            return chosen && Object.prototype.hasOwnProperty.call(row ?? {}, chosen) ? chosen : undefined;
+        }
+        return matchRowKey(row, candidates);
     };
 
     const extractAddressFromValues = (row, usedKeys) => {
@@ -440,27 +474,27 @@ export const processData = (data) => {
     const mapped = data.map((row, index) => {
         const safeRow = row && typeof row === 'object' ? row : { endereco: String(row ?? '') };
 
-        const addrKey = findKey(safeRow, maps.address);
-        const numKey = findKey(safeRow, maps.number);
-        const neighborhoodKey = findKey(safeRow, maps.neighborhood);
-        const cityKey = findKey(safeRow, maps.city);
-        const stateKey = findKey(safeRow, maps.state);
-        const zipKey = findKey(safeRow, maps.zip);
-        const nameKey = findKey(safeRow, maps.name);
-        const trackingKey = findKey(safeRow, maps.trackingCode);
-        const taskKey = findKey(safeRow, maps.taskId);
-        const sequenceKey = findKey(safeRow, maps.sequence);
-        const externalStopKey = findKey(safeRow, maps.externalStop);
-        const cacheStatusKey = findKey(safeRow, maps.cacheStatus);
-        const priorityKey = findKey(safeRow, maps.priority);
-        const windowStartKey = findKey(safeRow, maps.windowStart);
-        const windowEndKey = findKey(safeRow, maps.windowEnd);
-        const windowRangeKey = findKey(safeRow, maps.windowRange);
-        const platformKey = findKey(safeRow, maps.platform);
-        const observationKey = findKey(safeRow, maps.observation);
+        const addrKey = findKey(safeRow, maps.address, 'address');
+        const numKey = findKey(safeRow, maps.number, 'number');
+        const neighborhoodKey = findKey(safeRow, maps.neighborhood, 'neighborhood');
+        const cityKey = findKey(safeRow, maps.city, 'city');
+        const stateKey = findKey(safeRow, maps.state, 'state');
+        const zipKey = findKey(safeRow, maps.zip, 'zip');
+        const nameKey = findKey(safeRow, maps.name, 'name');
+        const trackingKey = findKey(safeRow, maps.trackingCode, 'trackingCode');
+        const taskKey = findKey(safeRow, maps.taskId, 'taskId');
+        const sequenceKey = findKey(safeRow, maps.sequence, 'sequence');
+        const externalStopKey = findKey(safeRow, maps.externalStop, 'externalStop');
+        const cacheStatusKey = findKey(safeRow, maps.cacheStatus, 'cacheStatus');
+        const priorityKey = findKey(safeRow, maps.priority, 'priority');
+        const windowStartKey = findKey(safeRow, maps.windowStart, 'windowStart');
+        const windowEndKey = findKey(safeRow, maps.windowEnd, 'windowEnd');
+        const windowRangeKey = findKey(safeRow, maps.windowRange, 'windowRange');
+        const platformKey = findKey(safeRow, maps.platform, 'platform');
+        const observationKey = findKey(safeRow, maps.observation, 'observation');
 
-        const latK = findKey(safeRow, maps.lat);
-        const lonK = findKey(safeRow, maps.lon);
+        const latK = findKey(safeRow, maps.lat, 'lat');
+        const lonK = findKey(safeRow, maps.lon, 'lon');
 
         const normalizedNumber = numKey ? normalizeStreetNumberToken(safeRow[numKey]) : '';
 

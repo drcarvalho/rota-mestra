@@ -1,49 +1,61 @@
-const UPSTASH_URL = (process.env.UPSTASH_REDIS_REST_URL || '').replace(/\/+$/, '');
-const UPSTASH_TOKEN = process.env.UPSTASH_REDIS_REST_TOKEN || '';
-const USER_AGENT = process.env.GEOCODE_USER_AGENT || 'RotaBoa-Vercel/1.0';
-const CACHE_TTL_SECONDS = 86400; // 24 hours
+import {
+    checkRateLimit,
+    isOriginAllowed,
+    parsePositiveIntEnv,
+    readJsonCache,
+    writeJsonCache
+} from './_upstash.js';
+
+const USER_AGENT = process.env.GEOCODE_USER_AGENT || 'RotaBoa-Vercel/1.1';
+const HERE_API_KEY = (process.env.HERE_API_KEY || '').trim();
+const CACHE_TTL_SECONDS = parsePositiveIntEnv(process.env.GEOCODE_CACHE_TTL_SECONDS, 2592000); // 30 days
+const RATE_LIMIT_PER_MIN = parsePositiveIntEnv(process.env.GEOCODE_RATE_LIMIT_PER_MIN, 120);
 const EDGE_CACHE_HEADER = 'public, s-maxage=86400, stale-while-revalidate=604800';
-
-const upstashCommand = async (command) => {
-    if (!UPSTASH_URL || !UPSTASH_TOKEN) return null;
-    try {
-        const res = await fetch(UPSTASH_URL, {
-            method: 'POST',
-            headers: {
-                Authorization: `Bearer ${UPSTASH_TOKEN}`,
-                'Content-Type': 'application/json'
-            },
-            body: JSON.stringify(command),
-            signal: AbortSignal.timeout(2500)
-        });
-        if (!res.ok) return null;
-        const payload = await res.json();
-        return payload?.result ?? null;
-    } catch {
-        return null;
-    }
-};
-
-const readUpstashCache = async (key) => {
-    const raw = await upstashCommand(['GET', key]);
-    if (!raw) return null;
-    try {
-        const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
-        return Array.isArray(parsed) ? parsed : null;
-    } catch {
-        return null;
-    }
-};
-
-const writeUpstashCache = async (key, value) => {
-    await upstashCommand(['SET', key, JSON.stringify(value), 'EX', CACHE_TTL_SECONDS]);
-};
 
 const extractBrazilZip = (rawZip, rawQuery) => {
     const direct = String(rawZip || '').replace(/\D/g, '');
     if (direct.length === 8) return direct;
     const match = String(rawQuery || '').match(/\b(\d{5})-?(\d{3})\b/);
     return match ? `${match[1]}${match[2]}` : '';
+};
+
+const lookupHereGeocode = async (query, limit) => {
+    if (!HERE_API_KEY) return [];
+    try {
+        const url = new URL('https://geocode.search.hereapi.com/v1/geocode');
+        url.searchParams.set('q', query);
+        url.searchParams.set('limit', String(limit));
+        url.searchParams.set('lang', 'pt-BR');
+        url.searchParams.set('in', 'countryCode:BRA');
+        url.searchParams.set('apiKey', HERE_API_KEY);
+
+        const res = await fetch(url, {
+            headers: { Accept: 'application/json' },
+            signal: AbortSignal.timeout(5000)
+        });
+        if (!res.ok) return [];
+        const payload = await res.json();
+        const items = Array.isArray(payload?.items) ? payload.items : [];
+        return items
+            .filter((entry) => Number.isFinite(entry?.position?.lat) && Number.isFinite(entry?.position?.lng))
+            .map((entry) => ({
+                lat: String(entry.position.lat),
+                lon: String(entry.position.lng),
+                display_name: entry?.address?.label || entry?.title || query,
+                importance: Number(entry?.scoring?.queryScore ?? 0.65),
+                resultType: entry?.resultType || '',
+                address: {
+                    house_number: entry?.address?.houseNumber || undefined,
+                    road: entry?.address?.street || undefined,
+                    suburb: entry?.address?.district || undefined,
+                    city: entry?.address?.city || undefined,
+                    state: entry?.address?.stateCode || entry?.address?.state || undefined,
+                    postcode: entry?.address?.postalCode || undefined
+                }
+            }));
+    } catch {
+        return [];
+    }
 };
 
 const lookupBrasilApiCep = async (zipDigits) => {
@@ -92,9 +104,53 @@ const lookupBrasilApiCep = async (zipDigits) => {
     }
 };
 
+const lookupViaCepHint = async (zipDigits) => {
+    if (!/^\d{8}$/.test(zipDigits)) return null;
+    try {
+        const res = await fetch(`https://viacep.com.br/ws/${zipDigits}/json/`, {
+            headers: { Accept: 'application/json' },
+            signal: AbortSignal.timeout(2500)
+        });
+        if (!res.ok) return null;
+        const data = await res.json();
+        if (!data || data.erro) return null;
+        return {
+            street: data.logradouro || '',
+            neighborhood: data.bairro || '',
+            city: data.localidade || '',
+            state: data.uf || '',
+            zipCode: data.cep || `${zipDigits.slice(0, 5)}-${zipDigits.slice(5)}`
+        };
+    } catch {
+        return null;
+    }
+};
+
+const resolveCepFallback = async (zipDigits) => {
+    if (!zipDigits) return { hint: null, result: null };
+    const brasilApi = await lookupBrasilApiCep(zipDigits);
+    if (brasilApi?.result || brasilApi?.hint?.street) {
+        return brasilApi;
+    }
+    const viaCepHint = await lookupViaCepHint(zipDigits);
+    return { hint: viaCepHint || brasilApi?.hint || null, result: null };
+};
+
 export default async function handler(req, res) {
     if (req.method !== 'GET') {
         res.status(405).json({ ok: false, error: 'method_not_allowed' });
+        return;
+    }
+
+    if (!isOriginAllowed(req)) {
+        res.status(403).json({ ok: false, error: 'origin_not_allowed' });
+        return;
+    }
+
+    const rate = await checkRateLimit(req, 'geocode', RATE_LIMIT_PER_MIN);
+    if (!rate.allowed) {
+        res.setHeader('Cache-Control', 'no-store');
+        res.status(429).json({ ok: false, error: 'rate_limit_exceeded' });
         return;
     }
 
@@ -113,14 +169,18 @@ export default async function handler(req, res) {
         return;
     }
 
-    const cacheKey = `geocode:v2:${countrycodes}:${q.toLowerCase()}:${zipDigits || 'nozip'}:${limit}`;
+    const cacheKey = `geocode:v3:${countrycodes}:${q.toLowerCase()}:${zipDigits || 'nozip'}:${limit}`;
 
-    const cached = await readUpstashCache(cacheKey);
+    const cached = await readJsonCache(cacheKey);
     if (Array.isArray(cached) && cached.length > 0) {
         res.setHeader('Cache-Control', EDGE_CACHE_HEADER);
         res.status(200).json({ ok: true, source: 'upstash-cache', data: cached });
         return;
     }
+
+    let upstreamStatus = 504;
+    let upstreamOk = false;
+    let validData = [];
 
     try {
         const upstream = new URL('https://nominatim.openstreetmap.org/search');
@@ -135,70 +195,68 @@ export default async function handler(req, res) {
             headers: { 'User-Agent': USER_AGENT },
             signal: AbortSignal.timeout(7000)
         });
+        upstreamStatus = upstreamRes.status;
+        upstreamOk = upstreamRes.ok;
         const data = await upstreamRes.json().catch(() => []);
-        const validData = Array.isArray(data) ? data : [];
+        validData = Array.isArray(data) ? data : [];
+    } catch {
+        upstreamStatus = 504;
+        upstreamOk = false;
+    }
 
-        if (upstreamRes.ok && validData.length > 0) {
+    if (upstreamOk && validData.length > 0) {
+        res.setHeader('Cache-Control', EDGE_CACHE_HEADER);
+        await writeJsonCache(cacheKey, validData, CACHE_TTL_SECONDS);
+        res.status(200).json({
+            ok: true,
+            source: 'nominatim-api',
+            data: validData,
+            status: upstreamStatus
+        });
+        return;
+    }
+
+    // Optional HERE Geocoding v1 fallback (30,000 free requests/month when HERE_API_KEY is configured)
+    if (HERE_API_KEY && countrycodes === 'br') {
+        const hereData = await lookupHereGeocode(q, limit);
+        if (hereData.length > 0) {
             res.setHeader('Cache-Control', EDGE_CACHE_HEADER);
-            await writeUpstashCache(cacheKey, validData);
+            await writeJsonCache(cacheKey, hereData, CACHE_TTL_SECONDS);
             res.status(200).json({
                 ok: true,
-                source: 'nominatim-api',
-                data: validData,
-                status: upstreamRes.status
+                source: 'here-geocode',
+                data: hereData,
+                status: 200
             });
             return;
         }
-
-        let cepHint = null;
-        if (allowCepFallback && zipDigits) {
-            const cepLookup = await lookupBrasilApiCep(zipDigits);
-            cepHint = cepLookup?.hint || null;
-            if (cepLookup?.result) {
-                const cepData = [cepLookup.result];
-                res.setHeader('Cache-Control', EDGE_CACHE_HEADER);
-                await writeUpstashCache(cacheKey, cepData);
-                res.status(200).json({
-                    ok: true,
-                    source: 'brasilapi-cep-v2',
-                    data: cepData,
-                    cepHint,
-                    status: 200
-                });
-                return;
-            }
-        }
-
-        res.setHeader('Cache-Control', 'no-store');
-        res.status(upstreamRes.ok ? 200 : upstreamRes.status).json({
-            ok: upstreamRes.ok,
-            source: 'nominatim-api',
-            data: validData,
-            ...(cepHint ? { cepHint } : {}),
-            status: upstreamRes.status
-        });
-    } catch (error) {
-        if (allowCepFallback && zipDigits) {
-            const cepLookup = await lookupBrasilApiCep(zipDigits);
-            if (cepLookup?.result) {
-                const cepData = [cepLookup.result];
-                res.setHeader('Cache-Control', EDGE_CACHE_HEADER);
-                await writeUpstashCache(cacheKey, cepData);
-                res.status(200).json({
-                    ok: true,
-                    source: 'brasilapi-cep-v2',
-                    data: cepData,
-                    cepHint: cepLookup.hint,
-                    status: 200
-                });
-                return;
-            }
-        }
-        res.setHeader('Cache-Control', 'no-store');
-        res.status(504).json({
-            ok: false,
-            error: 'geocode_upstream_failed',
-            detail: String(error?.message || error)
-        });
     }
+
+    let cepHint = null;
+    if (allowCepFallback && zipDigits) {
+        const cepLookup = await resolveCepFallback(zipDigits);
+        cepHint = cepLookup?.hint || null;
+        if (cepLookup?.result) {
+            const cepData = [cepLookup.result];
+            res.setHeader('Cache-Control', EDGE_CACHE_HEADER);
+            await writeJsonCache(cacheKey, cepData, CACHE_TTL_SECONDS);
+            res.status(200).json({
+                ok: true,
+                source: 'brasilapi-cep-v2',
+                data: cepData,
+                cepHint,
+                status: 200
+            });
+            return;
+        }
+    }
+
+    res.setHeader('Cache-Control', 'no-store');
+    res.status(upstreamOk ? 200 : upstreamStatus).json({
+        ok: upstreamOk,
+        source: 'nominatim-api',
+        data: validData,
+        ...(cepHint ? { cepHint } : {}),
+        status: upstreamStatus
+    });
 }

@@ -1,5 +1,8 @@
 const NOMINATIM_URL = 'https://nominatim.openstreetmap.org/search';
+import { buildPinKey } from './navigation';
+
 const BACKEND_ENDPOINT = (import.meta.env.VITE_GEOCODE_API_URL || '/api/geocode').trim();
+const PINS_ENDPOINT = (import.meta.env.VITE_PINS_API_URL || '/api/pins').trim();
 const CACHE_KEY = 'geocode_cache_v4';
 const LEGACY_CACHE_KEY = 'geocode_cache_v3';
 const CACHE_LIMIT = 3000;
@@ -87,6 +90,70 @@ export const clearGeocodeCache = () => {
         localStorage.removeItem(LEGACY_CACHE_KEY);
     } catch {
         // noop
+    }
+};
+
+export const lookupSharedManualPins = async (items) => {
+    if (typeof window === 'undefined' || !Array.isArray(items) || items.length === 0) return {};
+    const keys = [...new Set(items.map(buildPinKey).filter(Boolean))];
+    if (keys.length === 0) return {};
+    try {
+        const res = await fetchJsonWithTimeout(PINS_ENDPOINT, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                Accept: 'application/json'
+            },
+            body: JSON.stringify({ action: 'lookup', keys })
+        }, 3000);
+        if (!res.ok) return {};
+        const payload = await res.json().catch(() => null);
+        return payload?.ok && payload.pins && typeof payload.pins === 'object' ? payload.pins : {};
+    } catch {
+        return {};
+    }
+};
+
+export const saveManualPin = async (item, coords) => {
+    if (!item || !coords || !Number.isFinite(coords.lat) || !Number.isFinite(coords.lon)) return false;
+    const cache = loadPersistentCache();
+    const record = {
+        lat: Number(coords.lat.toFixed(6)),
+        lon: Number(coords.lon.toFixed(6)),
+        display_name: item.displayAddress || item.address || '',
+        query_used: item.address || '',
+        strategy: 'manual',
+        precision: 'manual',
+        approximate: false,
+        source: 'manual-pin'
+    };
+    const itemKey = buildItemCacheKey(item);
+    if (itemKey) cache.set(itemKey, record);
+    savePersistentCache(cache);
+
+    const pinKey = buildPinKey(item);
+    if (!pinKey || typeof window === 'undefined') return false;
+    try {
+        const res = await fetchJsonWithTimeout(PINS_ENDPOINT, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                Accept: 'application/json'
+            },
+            body: JSON.stringify({
+                action: 'save',
+                key: pinKey,
+                lat: record.lat,
+                lon: record.lon,
+                address: item.address || '',
+                zipCode: item.zipCode || ''
+            })
+        }, 3000);
+        if (!res.ok) return false;
+        const payload = await res.json().catch(() => null);
+        return Boolean(payload?.ok && payload.configured);
+    } catch {
+        return false;
     }
 };
 
@@ -295,7 +362,9 @@ const requestDirectGeocode = async (query, timeoutMs, limit = 3) => {
 const resolveCacheStatus = (geocoded, fromLocalCache) => {
     if (fromLocalCache) return 'HIT_LOCAL';
     if (!geocoded) return 'NOT_FOUND';
+    if (geocoded.source === 'manual-pin') return 'MANUAL_SHARED';
     if (geocoded.source === 'upstash-cache') return 'HIT_UPSTASH';
+    if (geocoded.source === 'here-geocode') return 'GEOCODED_HERE';
     if (geocoded.source === 'brasilapi-cep-v2' || geocoded.precision === 'cep') return 'GEOCODED_CEP';
     if (geocoded.approximate || geocoded.precision === 'neighborhood') return 'GEOCODED_APPROX';
     if (geocoded.precision === 'exact') return 'GEOCODED_EXACT';
@@ -449,7 +518,49 @@ export const geocodeBatch = async (items, onProgress, options = {}) => {
     metrics.uniqueAddresses = addressGroups.size;
     emitMetrics();
 
+    const pendingSamples = Array.from(addressGroups.values()).map((group) => group.sampleItem);
+    const sharedPins = await lookupSharedManualPins(pendingSamples);
+
     for (const group of addressGroups.values()) {
+        const pinKey = buildPinKey(group.sampleItem);
+        const sharedPin = pinKey ? sharedPins[pinKey] : null;
+        if (sharedPin && Number.isFinite(sharedPin.lat) && Number.isFinite(sharedPin.lon)) {
+            metrics.cacheHits += group.indices.length;
+            const pinRecord = {
+                lat: sharedPin.lat,
+                lon: sharedPin.lon,
+                display_name: sharedPin.address || group.sampleItem.address,
+                query_used: group.sampleItem.address,
+                strategy: 'manual',
+                precision: 'manual',
+                approximate: false,
+                source: 'manual-pin'
+            };
+            runCache.set(group.cacheKey, pinRecord);
+            group.indices.forEach((index) => {
+                const original = items[index];
+                results[index] = {
+                    ...original,
+                    coords: { lat: sharedPin.lat, lon: sharedPin.lon },
+                    cacheStatus: 'MANUAL_SHARED',
+                    geocodeMeta: {
+                        strategy: 'manual',
+                        precision: 'manual',
+                        approximate: false,
+                        source: 'manual-pin',
+                        displayName: pinRecord.display_name,
+                        queryUsed: pinRecord.query_used
+                    },
+                    status: 'success'
+                };
+                metrics.successCount += 1;
+                completed += 1;
+                metrics.processed = completed;
+                emitMetrics();
+                if (onProgress) onProgress(completed, items.length);
+            });
+            continue;
+        }
         const legacyKey = normalizeCacheKey(group.sampleItem.address);
         const fromCache = runCache.has(group.cacheKey) || runCache.has(legacyKey);
         const cachedValue = runCache.has(group.cacheKey)

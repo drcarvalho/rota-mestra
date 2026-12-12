@@ -812,6 +812,46 @@ const chooseBestRouteCandidate = (candidates, optimizeBy, advancedConstraints = 
 
 const OSRM_MEM_CACHE = new Map();
 const OSRM_MEM_CACHE_LIMIT = 80;
+const ROUTE_PROXY_ENDPOINT = (import.meta?.env?.VITE_ROUTE_API_URL || '/api/route').trim();
+const USE_ROUTE_PROXY = typeof window !== 'undefined' && import.meta?.env?.VITE_USE_ROUTE_PROXY !== 'false';
+
+const saveOsrmCache = (key, data) => {
+    if (!data || data.code !== 'Ok') return;
+    if (OSRM_MEM_CACHE.size >= OSRM_MEM_CACHE_LIMIT) {
+        const oldestKey = OSRM_MEM_CACHE.keys().next().value;
+        OSRM_MEM_CACHE.delete(oldestKey);
+    }
+    OSRM_MEM_CACHE.set(key, data);
+};
+
+const fetchViaRouteProxy = async (service, coords, roundTrip, signal) => {
+    const body = { service, coords, roundtrip: Boolean(roundTrip) };
+    const usePost = coords.length > 1400;
+    const response = usePost
+        ? await fetch(ROUTE_PROXY_ENDPOINT, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+            body: JSON.stringify(body),
+            signal
+        })
+        : await fetch(
+            `${ROUTE_PROXY_ENDPOINT}?service=${encodeURIComponent(service)}&coords=${encodeURIComponent(coords)}&roundtrip=${roundTrip ? 'true' : 'false'}`,
+            { headers: { Accept: 'application/json' }, signal }
+        );
+    if (!response.ok) return null;
+    const payload = await response.json().catch(() => null);
+    return payload?.ok && payload.data?.code === 'Ok' ? payload.data : null;
+};
+
+const parseDirectOsrmUrl = (url) => {
+    const match = String(url).match(/\/(route|table|trip)\/v1\/driving\/([^?]+)/);
+    if (!match) return null;
+    return {
+        service: match[1],
+        coords: match[2],
+        roundTrip: String(url).includes('roundtrip=true')
+    };
+};
 
 const fetchOSRMJson = async (url, timeoutMs = 12000) => {
     if (OSRM_MEM_CACHE.has(url)) {
@@ -820,16 +860,24 @@ const fetchOSRMJson = async (url, timeoutMs = 12000) => {
     const controller = new AbortController();
     const timerId = setTimeout(() => controller.abort(), timeoutMs);
     try {
+        if (USE_ROUTE_PROXY) {
+            const parsed = parseDirectOsrmUrl(url);
+            if (parsed) {
+                try {
+                    const proxied = await fetchViaRouteProxy(parsed.service, parsed.coords, parsed.roundTrip, controller.signal);
+                    if (proxied) {
+                        saveOsrmCache(url, proxied);
+                        return proxied;
+                    }
+                } catch {
+                    // Fall back to direct OSRM if proxy is unavailable
+                }
+            }
+        }
         const res = await fetch(url, { signal: controller.signal });
         if (!res.ok) return null;
         const data = await res.json();
-        if (data && data.code === 'Ok') {
-            if (OSRM_MEM_CACHE.size >= OSRM_MEM_CACHE_LIMIT) {
-                const oldestKey = OSRM_MEM_CACHE.keys().next().value;
-                OSRM_MEM_CACHE.delete(oldestKey);
-            }
-            OSRM_MEM_CACHE.set(url, data);
-        }
+        saveOsrmCache(url, data);
         return data;
     } finally {
         clearTimeout(timerId);

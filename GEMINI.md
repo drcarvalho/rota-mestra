@@ -3,26 +3,23 @@
 Contexto rápido do projeto para desenvolvimento e manutenção:
 
 ## Visão Geral
-Aplicação web/PWA em **React 19 + Vite** para importar planilhas de entregas (`.csv`, `.xlsx`, `.xls`), geocodificar endereços via **Nominatim** e otimizar rotas via **OSRM**. Hospedada na **Vercel** (frontend estático + Serverless Function `api/geocode.js` com Edge Cache).
+Aplicação web/PWA em **React 19 + Vite** para importar planilhas de entregas (`.csv`, `.xlsx`, `.xls`), geocodificar endereços em cascata gratuita (**Pinos manuais compartilhados → Cache local/Upstash 30d → Nominatim → HERE opcional → BrasilAPI CEP v2 → ViaCEP**) e otimizar rotas via proxy `/api/route` (**OSRM primário + mirror OpenStreetMap.de + cache 24h**).
 
 ## Arquitetura Principal
-- `src/App.jsx`: fluxo principal, estado da rota, modo operação, histórico e persistência local.
-- `src/utils/fileParser.js`: leitura de CSV/Excel, detecção flexível de colunas e sanitização de endereços brasileiros.
-- `src/utils/geocoding.js`: geocodificação em lote com cache em `localStorage` (`geocode_cache_v3`), respeito ao rate limit e chamada para `/api/geocode`.
-- `src/utils/optimizer.js`: algoritmo de otimização (OSRM Table/Trip/Route + 2-opt/K-Means + restrições de prioridade/janela) com timeout e cache em memória.
-- `src/utils/stopGrouping.js`: agrupamento de pacotes por parada física.
-- `src/utils/routeCleanup.js`: remoção de duplicidades e outliers geográficos.
-- `src/components/MapView.jsx`: mapa Leaflet com pins arrastáveis para ajuste manual de coordenadas.
-- `src/components/RouteDetails.jsx`: lista operacional, exportação CSV, Google Maps, Waze e compartilhamento via WhatsApp.
-- `api/geocode.js`: Serverless Function da Vercel com Edge Cache (`s-maxage=86400`) e suporte opcional a Upstash Redis.
-- `vercel.json`: headers de cache para `/sw.js` e `/assets/*`, além de rewrite SPA.
-- `public/sw.js`: Service Worker PWA (network-first para navegação, sem cachear `/api/`).
+- `api/_upstash.js`: cliente REST compartilhado (aceita `UPSTASH_REDIS_REST_*` e `KV_REST_API_*`), rate limit por IP e allowlist opcional de origem.
+- `api/geocode.js`: Serverless Function de geocodificação com cache de 30 dias, HERE opcional (`HERE_API_KEY`) e fallback de CEP.
+- `api/route.js`: proxy serverless de roteirização (`route`, `table`, `trip`) com mirror gratuito e cache de 24h.
+- `api/pins.js`: lookup (`MGET`) e salvamento compartilhado de correções manuais de pinos no mapa.
+- `src/App.jsx`: orquestração principal, GPS, estado da rota, histórico e persistência local.
+- `src/components/app/`: `PlannerPanel.jsx`, `ActiveDeliveryCard.jsx`, `DriverModeOverlay.jsx`, `FailureReasonModal.jsx`, `ColumnMapperModal.jsx`, `HistoryPanel.jsx`, `SettingsPanel.jsx`.
+- `src/utils/navigation.js`: URLs Google Maps/Waze, geração de blocos de 9 waypoints, `buildPinKey` e motivos rápidos de falha.
+- `src/utils/fileParser.js`: leitura de CSV/Excel, `inspectFileColumns`, overrides manuais, detecção SPX/bairro e inferência de UF pelo CEP.
+- `src/utils/geocoding.js`: geocodificação em lote, lookup/salvamento de pinos manuais compartilhados e cache incremental (`geocode_cache_v4`).
+- `src/utils/optimizer.js`: TSP exato (Held-Karp), 2-opt, K-Means e chamadas via `/api/route` com fallback direto.
+- `src/utils/cacheExport.js`: exportação `.xlsx` preservando colunas originais + `Latitude`, `Longitude`, `Valkey Cache Status` e `Motivo Falha`.
 
 ## Comandos
-- `npm run dev` — desenvolvimento local (Vite + proxy `/api/geocode`)
+- `npm run dev` — desenvolvimento local (Vite + proxies `/api/geocode`, `/api/route`, `/api/pins`)
 - `npm run build` — build de produção (`dist/`)
 - `npm run lint` — ESLint
-- `npm run test:logic` — testes do otimizador
-- `npm run test:stops` — testes de agrupamento de paradas
-- `npm run test:address` — testes de sanitização de endereços
-- `npm run test:spx` — testes de parsing Shopee (SPX) e deduplicação por tracking
+- `npm test` — executa toda a suíte unitária (`test:logic`, `test:stops`, `test:address`, `test:spx`, `test:upgrades`)
