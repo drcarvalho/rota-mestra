@@ -586,9 +586,149 @@ select {
 .disclosure-card-btn:focus-visible,
 .upload-zone:focus-visible,
 .map-overlay-provider:focus-visible,
+.map-overlay-recenter:focus-visible,
+.swipe-confirm:focus-visible,
+.segmented-btn:focus-visible,
 .field-control:focus-visible {
   outline: 2px solid var(--primary);
   outline-offset: 2px;
+}
+
+/* Segmented Control (2-way clean toggle) */
+.segmented-control {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 3px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+}
+
+.segmented-btn {
+  min-height: 38px;
+  padding: 0.35rem 0.6rem;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 0.79rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+
+.segmented-btn:hover {
+  color: var(--text);
+}
+
+.segmented-btn-active {
+  background: var(--surface);
+  color: var(--text);
+  border-color: var(--border);
+  box-shadow: var(--shadow-sm);
+}
+
+/* Uber/iFood-style Swipe Confirm */
+.swipe-confirm {
+  position: relative;
+  width: 100%;
+  height: 52px;
+  padding: 4px;
+  border-radius: 999px;
+  background: var(--success-soft);
+  border: 1px solid var(--success-border);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  user-select: none;
+  touch-action: pan-y;
+  cursor: pointer;
+}
+
+.swipe-confirm-compact {
+  height: 48px;
+}
+
+.swipe-confirm-fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  background: var(--success);
+  opacity: 0.18;
+  border-radius: 999px;
+  transition: width 0.18s ease;
+  pointer-events: none;
+}
+
+.swipe-confirm-dragging .swipe-confirm-fill,
+.swipe-confirm-dragging .swipe-confirm-thumb {
+  transition: none;
+}
+
+.swipe-confirm-done {
+  background: var(--success);
+  border-color: var(--success);
+}
+
+.swipe-confirm-done .swipe-confirm-fill {
+  opacity: 1;
+}
+
+.swipe-confirm-label {
+  position: relative;
+  z-index: 1;
+  font-size: 0.88rem;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  color: var(--success-text);
+  padding-left: 26px;
+  pointer-events: none;
+  transition: opacity 0.12s ease, color 0.15s ease;
+}
+
+.swipe-confirm-done .swipe-confirm-label {
+  color: #ffffff;
+  padding-left: 0;
+}
+
+.swipe-confirm-thumb {
+  position: absolute;
+  left: 4px;
+  top: 4px;
+  width: 44px;
+  height: 44px;
+  border-radius: 999px;
+  background: var(--success);
+  color: #ffffff;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 2px 8px rgba(4, 120, 87, 0.35);
+  touch-action: none;
+  cursor: grab;
+  z-index: 2;
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.15s ease;
+}
+
+.swipe-confirm-compact .swipe-confirm-thumb {
+  width: 40px;
+  height: 40px;
+}
+
+.swipe-confirm-thumb:active {
+  cursor: grabbing;
+}
+
+.swipe-confirm-disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 /* Fields & Grids */

@@ -509,28 +509,39 @@
 .active-stop-actions {
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
-  margin-top: 0.1rem;
+  gap: 0.55rem;
+  margin-top: 0.15rem;
 }
 
-.action-divider {
-  height: 1px;
-  background: var(--border);
-  margin: 0.1rem 0;
-}
-
-.utility-action-row {
+.delivery-footer-row {
   display: flex;
-  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+  padding-top: 0.35rem;
+  border-top: 1px solid var(--border);
+}
+
+.delivery-footer-more {
+  display: inline-flex;
   align-items: center;
   gap: 0.35rem;
-  border-top: 1px solid var(--border);
-  padding-top: 0.45rem;
 }
 
-.utility-action-row > * {
-  flex: 1 1 0;
-  min-width: 96px;
+.delivery-more-drawer {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  padding: 0.65rem;
+  border-radius: var(--radius-sm);
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+}
+
+.delivery-more-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.4rem;
 }
 
 .finished-card {

@@ -46,6 +46,8 @@ const HISTORY_KEY = 'rota_mestra_v4_history';
 const DRIVER_DETAIL_KEY = 'rota_mestra_driver_detail_mode_v1';
 const GEOCODE_MODE_KEY = 'rota_mestra_geocode_mode_v1';
 const FUEL_CONFIG_KEY = 'rota_mestra_fuel_config_v1';
+const NAV_APP_KEY = 'rota_mestra_nav_app_v1';
+const CONFIRM_MODE_KEY = 'rota_mestra_confirm_mode_v1';
 
 const PANEL_TABS = [
   { key: 'optimizer', label: 'Início', Icon: LayoutGrid },
@@ -173,6 +175,22 @@ function App() {
       return 'detailed';
     }
   });
+  const [navApp, setNavApp] = useState(() => {
+    if (typeof window === 'undefined') return 'maps';
+    try {
+      return localStorage.getItem(NAV_APP_KEY) === 'waze' ? 'waze' : 'maps';
+    } catch {
+      return 'maps';
+    }
+  });
+  const [confirmMode, setConfirmMode] = useState(() => {
+    if (typeof window === 'undefined') return 'swipe';
+    try {
+      return localStorage.getItem(CONFIRM_MODE_KEY) === 'tap' ? 'tap' : 'swipe';
+    } catch {
+      return 'swipe';
+    }
+  });
 
   const { routeHistory, persistHistory } = useRouteHistory(HISTORY_KEY);
   const showToast = useCallback((message, type = 'info', options = {}) => {
@@ -285,6 +303,22 @@ function App() {
       // noop
     }
   }, [geocodeMode]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(NAV_APP_KEY, navApp);
+    } catch {
+      // noop
+    }
+  }, [navApp]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(CONFIRM_MODE_KEY, confirmMode);
+    } catch {
+      // noop
+    }
+  }, [confirmMode]);
 
   const performResetWorkspace = () => {
     reoptSeqRef.current += 1;
@@ -787,6 +821,14 @@ function App() {
     window.open(buildSingleStopWazeUrl(currentItem), '_blank', 'noopener,noreferrer');
   };
 
+  const openPreferredNavigation = () => (
+    navApp === 'waze' ? openCurrentWaze() : openCurrentNavigation()
+  );
+
+  const openAlternativeNavigation = () => (
+    navApp === 'waze' ? openCurrentNavigation() : openCurrentWaze()
+  );
+
   const saveCurrentRoute = () => {
     if (!items.length || !routeInfo) return;
     const now = new Date();
@@ -1139,6 +1181,8 @@ function App() {
                           routeObjectiveLabel={routeObjectiveLabel}
                           upcomingStops={upcomingStops}
                           isMobile={isMobile}
+                          navApp={navApp}
+                          confirmMode={confirmMode}
                           deliveryCountMode={deliveryCountMode}
                           currentStopInfo={currentStopInfo}
                           currentStopProgress={currentStopProgress}
@@ -1149,9 +1193,9 @@ function App() {
                           onSkipToEnd={handleSkipToEnd}
                           onCopyText={handleCopyText}
                           onOpenDriverMode={() => { setOperationMode(true); setMobileView('map'); }}
-                          onOpenNavigation={openCurrentNavigation}
+                          onOpenNavigation={openPreferredNavigation}
+                          onOpenAlternativeNav={openAlternativeNavigation}
                           onOpenSingleStopMaps={openSingleStopMaps}
-                          onOpenWaze={openCurrentWaze}
                           pendingMapsBlocks={pendingMapsBlocks}
                           onOpenMapBlock={(url) => window.open(url, '_blank', 'noopener,noreferrer')}
                           onOpenStopList={() => { setShowMoreTools(true); setShowStopList(true); }}
@@ -1294,6 +1338,10 @@ function App() {
                   autonomy={fuelConfig.autonomy}
                   onChangeFuelPrice={(value) => setFuelConfig((prev) => ({ ...prev, fuelPrice: value }))}
                   onChangeAutonomy={(value) => setFuelConfig((prev) => ({ ...prev, autonomy: value }))}
+                  navApp={navApp}
+                  onChangeNavApp={(val) => setNavApp(val === 'waze' ? 'waze' : 'maps')}
+                  confirmMode={confirmMode}
+                  onChangeConfirmMode={(val) => setConfirmMode(val === 'tap' ? 'tap' : 'swipe')}
                 />
               </Suspense>
             )}
@@ -1321,11 +1369,13 @@ function App() {
               <MobileMapHud
                 currentItem={currentItem}
                 currentIdx={currentIdx}
+                navApp={navApp}
+                confirmMode={confirmMode}
                 deliveryCountMode={deliveryCountMode}
                 currentStopInfo={currentStopInfo}
                 currentStopProgress={currentStopProgress}
                 canSkipCurrent={canSkipCurrent}
-                onOpenNavigation={openCurrentNavigation}
+                onOpenNavigation={openPreferredNavigation}
                 onMarkDone={(idx) => markStatus(idx, 'done')}
                 onRequestFail={requestFailItem}
                 onSkipToEnd={handleSkipToEnd}
@@ -1346,6 +1396,8 @@ function App() {
                 currentItem={currentItem}
                 currentIdx={currentIdx}
                 canSkip={canSkipCurrent}
+                navApp={navApp}
+                confirmMode={confirmMode}
                 deliveryCountMode={deliveryCountMode}
                 deliveryStats={deliveryStats}
                 deliveryProgressPercent={deliveryProgressPercent}
@@ -1354,7 +1406,7 @@ function App() {
                 onMarkDone={(idx) => markStatus(idx, 'done')}
                 onRequestFail={requestFailItem}
                 onSkipToEnd={handleSkipToEnd}
-                onOpenNavigation={openCurrentNavigation}
+                onOpenNavigation={openPreferredNavigation}
                 onMarkStopDone={(itemIds) => markStopByItemIds(itemIds, 'done')}
                 onRequestStopFail={requestFailStop}
                 onCopyText={handleCopyText}
@@ -1385,7 +1437,7 @@ function App() {
           <button
             type="button"
             className="mobile-nav-cta"
-            onClick={() => (currentItem ? openCurrentNavigation() : startOptimization())}
+            onClick={() => (currentItem ? openPreferredNavigation() : startOptimization())}
             disabled={!currentItem && (status !== 'idle' || items.length === 0)}
           >
             {status === 'ready' ? <Navigation size={16} /> : <Play size={16} />}

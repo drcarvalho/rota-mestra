@@ -1,20 +1,24 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
     Bookmark,
     Check,
     CheckCircle2,
+    ChevronDown,
+    ChevronUp,
     Clock,
     Copy,
     Download,
     List,
     MapPin,
     Maximize2,
+    MoreHorizontal,
     Navigation,
     RotateCcw,
     SkipForward,
     X
 } from 'lucide-react';
 import Button from '../ui/Button';
+import SwipeConfirmButton from '../ui/SwipeConfirmButton';
 import {
     formatStopAddressParts,
     formatTimeWindow,
@@ -31,6 +35,8 @@ const ActiveDeliveryCard = ({
     routeObjectiveLabel,
     upcomingStops,
     isMobile,
+    navApp = 'maps',
+    confirmMode = 'swipe',
     deliveryCountMode = 'packages',
     currentStopInfo = null,
     currentStopProgress = null,
@@ -42,8 +48,8 @@ const ActiveDeliveryCard = ({
     onCopyText,
     onOpenDriverMode,
     onOpenNavigation,
+    onOpenAlternativeNav,
     onOpenSingleStopMaps,
-    onOpenWaze,
     pendingMapsBlocks = [],
     onOpenMapBlock,
     onOpenStopList,
@@ -51,6 +57,8 @@ const ActiveDeliveryCard = ({
     onSaveHistory,
     onResetWorkspace
 }) => {
+    const [showMoreActions, setShowMoreActions] = useState(false);
+
     const canSkip = deliveryStats.pending > 1 && currentIdx > 0;
     const resolvedCount = deliveryStats.done + deliveryStats.failed;
     const nextQueue = upcomingStops.filter(({ idx }) => idx !== currentIdx).slice(0, 3);
@@ -60,6 +68,11 @@ const ActiveDeliveryCard = ({
     const timeWindowLabel = formatTimeWindow(currentItem);
     const isMultiPackageStop = deliveryCountMode === 'stops' && currentStopInfo?.itemIds?.length > 1;
     const pendingInCurrentStop = currentStopProgress?.pending ?? 0;
+
+    const primaryNavLabel = navApp === 'waze'
+        ? 'Navegar · Waze'
+        : (primaryMapsStopCount > 1 ? `Navegar · Maps (${primaryMapsStopCount})` : 'Navegar · Maps');
+    const altNavLabel = navApp === 'waze' ? 'Abrir no Maps' : 'Abrir no Waze';
 
     return (
         <>
@@ -140,7 +153,7 @@ const ActiveDeliveryCard = ({
                         <div className="progress-fill progress-fill-success" style={{ width: `${deliveryProgressPercent}%` }} />
                     </div>
 
-                    {(currentItem.trackingCode || currentItem.zipCode || isMultiPackageStop || timeWindowLabel || currentItem.geocodeMeta?.approximate) && (
+                    {(currentItem.trackingCode || isMultiPackageStop || timeWindowLabel || currentItem.geocodeMeta?.approximate) && (
                         <div className="meta-chip-row">
                             {currentItem.trackingCode && (
                                 <button
@@ -159,9 +172,6 @@ const ActiveDeliveryCard = ({
                                     {currentStopProgress ? ` (${currentStopProgress.done}/${currentStopProgress.total})` : ''}
                                 </span>
                             )}
-                            {currentItem.zipCode && (
-                                <span className="meta-chip tabular-nums">CEP {currentItem.zipCode}</span>
-                            )}
                             {timeWindowLabel && (
                                 <span className="meta-chip tabular-nums">
                                     <Clock size={11} aria-hidden="true" /> {timeWindowLabel}
@@ -178,8 +188,10 @@ const ActiveDeliveryCard = ({
                             <p className="stop-recipient">{addressParts.recipient}</p>
                         )}
                         <h2 className="next-stop-address">{addressParts.primary}</h2>
-                        {addressParts.secondary && (
-                            <p className="next-stop-sub">{addressParts.secondary}</p>
+                        {(addressParts.secondary || currentItem.zipCode) && (
+                            <p className="next-stop-sub tabular-nums">
+                                {[addressParts.secondary, currentItem.zipCode ? `CEP ${currentItem.zipCode}` : ''].filter(Boolean).join(' · ')}
+                            </p>
                         )}
                     </div>
 
@@ -193,119 +205,138 @@ const ActiveDeliveryCard = ({
                     )}
 
                     <div className="active-stop-actions">
-                        <div className="field-grid-2">
-                            <Button variant="primary" size="lg" fullWidth onClick={onOpenNavigation}>
-                                <Navigation size={16} />
-                                {primaryMapsStopCount > 1 ? `Rota Maps (${primaryMapsStopCount})` : 'Google Maps'}
-                            </Button>
-                            {onOpenWaze && (
-                                <Button
-                                    variant="outline"
-                                    size="lg"
-                                    fullWidth
-                                    onClick={onOpenWaze}
-                                    title="Waze abre apenas a próxima parada (limite do aplicativo Waze)"
-                                >
-                                    <Navigation size={16} />
-                                    {primaryMapsStopCount > 1 ? 'Waze (1ª)' : 'Waze'}
-                                </Button>
-                            )}
-                        </div>
+                        <Button variant="primary" size="lg" fullWidth onClick={onOpenNavigation}>
+                            <Navigation size={17} /> {primaryNavLabel}
+                        </Button>
 
-                        {pendingMapsBlocks.length > 1 && (
-                            <div className="maps-blocks-grid" aria-label="Blocos de rota no Google Maps">
-                                {pendingMapsBlocks.map((block) => (
-                                    <Button
-                                        key={`active-maps-block-${block.index}`}
-                                        variant="outline"
-                                        size="sm"
-                                        className="maps-block-btn tabular-nums"
-                                        onClick={() => onOpenMapBlock?.(block.url)}
-                                    >
-                                        Maps {block.fromOrder}–{block.toOrder}
-                                    </Button>
-                                ))}
-                            </div>
-                        )}
-
-                        {isMobile && (
-                            <Button variant="outline" size="md" fullWidth onClick={onOpenDriverMode}>
-                                <Maximize2 size={15} /> Modo mapa
-                            </Button>
-                        )}
-
-                        <div className="action-divider" aria-hidden="true" />
-
-                        <div className="field-grid-2">
+                        {confirmMode === 'swipe' ? (
+                            <SwipeConfirmButton
+                                key={`swipe-${currentItem.id}`}
+                                label="Deslize para entregar"
+                                confirmedLabel="Entregue!"
+                                onConfirm={() => onMarkDone(currentIdx)}
+                            />
+                        ) : (
                             <Button
                                 variant="success"
                                 size="lg"
                                 fullWidth
                                 onClick={() => onMarkDone(currentIdx)}
                             >
-                                <Check size={17} /> Entregue
+                                <Check size={18} /> Entregue
                             </Button>
-                            <Button
-                                variant="danger-soft"
-                                size="lg"
-                                fullWidth
-                                onClick={() => onRequestFail(currentIdx)}
-                            >
-                                <X size={17} /> Não entregue
-                            </Button>
-                        </div>
-
-                        {isMultiPackageStop && pendingInCurrentStop > 1 && onMarkStopDone && onRequestStopFail && (
-                            <div className="field-grid-2">
-                                <Button
-                                    variant="outline"
-                                    size="sm"
-                                    fullWidth
-                                    onClick={() => onMarkStopDone(currentStopInfo.itemIds)}
-                                >
-                                    <Check size={14} /> Toda parada ({currentStopInfo.packageCount})
-                                </Button>
-                                <Button
-                                    variant="outline"
-                                    size="sm"
-                                    fullWidth
-                                    className="btn-danger-soft"
-                                    onClick={() => onRequestStopFail(currentStopInfo.itemIds)}
-                                >
-                                    <X size={14} /> Falha parada
-                                </Button>
-                            </div>
                         )}
 
-                        <div className="utility-action-row">
+                        <div className="delivery-footer-row">
                             <Button
                                 variant="ghost"
                                 size="sm"
-                                onClick={() => onCopyText(currentItem.address, 'Endereço copiado.')}
+                                className="btn-text-danger"
+                                onClick={() => onRequestFail(currentIdx)}
                             >
-                                <Copy size={14} /> Copiar
+                                <X size={15} /> Não entregue
                             </Button>
-                            {primaryMapsStopCount > 1 && onOpenSingleStopMaps && (
+
+                            <div className="delivery-footer-more">
+                                {isMobile && (
+                                    <Button variant="ghost" size="sm" onClick={onOpenDriverMode}>
+                                        <Maximize2 size={14} /> Mapa
+                                    </Button>
+                                )}
                                 <Button
                                     variant="ghost"
                                     size="sm"
-                                    onClick={onOpenSingleStopMaps}
-                                    title="Abrir apenas esta entrega no Google Maps"
+                                    onClick={() => setShowMoreActions((prev) => !prev)}
+                                    aria-expanded={showMoreActions}
                                 >
-                                    <Navigation size={14} /> Só próxima
+                                    <MoreHorizontal size={15} /> Mais
+                                    {showMoreActions ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
                                 </Button>
-                            )}
-                            {canSkip && (
-                                <Button
-                                    variant="ghost"
-                                    size="sm"
-                                    className="btn-skip"
-                                    onClick={() => onSkipToEnd(currentIdx)}
-                                >
-                                    <SkipForward size={14} /> Pular
-                                </Button>
-                            )}
+                            </div>
                         </div>
+
+                        {showMoreActions && (
+                            <div className="delivery-more-drawer">
+                                <div className="delivery-more-grid">
+                                    <Button
+                                        variant="outline"
+                                        size="sm"
+                                        fullWidth
+                                        onClick={() => onCopyText(currentItem.address, 'Endereço copiado.')}
+                                    >
+                                        <Copy size={14} /> Copiar endereço
+                                    </Button>
+                                    {onOpenAlternativeNav && (
+                                        <Button
+                                            variant="outline"
+                                            size="sm"
+                                            fullWidth
+                                            onClick={onOpenAlternativeNav}
+                                        >
+                                            <Navigation size={14} /> {altNavLabel}
+                                        </Button>
+                                    )}
+                                    {navApp === 'maps' && primaryMapsStopCount > 1 && onOpenSingleStopMaps && (
+                                        <Button
+                                            variant="outline"
+                                            size="sm"
+                                            fullWidth
+                                            onClick={onOpenSingleStopMaps}
+                                        >
+                                            <Navigation size={14} /> Só próxima
+                                        </Button>
+                                    )}
+                                    {canSkip && (
+                                        <Button
+                                            variant="outline"
+                                            size="sm"
+                                            fullWidth
+                                            onClick={() => onSkipToEnd(currentIdx)}
+                                        >
+                                            <SkipForward size={14} /> Pular parada
+                                        </Button>
+                                    )}
+                                </div>
+
+                                {isMultiPackageStop && pendingInCurrentStop > 1 && onMarkStopDone && onRequestStopFail && (
+                                    <div className="delivery-more-grid">
+                                        <Button
+                                            variant="outline"
+                                            size="sm"
+                                            fullWidth
+                                            onClick={() => onMarkStopDone(currentStopInfo.itemIds)}
+                                        >
+                                            <Check size={14} /> Toda parada ({currentStopInfo.packageCount})
+                                        </Button>
+                                        <Button
+                                            variant="outline"
+                                            size="sm"
+                                            fullWidth
+                                            className="btn-danger-soft"
+                                            onClick={() => onRequestStopFail(currentStopInfo.itemIds)}
+                                        >
+                                            <X size={14} /> Falha parada
+                                        </Button>
+                                    </div>
+                                )}
+
+                                {pendingMapsBlocks.length > 1 && (
+                                    <div className="maps-blocks-grid" aria-label="Blocos de rota no Google Maps">
+                                        {pendingMapsBlocks.map((block) => (
+                                            <Button
+                                                key={`active-maps-block-${block.index}`}
+                                                variant="outline"
+                                                size="sm"
+                                                className="maps-block-btn tabular-nums"
+                                                onClick={() => onOpenMapBlock?.(block.url)}
+                                            >
+                                                Maps {block.fromOrder}–{block.toOrder}
+                                            </Button>
+                                        ))}
+                                    </div>
+                                )}
+                            </div>
+                        )}
                     </div>
                 </section>
             )}

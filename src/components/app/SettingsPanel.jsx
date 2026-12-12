@@ -1,6 +1,6 @@
 import React from 'react';
 import {
-    Trash2, History, Moon, Sun, Download, CheckCircle2, ArrowLeft
+    Trash2, History, Moon, Sun, Download, CheckCircle2, ArrowLeft, Navigation, Hand
 } from 'lucide-react';
 import Card from '../ui/Card';
 import SectionHeader from '../ui/SectionHeader';
@@ -21,7 +21,11 @@ const SettingsPanel = ({
     fuelPrice,
     autonomy,
     onChangeFuelPrice,
-    onChangeAutonomy
+    onChangeAutonomy,
+    navApp = 'maps',
+    onChangeNavApp,
+    confirmMode = 'swipe',
+    onChangeConfirmMode
 }) => {
     return (
         <Card className="animate-fade-in settings-card">
@@ -31,6 +35,57 @@ const SettingsPanel = ({
             />
 
             <div className="settings-body">
+                <section className="settings-group">
+                    <h4 className="settings-group-label">Na entrega</h4>
+
+                    <div className="field-group">
+                        <span className="field-label">GPS padrão</span>
+                        <div className="segmented-control" role="group" aria-label="GPS padrão">
+                            <button
+                                type="button"
+                                className={`segmented-btn ${navApp === 'maps' ? 'segmented-btn-active' : ''}`}
+                                onClick={() => onChangeNavApp?.('maps')}
+                                aria-pressed={navApp === 'maps'}
+                            >
+                                <Navigation size={14} aria-hidden="true" /> Google Maps
+                            </button>
+                            <button
+                                type="button"
+                                className={`segmented-btn ${navApp === 'waze' ? 'segmented-btn-active' : ''}`}
+                                onClick={() => onChangeNavApp?.('waze')}
+                                aria-pressed={navApp === 'waze'}
+                            >
+                                <Navigation size={14} aria-hidden="true" /> Waze
+                            </button>
+                        </div>
+                    </div>
+
+                    <div className="field-group">
+                        <span className="field-label">Confirmar entrega</span>
+                        <div className="segmented-control" role="group" aria-label="Modo de confirmação da entrega">
+                            <button
+                                type="button"
+                                className={`segmented-btn ${confirmMode === 'swipe' ? 'segmented-btn-active' : ''}`}
+                                onClick={() => onChangeConfirmMode?.('swipe')}
+                                aria-pressed={confirmMode === 'swipe'}
+                            >
+                                Deslizar (Uber/iFood)
+                            </button>
+                            <button
+                                type="button"
+                                className={`segmented-btn ${confirmMode === 'tap' ? 'segmented-btn-active' : ''}`}
+                                onClick={() => onChangeConfirmMode?.('tap')}
+                                aria-pressed={confirmMode === 'tap'}
+                            >
+                                <Hand size={14} aria-hidden="true" /> 1 toque
+                            </button>
+                        </div>
+                        <span className="field-hint">
+                            No modo deslizar, arraste a barra verde para evitar toques acidentais no suporte ou bolso.
+                        </span>
+                    </div>
+                </section>
+
                 <section className="settings-group">
                     <h4 className="settings-group-label">Geocodificação</h4>
                     <label className="field-group">

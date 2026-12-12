@@ -1,5 +1,6 @@
-import React from 'react';
-import { Check, Copy, Navigation, SkipForward, X } from 'lucide-react';
+import React, { useState } from 'react';
+import { Check, Copy, MoreHorizontal, Navigation, SkipForward, X } from 'lucide-react';
+import SwipeConfirmButton from '../ui/SwipeConfirmButton';
 import { formatStopAddressParts, pluralize } from '../../utils/navigation';
 
 const DriverModeOverlay = ({
@@ -10,6 +11,8 @@ const DriverModeOverlay = ({
     currentItem,
     currentIdx,
     canSkip,
+    navApp = 'maps',
+    confirmMode = 'swipe',
     deliveryCountMode,
     deliveryStats,
     deliveryProgressPercent,
@@ -23,8 +26,12 @@ const DriverModeOverlay = ({
     onRequestStopFail,
     onCopyText
 }) => {
+    const [showExtra, setShowExtra] = useState(false);
+
     const addressParts = formatStopAddressParts(currentItem);
     const isMultiPackageStop = deliveryCountMode === 'stops' && currentStopInfo?.itemIds?.length > 1;
+    const hasExtraActions = canSkip || isMultiPackageStop;
+    const navLabel = navApp === 'waze' ? 'Navegar · Waze' : 'Navegar · Maps';
 
     return (
         <div className="operation-mode-overlay" role="region" aria-label="Modo motorista">
@@ -90,56 +97,99 @@ const DriverModeOverlay = ({
                         <span className="meta-chip meta-chip-warning">Pino aproximado (CEP/bairro)</span>
                     )}
 
-                    <div className="primary-actions-bottom-row">
-                        <button
-                            type="button"
-                            className="btn btn-success btn-lg"
-                            onClick={() => onMarkDone(currentIdx)}
-                        >
-                            <Check size={17} /> Entregue
-                        </button>
-                        <button
-                            type="button"
-                            className="btn btn-primary btn-lg"
-                            onClick={onOpenNavigation}
-                        >
-                            <Navigation size={17} /> Maps
-                        </button>
-                        <button
-                            type="button"
-                            className="btn btn-danger-soft btn-lg"
-                            onClick={() => onRequestFail(currentIdx)}
-                        >
-                            <X size={17} /> Falha
-                        </button>
-                    </div>
+                    {confirmMode === 'swipe' ? (
+                        <>
+                            <div className="hud-primary-row">
+                                <button
+                                    type="button"
+                                    className="btn btn-primary btn-lg hud-nav-btn"
+                                    onClick={onOpenNavigation}
+                                >
+                                    <Navigation size={17} /> {navLabel}
+                                </button>
+                                <button
+                                    type="button"
+                                    className="btn btn-danger-soft btn-lg"
+                                    onClick={() => onRequestFail(currentIdx)}
+                                >
+                                    <X size={17} /> Falha
+                                </button>
+                                {hasExtraActions && (
+                                    <button
+                                        type="button"
+                                        className="btn btn-outline btn-lg"
+                                        onClick={() => setShowExtra((v) => !v)}
+                                        aria-label="Mais ações"
+                                        aria-expanded={showExtra}
+                                    >
+                                        <MoreHorizontal size={17} />
+                                    </button>
+                                )}
+                            </div>
 
-                    {canSkip && (
-                        <button
-                            type="button"
-                            className="btn btn-ghost btn-sm btn-full"
-                            onClick={() => onSkipToEnd(currentIdx)}
-                        >
-                            <SkipForward size={15} /> Pular para o fim da rota
-                        </button>
+                            <SwipeConfirmButton
+                                key={`driver-swipe-${currentItem.id}`}
+                                label="Deslize para entregar"
+                                confirmedLabel="Entregue!"
+                                onConfirm={() => onMarkDone(currentIdx)}
+                            />
+                        </>
+                    ) : (
+                        <div className="primary-actions-bottom-row">
+                            <button
+                                type="button"
+                                className="btn btn-success btn-lg"
+                                onClick={() => onMarkDone(currentIdx)}
+                            >
+                                <Check size={17} /> Entregue
+                            </button>
+                            <button
+                                type="button"
+                                className="btn btn-primary btn-lg"
+                                onClick={onOpenNavigation}
+                            >
+                                <Navigation size={17} /> {navApp === 'waze' ? 'Waze' : 'Maps'}
+                            </button>
+                            <button
+                                type="button"
+                                className="btn btn-danger-soft btn-lg"
+                                onClick={() => onRequestFail(currentIdx)}
+                            >
+                                <X size={17} /> Falha
+                            </button>
+                        </div>
                     )}
 
-                    {isMultiPackageStop && (
-                        <div className="field-grid-2">
-                            <button
-                                type="button"
-                                className="btn btn-outline btn-sm btn-full"
-                                onClick={() => onMarkStopDone(currentStopInfo.itemIds)}
-                            >
-                                Entregue parada ({currentStopInfo.packageCount})
-                            </button>
-                            <button
-                                type="button"
-                                className="btn btn-outline btn-sm btn-full btn-danger-soft"
-                                onClick={() => onRequestStopFail(currentStopInfo.itemIds)}
-                            >
-                                Falha parada
-                            </button>
+                    {((confirmMode === 'tap' && hasExtraActions) || (confirmMode === 'swipe' && showExtra)) && (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
+                            {canSkip && (
+                                <button
+                                    type="button"
+                                    className="btn btn-ghost btn-sm btn-full"
+                                    onClick={() => onSkipToEnd(currentIdx)}
+                                >
+                                    <SkipForward size={15} /> Pular para o fim da rota
+                                </button>
+                            )}
+
+                            {isMultiPackageStop && (
+                                <div className="field-grid-2">
+                                    <button
+                                        type="button"
+                                        className="btn btn-outline btn-sm btn-full"
+                                        onClick={() => onMarkStopDone(currentStopInfo.itemIds)}
+                                    >
+                                        Entregue parada ({currentStopInfo.packageCount})
+                                    </button>
+                                    <button
+                                        type="button"
+                                        className="btn btn-outline btn-sm btn-full btn-danger-soft"
+                                        onClick={() => onRequestStopFail(currentStopInfo.itemIds)}
+                                    >
+                                        Falha parada
+                                    </button>
+                                </div>
+                            )}
                         </div>
                     )}
                 </>

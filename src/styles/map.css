@@ -284,14 +284,33 @@
   text-overflow: ellipsis;
 }
 
+.hud-primary-row {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.hud-nav-btn {
+  flex: 1;
+  min-width: 0;
+}
+
 .hud-action-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 0.4rem;
 }
 
-.hud-action-grid .btn {
-  min-height: 42px;
+.hud-action-grid .btn,
+.hud-primary-row .btn {
+  min-height: 44px;
+}
+
+.hud-more-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
 }
 
 .hud-skip-btn {
