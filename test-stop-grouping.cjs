@@ -39,6 +39,14 @@ const run = async () => {
     assert.equal(orderedGroups[0].items[0].id, 'x1', 'ordem da parada deve seguir primeira ocorrência na rota');
     assert.equal(orderedGroups[1].stopOrder, 2);
 
+    const zipDistinctRoute = [
+        { id: 'start', address: 'Base, Centro, Bauru, SP, 17010-000, Brasil', city: 'Bauru', zipCode: '17010-000' },
+        { id: 'u1', address: 'Avenida Nações Unidas, Centro, Bauru, SP, 17010-130, Brasil', city: 'Bauru', zipCode: '17010-130' },
+        { id: 'u2', address: 'Avenida Nações Unidas, Centro, Bauru, SP, 17010-905, Brasil', city: 'Bauru', zipCode: '17010-905' }
+    ];
+    const zipGroups = buildStopGroups(zipDistinctRoute);
+    assert.equal(zipGroups.length, 2, 'ruas sem número com CEPs distintos devem permanecer paradas separadas antes da geocodificação');
+
     console.log('ok - stop grouping');
 };
 

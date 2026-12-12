@@ -1,51 +1,73 @@
 const NOMINATIM_URL = 'https://nominatim.openstreetmap.org/search';
 const BACKEND_ENDPOINT = (import.meta.env.VITE_GEOCODE_API_URL || '/api/geocode').trim();
-const CACHE_KEY = 'geocode_cache_v3';
+const CACHE_KEY = 'geocode_cache_v4';
+const LEGACY_CACHE_KEY = 'geocode_cache_v3';
 const CACHE_LIMIT = 3000;
 const DEFAULT_LOCALITY_HINT = (import.meta.env.VITE_DEFAULT_CITY_HINT || '').trim();
 const DEFAULT_CITY_TOKEN = DEFAULT_LOCALITY_HINT.split(',')[0].trim().toLowerCase();
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-const normalizeCacheKey = (address) =>
-    String(address ?? '')
+const normalizeCacheKey = (value) =>
+    String(value ?? '')
         .trim()
         .toLowerCase()
         .replace(/\s+/g, ' ');
+
+const buildItemCacheKey = (item) => {
+    const parts = [
+        item?.address || '',
+        item?.neighborhood || '',
+        item?.zipCode || ''
+    ].filter(Boolean);
+    return normalizeCacheKey(parts.join(' | '));
+};
 
 const toSettings = (mode) => {
     if (mode === 'accurate') {
         return {
             timeoutMs: 8000,
-            minRequestIntervalMs: 1100,
-            maxNumberVariants: 5,
+            minRequestIntervalMs: 1050,
+            maxNumberVariants: 4,
             maxCandidatesToTry: 8,
             allowWithoutZipFallback: true,
-            allowBroadFallback: true
+            allowWithoutNeighborhoodFallback: true,
+            allowCepFallback: true,
+            allowNeighborhoodFallback: true
         };
     }
 
     return {
-        timeoutMs: 3000,
+        timeoutMs: 4500,
         minRequestIntervalMs: 1000,
         maxNumberVariants: 2,
         maxCandidatesToTry: 4,
         allowWithoutZipFallback: true,
-        allowBroadFallback: false
+        allowWithoutNeighborhoodFallback: true,
+        allowCepFallback: true,
+        allowNeighborhoodFallback: false
     };
 };
 
 const loadPersistentCache = () => {
-    try {
-        if (typeof localStorage === 'undefined') return new Map();
-        const raw = localStorage.getItem(CACHE_KEY);
-        if (!raw) return new Map();
-        const parsed = JSON.parse(raw);
-        if (!Array.isArray(parsed)) return new Map();
-        return new Map(parsed);
-    } catch {
-        return new Map();
+    const merged = new Map();
+    if (typeof localStorage === 'undefined') return merged;
+    for (const key of [LEGACY_CACHE_KEY, CACHE_KEY]) {
+        try {
+            const raw = localStorage.getItem(key);
+            if (!raw) continue;
+            const parsed = JSON.parse(raw);
+            if (!Array.isArray(parsed)) continue;
+            parsed.forEach(([entryKey, entryVal]) => {
+                if (entryKey && entryVal && Number.isFinite(entryVal.lat) && Number.isFinite(entryVal.lon)) {
+                    merged.set(entryKey, entryVal);
+                }
+            });
+        } catch {
+            // ignore corrupted storage
+        }
     }
+    return merged;
 };
 
 const savePersistentCache = (cache) => {
@@ -62,6 +84,7 @@ export const clearGeocodeCache = () => {
     try {
         if (typeof localStorage === 'undefined') return;
         localStorage.removeItem(CACHE_KEY);
+        localStorage.removeItem(LEGACY_CACHE_KEY);
     } catch {
         // noop
     }
@@ -71,8 +94,7 @@ const fetchJsonWithTimeout = async (url, options = {}, timeoutMs = 5000) => {
     const controller = new AbortController();
     const timerId = setTimeout(() => controller.abort(), timeoutMs);
     try {
-        const response = await fetch(url, { ...options, signal: controller.signal });
-        return response;
+        return await fetch(url, { ...options, signal: controller.signal });
     } finally {
         clearTimeout(timerId);
     }
@@ -98,104 +120,231 @@ const buildNumberVariants = (token) => {
     return Array.from(variants);
 };
 
-const buildAddressCandidates = (rawAddress, maxNumberVariants) => {
-    const base = String(rawAddress ?? '').trim();
-    if (!base) return [];
+const joinSegments = (segments) =>
+    segments
+        .map((part) => String(part ?? '').trim())
+        .filter(Boolean)
+        .join(', ')
+        .replace(/\s{2,}/g, ' ')
+        .trim();
 
-    const candidates = new Set([base]);
-    const numberMatch = base.match(/\bN\s*([0-9-]{2,6})\b/i) || base.match(/,\s*([0-9-]{2,6})\s*,/);
+const hasLocalityContext = (query) =>
+    /\b([a-z]{2},\s*brasil|brasil|\d{5}-?\d{3})\b/i.test(String(query || ''))
+    || (Boolean(DEFAULT_CITY_TOKEN) && String(query || '').toLowerCase().includes(DEFAULT_CITY_TOKEN));
 
-    if (numberMatch?.[1]) {
-        const forms = buildNumberVariants(numberMatch[1]).slice(0, maxNumberVariants);
-        forms.forEach((form) => {
-            const withN = base.replace(/\bN\s*[0-9-]{2,6}\b/i, `N ${form}`);
-            candidates.add(withN);
-            const bare = base.replace(/,\s*[0-9-]{2,6}\s*,/, `, ${form},`);
-            candidates.add(bare);
+const buildCandidatePlan = (item, settings) => {
+    const rawAddress = String(item?.address ?? '').trim();
+    if (!rawAddress) return [];
+
+    const street = String(item?.streetAddress ?? '').trim();
+    const neighborhood = String(item?.neighborhood ?? '').trim();
+    const city = String(item?.city ?? '').trim();
+    const state = String(item?.state ?? '').trim();
+    const zipCode = String(item?.zipCode ?? '').trim();
+    const hasNumber = typeof item?.hasStreetNumber === 'boolean'
+        ? item.hasStreetNumber
+        : /\b\d{1,5}(?:-\d{1,4})?\b/.test(rawAddress.replace(/\d{5}-?\d{3}/g, ''));
+    const hasProblematicZip = Boolean(item?.isSpecialZip || item?.isGenericZip)
+        || /-(?:9\d{2}|000|89\d)$/.test(zipCode);
+
+    const plan = [];
+    const seen = new Set();
+    const pushCandidate = (query, strategy, precision, options = {}) => {
+        const cleaned = String(query ?? '').replace(/,{2,}/g, ',').replace(/\s{2,}/g, ' ').trim();
+        if (!cleaned) return;
+        const key = cleaned.toLowerCase();
+        if (seen.has(key)) return;
+        seen.add(key);
+        plan.push({
+            query: cleaned,
+            strategy,
+            precision,
+            approximate: Boolean(options.approximate),
+            useCepFallback: Boolean(options.useCepFallback)
         });
+    };
+
+    const streetNeighborhoodCity = street && city
+        ? joinSegments([street, neighborhood, city, state, 'Brasil'])
+        : '';
+    const streetCityOnly = street && city
+        ? joinSegments([street, city, state, 'Brasil'])
+        : '';
+    const baseWithoutZip = rawAddress.replace(/,?\s*\d{5}-?\d{3}/g, '').replace(/,{2,}/g, ',').trim();
+    const basePrecision = hasNumber ? 'exact' : 'street';
+
+    // Special (-9xx) and generic/rural (-000, -89x) Brazilian CEPs often miss in OSM;
+    // try street + neighborhood + city + UF before adding the CEP.
+    if (hasProblematicZip && streetNeighborhoodCity) {
+        pushCandidate(streetNeighborhoodCity, 'street-neighborhood', basePrecision);
     }
 
-    const normalized = Array.from(candidates).map((item) => item.replace(/\s{2,}/g, ' ').trim());
-    const hasLocalityContext = (query) =>
-        /\b(sp|brasil|\d{5}-?\d{3})\b/i.test(String(query || ''))
-        || (Boolean(DEFAULT_CITY_TOKEN) && String(query || '').toLowerCase().includes(DEFAULT_CITY_TOKEN));
-    const withHint = new Set(normalized);
-    normalized.forEach((candidate) => {
-        if (!hasLocalityContext(candidate) && DEFAULT_LOCALITY_HINT) {
-            withHint.add(`${candidate}, ${DEFAULT_LOCALITY_HINT}`);
+    pushCandidate(rawAddress, 'exact', basePrecision, { useCepFallback: settings.allowCepFallback && !hasNumber });
+
+    if (hasNumber) {
+        const numberMatch = rawAddress.match(/\bN\s*([0-9-]{2,6})\b/i) || rawAddress.match(/,\s*([0-9-]{2,6})\s*,/);
+        if (numberMatch?.[1]) {
+            const forms = buildNumberVariants(numberMatch[1]).slice(0, settings.maxNumberVariants);
+            forms.forEach((form) => {
+                const withN = rawAddress.replace(/\bN\s*[0-9-]{2,6}\b/i, `N ${form}`);
+                pushCandidate(withN, 'number-variant', 'exact');
+                const bare = rawAddress.replace(/,\s*[0-9-]{2,6}\s*,/, `, ${form},`);
+                pushCandidate(bare, 'number-variant', 'exact');
+            });
         }
-    });
-    return Array.from(withHint);
+    }
+
+    if (settings.allowWithoutZipFallback) {
+        if (streetNeighborhoodCity) {
+            pushCandidate(streetNeighborhoodCity, 'without-zip', basePrecision, { useCepFallback: settings.allowCepFallback });
+        }
+        if (baseWithoutZip && baseWithoutZip !== rawAddress) {
+            pushCandidate(baseWithoutZip, 'without-zip', basePrecision, { useCepFallback: settings.allowCepFallback });
+        }
+    }
+
+    if (settings.allowWithoutNeighborhoodFallback && streetCityOnly && neighborhood) {
+        pushCandidate(streetCityOnly, 'without-neighborhood', 'street');
+    }
+
+    if (!hasLocalityContext(rawAddress) && DEFAULT_LOCALITY_HINT) {
+        pushCandidate(`${rawAddress}, ${DEFAULT_LOCALITY_HINT}`, 'locality-hint', basePrecision);
+    }
+
+    if (settings.allowNeighborhoodFallback) {
+        if (neighborhood && city) {
+            pushCandidate(joinSegments([neighborhood, city, state, 'Brasil']), 'neighborhood', 'neighborhood', {
+                approximate: true,
+                useCepFallback: settings.allowCepFallback
+            });
+        } else {
+            const parts = baseWithoutZip.split(',').map((part) => part.trim()).filter(Boolean);
+            if (parts.length > 2) {
+                pushCandidate(`${parts[0]}, ${parts[parts.length - 2]}, Brasil`, 'broad', 'neighborhood', {
+                    approximate: true
+                });
+            }
+        }
+    }
+
+    return plan;
 };
 
-const scoreResult = (item, query) => {
-    let score = Number(item?.importance || 0);
+const scoreResult = (candidate, query, item) => {
+    let score = Number(candidate?.importance || 0);
     const queryNumber = String(query).match(/\bN\s*([0-9-]{2,6})\b/i)?.[1] || String(query).match(/,\s*([0-9-]{2,6})\s*,/)?.[1];
-    const responseNumber = item?.address?.house_number || '';
+    const responseNumber = candidate?.address?.house_number || '';
     if (queryNumber && responseNumber) {
         const qn = queryNumber.replace(/\D/g, '');
         const rn = String(responseNumber).replace(/\D/g, '');
-        if (qn === rn) score += 0.2;
+        if (qn === rn) score += 0.28;
     }
-    if (DEFAULT_CITY_TOKEN && String(item?.display_name || '').toLowerCase().includes(DEFAULT_CITY_TOKEN)) {
-        score += 0.05;
+    const displayLower = String(candidate?.display_name || '').toLowerCase();
+    const expectedNeighborhood = String(item?.neighborhood || '').trim().toLowerCase();
+    if (expectedNeighborhood && displayLower.includes(expectedNeighborhood)) {
+        score += 0.14;
+    }
+    const expectedCity = String(item?.city || DEFAULT_CITY_TOKEN || '').trim().toLowerCase();
+    if (expectedCity && displayLower.includes(expectedCity)) {
+        score += 0.12;
+    }
+    const expectedZip = String(item?.zipCode || '').replace(/\D/g, '');
+    const responseZip = String(candidate?.address?.postcode || '').replace(/\D/g, '');
+    if (expectedZip && responseZip && expectedZip === responseZip) {
+        score += 0.16;
     }
     return score;
 };
 
-const requestBackendGeocode = async (query, timeoutMs, limit = 3) => {
-    const url = `${BACKEND_ENDPOINT}?q=${encodeURIComponent(query)}&limit=${limit}&countrycodes=br`;
+const requestBackendGeocode = async (query, timeoutMs, { limit = 3, zipCode = '', cepFallback = false } = {}) => {
+    const params = new URLSearchParams({
+        q: query,
+        limit: String(limit),
+        countrycodes: 'br'
+    });
+    const zipDigits = String(zipCode || '').replace(/\D/g, '');
+    if (zipDigits.length === 8) {
+        params.set('zip', zipDigits);
+        if (cepFallback) params.set('cepFallback', '1');
+    }
+    const url = `${BACKEND_ENDPOINT}?${params.toString()}`;
     const response = await fetchJsonWithTimeout(url, {
-        headers: {
-            'Accept': 'application/json'
-        }
+        headers: { Accept: 'application/json' }
     }, timeoutMs);
     if (!response.ok) return null;
     const payload = await response.json();
     if (!payload || !Array.isArray(payload.data)) return null;
-    return payload.data;
+    return {
+        data: payload.data,
+        source: payload.source || 'backend',
+        cepHint: payload.cepHint || null
+    };
 };
 
 const requestDirectGeocode = async (query, timeoutMs, limit = 3) => {
     const url = `${NOMINATIM_URL}?format=json&q=${encodeURIComponent(query)}&limit=${limit}&addressdetails=1&countrycodes=br`;
     const response = await fetchJsonWithTimeout(url, {
-        headers: {
-            'Accept-Language': 'pt-BR'
-        }
+        headers: { 'Accept-Language': 'pt-BR' }
     }, timeoutMs);
     if (!response.ok) return null;
     const data = await response.json();
     if (!Array.isArray(data)) return null;
-    return data;
+    return { data, source: 'nominatim-direct', cepHint: null };
 };
 
-const geocodeAddress = async (address, settings, runtime) => {
-    const requestAndSelectBest = async (query, strategy) => {
-        const now = Date.now();
-        const waitMs = Math.max(0, settings.minRequestIntervalMs - (now - runtime.lastRequestAt));
+const resolveCacheStatus = (geocoded, fromLocalCache) => {
+    if (fromLocalCache) return 'HIT_LOCAL';
+    if (!geocoded) return 'NOT_FOUND';
+    if (geocoded.source === 'upstash-cache') return 'HIT_UPSTASH';
+    if (geocoded.source === 'brasilapi-cep-v2' || geocoded.precision === 'cep') return 'GEOCODED_CEP';
+    if (geocoded.approximate || geocoded.precision === 'neighborhood') return 'GEOCODED_APPROX';
+    if (geocoded.precision === 'exact') return 'GEOCODED_EXACT';
+    return 'GEOCODED_STREET';
+};
+
+const geocodeAddress = async (item, settings, runtime, triedQueries) => {
+    let lastCepHint = null;
+
+    const requestAndSelectBest = async (entry) => {
+        const dedupKey = `${entry.query.toLowerCase()}|cep:${entry.useCepFallback ? '1' : '0'}`;
+        if (triedQueries.has(dedupKey)) return null;
+        triedQueries.add(dedupKey);
+
+        const waitMs = Math.max(0, settings.minRequestIntervalMs - (Date.now() - runtime.lastRequestAt));
         if (waitMs > 0) await sleep(waitMs);
 
         runtime.networkRequests += 1;
         try {
-            let candidates = await requestBackendGeocode(query, settings.timeoutMs);
+            let response = await requestBackendGeocode(entry.query, settings.timeoutMs, {
+                zipCode: item?.zipCode || '',
+                cepFallback: entry.useCepFallback
+            });
             runtime.lastRequestAt = Date.now();
-            if (!candidates) {
+
+            if (!response) {
                 const directWaitMs = Math.max(0, settings.minRequestIntervalMs - (Date.now() - runtime.lastRequestAt));
                 if (directWaitMs > 0) await sleep(directWaitMs);
                 runtime.networkRequests += 1;
-                candidates = await requestDirectGeocode(query, settings.timeoutMs);
+                response = await requestDirectGeocode(entry.query, settings.timeoutMs);
                 runtime.lastRequestAt = Date.now();
             }
+
+            if (response?.cepHint) lastCepHint = response.cepHint;
+            const candidates = response?.data;
             if (!Array.isArray(candidates) || candidates.length === 0) return null;
 
-            const best = [...candidates].sort((a, b) => scoreResult(b, query) - scoreResult(a, query))[0];
+            const isCepResult = response.source === 'brasilapi-cep-v2';
+            const best = [...candidates].sort((a, b) => scoreResult(b, entry.query, item) - scoreResult(a, entry.query, item))[0];
             return {
-                lat: parseFloat(best.lat),
-                lon: parseFloat(best.lon),
+                lat: Number.parseFloat(best.lat),
+                lon: Number.parseFloat(best.lon),
                 display_name: best.display_name,
-                query_used: query,
-                strategy,
-                score: scoreResult(best, query)
+                query_used: entry.query,
+                strategy: isCepResult ? 'brasilapi-cep' : entry.strategy,
+                precision: isCepResult ? 'cep' : entry.precision,
+                approximate: isCepResult ? true : entry.approximate,
+                source: response.source,
+                score: scoreResult(best, entry.query, item)
             };
         } catch {
             runtime.lastRequestAt = Date.now();
@@ -203,35 +352,36 @@ const geocodeAddress = async (address, settings, runtime) => {
         }
     };
 
-    const candidates = buildAddressCandidates(address, settings.maxNumberVariants).slice(0, settings.maxCandidatesToTry);
+    const plan = buildCandidatePlan(item, settings).slice(0, settings.maxCandidatesToTry);
     let bestResult = null;
 
-    for (const candidate of candidates) {
-        const found = await requestAndSelectBest(candidate, candidate === address ? 'exact' : 'number-variant');
+    for (const entry of plan) {
+        const found = await requestAndSelectBest(entry);
         if (!found) continue;
-        if (!bestResult || Number(found.score || 0) > Number(bestResult.score || 0)) bestResult = found;
-        if (Number(bestResult?.score || 0) >= 0.55) break;
-    }
-    if (bestResult) return bestResult;
-
-    if (settings.allowWithoutZipFallback) {
-        const simplified = address.replace(/\d{5}-?\d{3}/, '').replace(/,,/g, ',').trim();
-        if (simplified && simplified !== address) {
-            const result = await requestAndSelectBest(simplified, 'without-zip');
-            if (result) return result;
+        if (!bestResult || Number(found.score || 0) > Number(bestResult.score || 0)) {
+            bestResult = found;
         }
+        if (!found.approximate && Number(found.score || 0) >= 0.5) break;
     }
 
-    if (settings.allowBroadFallback) {
-        const parts = address.split(',').map((part) => part.trim()).filter(Boolean);
-        if (parts.length > 2) {
-            const broad = `${parts[0]}, ${parts[parts.length - 2]}`;
-            const result = await requestAndSelectBest(broad, 'broad');
-            if (result) return result;
-        }
+    if (!bestResult && lastCepHint?.street && lastCepHint?.city) {
+        const hintQuery = joinSegments([
+            lastCepHint.street,
+            lastCepHint.neighborhood,
+            lastCepHint.city,
+            lastCepHint.state,
+            'Brasil'
+        ]);
+        bestResult = await requestAndSelectBest({
+            query: hintQuery,
+            strategy: 'cep-hint',
+            precision: 'street',
+            approximate: false,
+            useCepFallback: false
+        });
     }
 
-    return null;
+    return bestResult;
 };
 
 export const geocodeBatch = async (items, onProgress, options = {}) => {
@@ -244,6 +394,7 @@ export const geocodeBatch = async (items, onProgress, options = {}) => {
     const hasValidCoords = (item) =>
         Boolean(item?.coords && Number.isFinite(item.coords.lat) && Number.isFinite(item.coords.lon));
     const runCache = loadPersistentCache();
+    let newCacheEntries = 0;
     const results = new Array(items.length);
     let completed = 0;
     const addressGroups = new Map();
@@ -252,6 +403,7 @@ export const geocodeBatch = async (items, onProgress, options = {}) => {
         total: items.length,
         processed: 0,
         successCount: 0,
+        approximateCount: 0,
         errorCount: 0,
         cacheHits: 0,
         cacheMisses: 0,
@@ -268,7 +420,12 @@ export const geocodeBatch = async (items, onProgress, options = {}) => {
 
     items.forEach((item, index) => {
         if (hasValidCoords(item)) {
-            results[index] = { ...item, status: 'success' };
+            results[index] = {
+                ...item,
+                cacheStatus: item.cacheStatus && item.cacheStatus !== 'PENDING' ? item.cacheStatus : 'PROVIDED',
+                geocodeMeta: item.geocodeMeta || { strategy: 'provided', precision: 'provided', approximate: false },
+                status: 'success'
+            };
             completed += 1;
             metrics.processed = completed;
             metrics.successCount += 1;
@@ -277,7 +434,7 @@ export const geocodeBatch = async (items, onProgress, options = {}) => {
             return;
         }
 
-        const cacheKey = normalizeCacheKey(item.address);
+        const cacheKey = buildItemCacheKey(item);
         const existing = addressGroups.get(cacheKey);
         if (existing) {
             existing.indices.push(index);
@@ -285,7 +442,7 @@ export const geocodeBatch = async (items, onProgress, options = {}) => {
         }
         addressGroups.set(cacheKey, {
             cacheKey,
-            address: item.address,
+            sampleItem: item,
             indices: [index]
         });
     });
@@ -293,39 +450,52 @@ export const geocodeBatch = async (items, onProgress, options = {}) => {
     emitMetrics();
 
     for (const group of addressGroups.values()) {
-        const fromCache = runCache.has(group.cacheKey);
-        const cachedValue = fromCache ? runCache.get(group.cacheKey) : undefined;
+        const legacyKey = normalizeCacheKey(group.sampleItem.address);
+        const fromCache = runCache.has(group.cacheKey) || runCache.has(legacyKey);
+        const cachedValue = runCache.has(group.cacheKey)
+            ? runCache.get(group.cacheKey)
+            : (runCache.has(legacyKey) ? runCache.get(legacyKey) : undefined);
+
         if (fromCache) metrics.cacheHits += group.indices.length;
-        if (!fromCache) metrics.cacheMisses += group.indices.length;
-        let geocoded = fromCache ? cachedValue : await geocodeAddress(group.address, phaseOneSettings, runtime);
+        else metrics.cacheMisses += group.indices.length;
+
+        const triedQueries = new Set();
+        let geocoded = fromCache
+            ? cachedValue
+            : await geocodeAddress(group.sampleItem, phaseOneSettings, runtime, triedQueries);
 
         if (!geocoded && phaseTwoSettings) {
             metrics.secondPassLookups += 1;
-            geocoded = await geocodeAddress(group.address, phaseTwoSettings, runtime);
+            geocoded = await geocodeAddress(group.sampleItem, phaseTwoSettings, runtime, triedQueries);
         }
 
         if (!fromCache && geocoded) {
             runCache.set(group.cacheKey, geocoded);
-            if (runCache.size % 5 === 0) savePersistentCache(runCache);
+            newCacheEntries += 1;
+            if (newCacheEntries % 5 === 0) savePersistentCache(runCache);
         }
 
         if (geocoded) {
-            const shouldNormalizeAddress = geocoded.strategy === 'exact' || geocoded.strategy === 'number-variant';
-            const normalizedAddress = shouldNormalizeAddress && geocoded.query_used ? geocoded.query_used : group.address;
+            const cacheStatus = resolveCacheStatus(geocoded, fromCache);
+            const isApproximate = Boolean(geocoded.approximate || geocoded.precision === 'neighborhood' || geocoded.precision === 'cep');
             group.indices.forEach((index) => {
                 const original = items[index];
                 results[index] = {
                     ...original,
-                    address: normalizedAddress,
                     coords: { lat: geocoded.lat, lon: geocoded.lon },
+                    cacheStatus,
                     geocodeMeta: {
-                        strategy: geocoded.strategy,
+                        strategy: geocoded.strategy || 'cached',
+                        precision: geocoded.precision || (original.hasStreetNumber ? 'exact' : 'street'),
+                        approximate: isApproximate,
+                        source: fromCache ? 'local-cache' : (geocoded.source || 'nominatim-api'),
                         displayName: geocoded.display_name,
                         queryUsed: geocoded.query_used
                     },
                     status: 'success'
                 };
                 metrics.successCount += 1;
+                if (isApproximate) metrics.approximateCount += 1;
                 completed += 1;
                 metrics.processed = completed;
                 emitMetrics();
@@ -334,7 +504,13 @@ export const geocodeBatch = async (items, onProgress, options = {}) => {
         } else {
             group.indices.forEach((index) => {
                 const original = items[index];
-                results[index] = { ...original, coords: null, status: 'error' };
+                results[index] = {
+                    ...original,
+                    coords: null,
+                    cacheStatus: 'NOT_FOUND',
+                    geocodeMeta: { strategy: 'none', precision: 'none', approximate: false },
+                    status: 'error'
+                };
                 metrics.errorCount += 1;
                 completed += 1;
                 metrics.processed = completed;

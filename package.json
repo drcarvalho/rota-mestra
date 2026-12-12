@@ -11,7 +11,9 @@
     "preview": "vite preview",
     "test:logic": "node test-logic.cjs",
     "test:stops": "node test-stop-grouping.cjs",
-    "test:address": "node test-address-sanitization.cjs"
+    "test:address": "node test-address-sanitization.cjs",
+    "test:spx": "node test-spx-parser.cjs",
+    "test": "npm run test:logic && npm run test:stops && npm run test:address && npm run test:spx"
   },
   "dependencies": {
     "canvas-confetti": "^1.9.4",

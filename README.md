@@ -17,7 +17,7 @@ Aplicação web para importar planilhas de entregas (`.csv`, `.xlsx`, `.xls`), g
 - React 19 + Vite
 - Leaflet + React-Leaflet
 - PapaParse + SheetJS (`xlsx`)
-- Framer Motion + Lucide React
+- Lucide React
 
 ## Requisitos
 

@@ -11,6 +11,50 @@ const normalizeStreetBlockToken = (token) => {
     return value.slice(0, splitAt);
 };
 
+const isZipSegment = (normalizedSegment) => /^\d{5}-?\d{3}$/.test(normalizedSegment);
+
+const extractScopeAndCity = (rawAddress, explicitCity, explicitZip) => {
+    const parts = rawAddress.split(',').map((part) => part.trim()).filter(Boolean);
+    const normalizedParts = parts.map(normalizeCounterText);
+    let end = parts.length;
+    let extractedZip = String(explicitZip ?? '').replace(/\D/g, '');
+
+    while (end > 1) {
+        const tail = normalizedParts[end - 1];
+        if (tail === 'brasil' || tail === 'brazil') {
+            end -= 1;
+            continue;
+        }
+        if (isZipSegment(tail)) {
+            if (!extractedZip) extractedZip = tail.replace(/\D/g, '');
+            end -= 1;
+            continue;
+        }
+        if (/^[a-z]{2}$/.test(tail)) {
+            end -= 1;
+            continue;
+        }
+        break;
+    }
+
+    let city = normalizeCounterText(explicitCity || '');
+    if (end >= 2) {
+        const tailCity = normalizedParts[end - 1];
+        if (!city) {
+            city = tailCity;
+            end -= 1;
+        } else if (tailCity === city) {
+            end -= 1;
+        }
+    }
+
+    return {
+        streetScopeParts: parts.slice(0, Math.max(1, end)),
+        city,
+        zipDigits: extractedZip
+    };
+};
+
 const buildGeoCellKey = (item, city) => {
     const lat = Number(item?.coords?.lat);
     const lon = Number(item?.coords?.lon);
@@ -25,24 +69,7 @@ const buildStopGroupKey = (item) => {
     const rawAddress = String(item?.displayAddress || item?.address || '').trim();
     if (!rawAddress) return `stop:${String(item?.id || 'sem-endereco')}`;
 
-    const parts = rawAddress.split(',').map((part) => part.trim()).filter(Boolean);
-    const normalizedParts = parts.map((part) => normalizeCounterText(part));
-    const lastPart = normalizedParts[normalizedParts.length - 1] || '';
-    const isUf = /^[a-z]{2}$/.test(lastPart);
-    const hasBrazilTail = lastPart === 'brasil';
-    let city = '';
-    if (hasBrazilTail && normalizedParts.length >= 3) city = normalizedParts[normalizedParts.length - 3];
-    else if (isUf && normalizedParts.length >= 2) city = normalizedParts[normalizedParts.length - 2];
-    else if (normalizedParts.length >= 2) city = normalizedParts[normalizedParts.length - 1];
-
-    let streetScopeParts = parts;
-    if (hasBrazilTail && parts.length >= 3) {
-        streetScopeParts = parts.slice(0, parts.length - 3);
-    } else if (isUf && parts.length >= 2) {
-        streetScopeParts = parts.slice(0, parts.length - 2);
-    } else if (parts.length >= 2) {
-        streetScopeParts = parts.slice(0, parts.length - 1);
-    }
+    const { streetScopeParts, city, zipDigits } = extractScopeAndCity(rawAddress, item?.city, item?.zipCode);
     const compactHead = normalizeCounterText(streetScopeParts.join(' ') || rawAddress).replace(/\s+/g, ' ').trim();
     const cleanContext = (text) => text
         .replace(/\b(?:lote|lt)\s*[a-z0-9-]+\b/gi, '')
@@ -92,7 +119,9 @@ const buildStopGroupKey = (item) => {
     const geoCell = buildGeoCellKey(item, city);
     if (geoCell) return geoCell;
 
-    return `address:${compactHead}|${city}`;
+    return zipDigits
+        ? `address:${compactHead}|${zipDigits}|${city}`
+        : `address:${compactHead}|${city}`;
 };
 
 export const buildStopGroups = (routeItems) => {

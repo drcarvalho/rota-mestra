@@ -1,0 +1,12 @@
+INFRA/
+server/
+prod-server.mjs
+Dockerfile
+docker-compose.yml
+.dockerignore
+*.tfstate
+*.tfstate.*
+*.tfvars
+test-*.cjs
+.agents/
+projeto-completo.txt

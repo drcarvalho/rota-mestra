@@ -264,9 +264,13 @@ const MapView = ({ items, routeGeometry, stopStatuses = {}, nextStopIndex = -1, 
                                                 const pkgIdx = itemIndexById.get(String(pkg.id)) ?? -1;
                                                 return (
                                                     <div key={pkg.id} style={{ border: '1px solid #e5e7eb', borderRadius: '8px', padding: '6px' }}>
-                                                        <p style={{ margin: 0, fontSize: '11px', fontWeight: 700 }}>Pacote #{pkgIdx + 1}</p>
-                                                        <p style={{ margin: '2px 0 0', fontSize: '11px' }}>{pkg.address}</p>
+                                                        <p style={{ margin: 0, fontSize: '11px', fontWeight: 700 }}>
+                                                            Pacote #{pkgIdx + 1}{pkg.trackingCode ? ` · ${pkg.trackingCode}` : ''}
+                                                        </p>
+                                                        <p style={{ margin: '2px 0 0', fontSize: '11px' }}>{pkg.displayAddress || pkg.address}</p>
+                                                        {pkg.zipCode && <p style={{ margin: '2px 0 0', fontSize: '10px', color: '#64748b' }}>CEP: {pkg.zipCode}</p>}
                                                         {pkg.observation && <p style={{ margin: '2px 0 0', fontSize: '10px', color: '#64748b' }}>Ref.: {pkg.observation}</p>}
+                                                        {pkg.geocodeMeta?.approximate && <p style={{ margin: '2px 0 0', fontSize: '10px', fontWeight: 700, color: '#b45309' }}>Pino aproximado — arraste para ajustar</p>}
                                                         <p style={{ margin: '2px 0 0', fontSize: '10px', color: '#64748b' }}>Status: {pkgLabel}</p>
                                                     </div>
                                                 );
@@ -331,7 +335,18 @@ const MapView = ({ items, routeGeometry, stopStatuses = {}, nextStopIndex = -1, 
                                         <strong style={{ color: idx === 0 ? '#10b981' : markerColor }}>
                                             {idx === 0 ? 'INÍCIO' : isNext ? `PRÓXIMA ${idx + 1}` : `ENTREGA ${idx + 1}`}
                                         </strong>
-                                        <p style={{ margin: '5px 0 0', fontSize: '12px' }}>{item.address}</p>
+                                        {item.trackingCode && (
+                                            <p style={{ margin: '3px 0 0', fontSize: '11px', fontWeight: 700, color: '#475569' }}>{item.trackingCode}</p>
+                                        )}
+                                        <p style={{ margin: '4px 0 0', fontSize: '12px' }}>{item.displayAddress || item.address}</p>
+                                        {item.zipCode && (
+                                            <p style={{ margin: '2px 0 0', fontSize: '11px', color: '#64748b' }}>CEP {item.zipCode}</p>
+                                        )}
+                                        {item.geocodeMeta?.approximate && (
+                                            <p style={{ margin: '4px 0 0', fontSize: '10px', fontWeight: 700, color: '#b45309' }}>
+                                                Pino aproximado — arraste para ajustar
+                                            </p>
+                                        )}
                                     </div>
                                 </Popup>
                             </Marker>

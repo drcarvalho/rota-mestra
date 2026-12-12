@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 
 const run = async () => {
-    const { sanitizeAddressSegment, buildSanitizedAddress } = await import('./src/utils/fileParser.js');
+    const { sanitizeAddressSegment, buildSanitizedAddress, inferStateFromZip } = await import('./src/utils/fileParser.js');
 
     assert.equal(
         sanitizeAddressSegment('  r. das flores ; n 512  '),
@@ -61,6 +61,32 @@ const run = async () => {
             zip: '17066-520'
         }),
         'Rua Ernesto Gomes da Silva, 1-81, Bauru, 17066-520, Brasil'
+    );
+
+    assert.equal(
+        sanitizeAddressSegment('praça dom pedro ii'),
+        'Praça Dom Pedro II'
+    );
+
+    assert.equal(
+        sanitizeAddressSegment('cidade industrial iii'),
+        'Cidade Industrial III'
+    );
+
+    assert.equal(inferStateFromZip('17010-130'), 'SP');
+    assert.equal(inferStateFromZip('20040-020'), 'RJ');
+    assert.equal(inferStateFromZip('70040-010'), 'DF');
+    assert.equal(inferStateFromZip('invalido'), '');
+
+    assert.equal(
+        buildSanitizedAddress({
+            fullAddress: 'Avenida Nações Unidas',
+            neighborhood: 'Centro',
+            city: 'Bauru',
+            state: 'SP',
+            zip: '17010-130'
+        }),
+        'Avenida Nações Unidas, Centro, Bauru, SP, 17010-130, Brasil'
     );
 
     console.log('ok - address sanitization');

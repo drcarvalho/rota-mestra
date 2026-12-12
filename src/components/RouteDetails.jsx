@@ -15,8 +15,9 @@ import Button from './ui/Button';
 import SectionHeader from './ui/SectionHeader';
 import StatusBadge from './ui/StatusBadge';
 import { buildStopGroups } from '../utils/stopGrouping';
+import { exportEnrichedExcel, formatPrecisionLabel } from '../utils/cacheExport';
 
-const RouteDetails = ({ items, stopStatuses = {}, deliveryCountMode = 'packages', onMarkDone, onMarkFailed, onCopyAddress, onActionFeedback }) => {
+const RouteDetails = ({ items, unresolvedItems = [], stopStatuses = {}, deliveryCountMode = 'packages', onMarkDone, onMarkFailed, onCopyAddress, onActionFeedback }) => {
     const [searchTerm, setSearchTerm] = React.useState('');
     const pluralize = (count, singular, plural = `${singular}s`) => `${count} ${count === 1 ? singular : plural}`;
     const routeItems = React.useMemo(() => (Array.isArray(items) ? items : []), [items]);
@@ -83,15 +84,21 @@ const RouteDetails = ({ items, stopStatuses = {}, deliveryCountMode = 'packages'
     };
 
     const exportCSV = () => {
-        const headers = ['Ordem', 'Status', 'Endereço', 'Observação', 'Lat', 'Lon', 'Estimativa Chegada'];
+        const esc = (val) => `"${String(val ?? '').replace(/"/g, '""')}"`;
+        const headers = ['Ordem', 'SPX TN', 'AT ID', 'Status', 'Endereço', 'Bairro', 'CEP', 'Observação', 'Lat', 'Lon', 'Cache Status', 'Precisão'];
         const rows = routeItems.map((item, idx) => [
             idx + 1,
+            esc(item.trackingCode || ''),
+            esc(item.taskId || ''),
             idx === 0 ? 'partida' : (stopStatuses[String(item.id)] || 'pending'),
-            `"${item.address.replace(/"/g, '""')}"`,
-            `"${String(item.observation || '').replace(/"/g, '""')}"`,
-            item.coords?.lat || '',
-            item.coords?.lon || '',
-            `+${idx * 5} min`
+            esc(item.address || ''),
+            esc(item.neighborhood || ''),
+            esc(item.zipCode || ''),
+            esc(item.observation || ''),
+            item.coords?.lat ?? '',
+            item.coords?.lon ?? '',
+            esc(item.cacheStatus || ''),
+            esc(formatPrecisionLabel(item))
         ]);
 
         const csvContent = [
@@ -109,6 +116,15 @@ const RouteDetails = ({ items, stopStatuses = {}, deliveryCountMode = 'packages'
         onActionFeedback?.('Arquivo CSV salvo.', 'success');
     };
 
+    const handleExportExcel = async () => {
+        try {
+            const count = await exportEnrichedExcel(routeItems, stopStatuses, { unresolvedItems });
+            onActionFeedback?.(`Excel com cache salvo (${count} registros).`, 'success');
+        } catch {
+            onActionFeedback?.('Não foi possível exportar o Excel.', 'error');
+        }
+    };
+
     const statusMeta = (item, idx) => {
         if (idx === 0) return { label: 'Partida', color: '#10b981', background: 'rgba(16, 185, 129, 0.06)' };
         const value = stopStatuses[String(item.id)] || 'pending';
@@ -119,11 +135,20 @@ const RouteDetails = ({ items, stopStatuses = {}, deliveryCountMode = 'packages'
 
     const normalizedSearch = searchTerm.trim().toLowerCase();
     const indexedItems = routeItems.map((item, idx) => ({ item, idx }));
-    const filteredItems = indexedItems.filter(({ item, idx }) =>
-        String(item.address || '').toLowerCase().includes(normalizedSearch) ||
-        String(idx + 1).includes(normalizedSearch)
-    );
-    const showSearch = routeItems.length > 20;
+    const filteredItems = indexedItems.filter(({ item, idx }) => {
+        if (!normalizedSearch) return true;
+        return [
+            item.address,
+            item.neighborhood,
+            item.zipCode,
+            item.trackingCode,
+            item.taskId,
+            item.externalStop,
+            item.label,
+            idx + 1
+        ].some((field) => String(field ?? '').toLowerCase().includes(normalizedSearch));
+    });
+    const showSearch = routeItems.length > 8;
     const hasPendingStop = routeItems.some((item, idx) => idx > 0 && (stopStatuses[String(item.id)] || 'pending') === 'pending');
     const hasRouteToOpen = routeItems.length >= 2;
     const stopGroups = React.useMemo(() => buildStopGroups(routeItems), [routeItems]);
@@ -164,7 +189,7 @@ const RouteDetails = ({ items, stopStatuses = {}, deliveryCountMode = 'packages'
                         <Search size={14} className="route-search-icon" />
                         <input
                             type="text"
-                            placeholder="Buscar endereço ou número da sequência..."
+                            placeholder="Buscar endereço, bairro, CEP, SPX TN ou ordem..."
                             value={searchTerm}
                             onChange={(e) => setSearchTerm(e.target.value)}
                             className="route-search-input"
@@ -230,14 +255,23 @@ const RouteDetails = ({ items, stopStatuses = {}, deliveryCountMode = 'packages'
                                     </div>
                                     <div style={{ flex: 1, minWidth: 0 }}>
                                         <p style={{ fontSize: '0.82rem', fontWeight: 700, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                                            {idx === 0 ? 'Ponto de Partida' : item.address}
+                                            {idx === 0 ? 'Ponto de Partida' : (item.displayAddress || item.address)}
                                         </p>
+                                        {(item.trackingCode || item.zipCode) && (
+                                            <p style={{ fontSize: '0.71rem', color: 'var(--text-muted)', marginTop: '0.06rem' }}>
+                                                {[item.trackingCode, item.zipCode].filter(Boolean).join(' · ')}
+                                            </p>
+                                        )}
                                         {idx > 0 && item.observation && (
                                             <p style={{ fontSize: '0.74rem', color: 'var(--text-muted)', marginTop: '0.08rem' }}>
                                                 Ref.: {item.observation}
                                             </p>
                                         )}
-                                        <StatusBadge tone={badgeTone} label={meta.label} />
+                                        <div style={{ display: 'flex', gap: '0.3rem', flexWrap: 'wrap', marginTop: '0.2rem' }}>
+                                            <StatusBadge tone={badgeTone} label={meta.label} />
+                                            {item.geocodeMeta?.approximate && <StatusBadge tone="warning" label="Aprox." />}
+                                            {item.geocodeMeta?.precision === 'manual' && <StatusBadge tone="info" label="Manual" />}
+                                        </div>
                                     </div>
                                 </div>
                                 {idx > 0 && (
@@ -273,6 +307,9 @@ const RouteDetails = ({ items, stopStatuses = {}, deliveryCountMode = 'packages'
                     </Button>
                     <Button variant="outline" onClick={shareWhatsApp} disabled={!hasRouteToOpen}>
                         <Share2 size={16} /> Enviar no WhatsApp
+                    </Button>
+                    <Button variant="outline" size="sm" onClick={handleExportExcel} style={{ gridColumn: '1 / -1' }} disabled={items.length === 0}>
+                        <Download size={15} /> Exportar Excel com cache (.xlsx)
                     </Button>
                     <Button variant="outline" size="sm" onClick={handlePrint} style={{ gridColumn: '1 / -1' }} disabled={items.length === 0}>
                         Imprimir lista operacional

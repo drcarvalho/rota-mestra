@@ -25,3 +25,4 @@ Aplicação web/PWA em **React 19 + Vite** para importar planilhas de entregas (
 - `npm run test:logic` — testes do otimizador
 - `npm run test:stops` — testes de agrupamento de paradas
 - `npm run test:address` — testes de sanitização de endereços
+- `npm run test:spx` — testes de parsing Shopee (SPX) e deduplicação por tracking

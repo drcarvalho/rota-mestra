@@ -1,7 +1,8 @@
 /**
  * Professional File Parser
- * Supports: CSV, XLSX, XLS
- * Features: Auto-column detection, Lat/Lon extraction, Junk removal
+ * Supports: CSV, XLSX, XLS (including Shopee Express / SPX & Valkey cache manifests)
+ * Features: Auto-column detection, neighborhood/SPX TN extraction, UF inference from CEP,
+ *           Roman numeral preservation, Lat/Lon validation, junk removal.
  */
 export const parseFile = async (file) => {
     const extension = file.name.split('.').pop().toLowerCase();
@@ -101,15 +102,32 @@ const normalizeAddressNumberNotation = (value) => {
     return text.replace(/(\d+)\s*[/.]\s*(\d+)/g, '$1-$2');
 };
 
+const ROMAN_NUMERALS = new Set([
+    'ii', 'iii', 'iv', 'vi', 'vii', 'viii', 'ix',
+    'xi', 'xii', 'xiii', 'xiv', 'xv', 'xvi', 'xvii', 'xviii', 'xix', 'xx'
+]);
+
 const toTitleCase = (value) => {
     const smallWords = new Set(['da', 'de', 'do', 'das', 'dos', 'e']);
     return String(value ?? '')
         .split(' ')
         .filter(Boolean)
         .map((word, idx) => {
-            const lower = word.toLowerCase();
-            if (idx > 0 && smallWords.has(lower)) return lower;
-            return lower.charAt(0).toUpperCase() + lower.slice(1);
+            const match = word.match(/^([^\p{L}\p{N}]*)([\p{L}\p{N}-]+)([^\p{L}\p{N}]*)$/u);
+            if (!match) {
+                const lower = word.toLowerCase();
+                if (idx > 0 && smallWords.has(lower)) return lower;
+                return lower.charAt(0).toUpperCase() + lower.slice(1);
+            }
+            const [, prefix, core, suffix] = match;
+            const lower = core.toLowerCase();
+            if (ROMAN_NUMERALS.has(lower)) {
+                return `${prefix}${core.toUpperCase()}${suffix}`;
+            }
+            if (idx > 0 && smallWords.has(lower)) {
+                return `${prefix}${lower}${suffix}`;
+            }
+            return `${prefix}${lower.charAt(0).toUpperCase()}${lower.slice(1)}${suffix}`;
         })
         .join(' ');
 };
@@ -120,6 +138,49 @@ const normalizeZipCode = (value) => {
     return String(value ?? '').trim();
 };
 
+const BR_ZIP_PREFIX_RANGES = [
+    [1000, 19999, 'SP'],
+    [20000, 28999, 'RJ'],
+    [29000, 29999, 'ES'],
+    [30000, 39999, 'MG'],
+    [40000, 48999, 'BA'],
+    [49000, 49999, 'SE'],
+    [50000, 56999, 'PE'],
+    [57000, 57999, 'AL'],
+    [58000, 58999, 'PB'],
+    [59000, 59999, 'RN'],
+    [60000, 63999, 'CE'],
+    [64000, 64999, 'PI'],
+    [65000, 65999, 'MA'],
+    [66000, 68899, 'PA'],
+    [68900, 68999, 'AP'],
+    [69000, 69299, 'AM'],
+    [69300, 69399, 'RR'],
+    [69400, 69899, 'AM'],
+    [69900, 69999, 'AC'],
+    [70000, 72799, 'DF'],
+    [72800, 72999, 'GO'],
+    [73000, 73699, 'DF'],
+    [73700, 76799, 'GO'],
+    [76800, 76999, 'RO'],
+    [77000, 77999, 'TO'],
+    [78000, 78899, 'MT'],
+    [78900, 78999, 'RO'],
+    [79000, 79999, 'MS'],
+    [80000, 87999, 'PR'],
+    [88000, 89999, 'SC'],
+    [90000, 99999, 'RS']
+];
+
+export const inferStateFromZip = (value) => {
+    const digits = String(value ?? '').replace(/\D/g, '');
+    if (digits.length !== 8) return '';
+    const prefix = Number.parseInt(digits.slice(0, 5), 10);
+    if (!Number.isFinite(prefix)) return '';
+    const match = BR_ZIP_PREFIX_RANGES.find(([min, max]) => prefix >= min && prefix <= max);
+    return match ? match[2] : '';
+};
+
 const BR_STATE_NAME_TO_UF = {
     acre: 'AC',
     alagoas: 'AL',
@@ -127,7 +188,7 @@ const BR_STATE_NAME_TO_UF = {
     amazonas: 'AM',
     bahia: 'BA',
     ceara: 'CE',
-    'distrito federal': 'DF',
+    distritofederal: 'DF',
     espiritosanto: 'ES',
     goias: 'GO',
     maranhao: 'MA',
@@ -160,6 +221,14 @@ const normalizeStateCode = (value) => {
     return BR_STATE_NAME_TO_UF[normalizedName] || '';
 };
 
+const detectStreetNumber = (streetText) => {
+    const cleaned = String(streetText ?? '')
+        .replace(/\b(?:br|sp|mg|rj|pr|sc|rs|ba|go|mt|ms)-?\d{2,3}\b/gi, '')
+        .replace(/\bkm\s*\d+(?:[.,]\d+)?\b/gi, '')
+        .replace(/\b\d{5}-?\d{3}\b/g, '');
+    return /\b\d{1,5}(?:-\d{1,4})?\b/.test(cleaned);
+};
+
 export const sanitizeAddressSegment = (value) => {
     let text = String(value ?? '').trim();
     if (!text) return '';
@@ -176,6 +245,7 @@ export const sanitizeAddressSegment = (value) => {
         .replace(/\bavenida\b/gi, 'Avenida')
         .replace(/\br\.\s*/gi, 'Rua ')
         .replace(/\brua\b/gi, 'Rua')
+        .replace(/\bp[cç]\.\s*/gi, 'Praça ')
         .replace(/\btrav\.\s*/gi, 'Travessa ')
         .replace(/\btravessa\b/gi, 'Travessa')
         .replace(/\best\.\s*/gi, 'Estrada ')
@@ -207,9 +277,10 @@ export const sanitizeAddressSegment = (value) => {
     return formatted;
 };
 
-export const buildSanitizedAddress = ({ fullAddress, city, state, zip }) => {
+export const buildSanitizedAddress = ({ fullAddress, neighborhood, city, state, zip }) => {
     const parts = [];
     const sanitizedStreet = sanitizeAddressSegment(fullAddress);
+    const sanitizedNeighborhood = sanitizeAddressSegment(neighborhood);
     const sanitizedCity = sanitizeAddressSegment(city);
     const sanitizedState = normalizeStateCode(state);
     const sanitizedZip = normalizeZipCode(zip);
@@ -222,6 +293,7 @@ export const buildSanitizedAddress = ({ fullAddress, city, state, zip }) => {
     };
 
     if (sanitizedStreet) parts.push(sanitizedStreet);
+    if (sanitizedNeighborhood && !hasPartSegment(sanitizedNeighborhood)) parts.push(sanitizedNeighborhood);
     if (sanitizedCity && !hasPartSegment(sanitizedCity)) parts.push(sanitizedCity);
     if (sanitizedState && !hasPartSegment(sanitizedState)) parts.push(sanitizedState);
     if (sanitizedZip && !parts.some((part) => part.includes(sanitizedZip))) parts.push(sanitizedZip);
@@ -273,31 +345,34 @@ const parseExcelRows = (worksheet, XLSX) => {
         .filter((row) => {
             const text = String(row.endereco ?? '').trim();
             if (!text) return false;
-            // Ignore the original header when we reinterpret first column as raw data.
             if (isLikelyAddressHeader(possibleHeader) && normalizeText(text) === normalizeText(possibleHeader)) return false;
             return true;
         });
 };
 
-const processData = (data) => {
+export const processData = (data) => {
     if (!data || data.length === 0) return [];
 
-    // Mapping synonyms for better detection
     const maps = {
-        address: ['endereco', 'endereço', 'rua', 'address', 'logradouro', 'local', 'destino', 'destination address', 'destinationaddress', 'delivery address'],
-        number: ['numero', 'número', 'n', 'num', 'nº'],
-        city: ['cidade', 'city', 'municipio', 'município', 'loc'],
-        state: ['estado', 'uf', 'state'],
-        zip: ['cep', 'zip', 'postal', 'cod_postal', 'zipcode', 'postal code'],
-        lat: ['lat', 'latitude', 'y'],
-        lon: ['lon', 'long', 'longitude', 'x'],
-        name: ['nome', 'cliente', 'razao_social', 'destinatario'],
+        address: ['destination address', 'destinationaddress', 'delivery address', 'endereco', 'endereço', 'logradouro', 'address', 'rua', 'destino', 'local'],
+        number: ['numero', 'número', 'num', 'nº', 'n'],
+        neighborhood: ['bairro', 'neighborhood', 'neighbourhood', 'district', 'suburb', 'setor', 'distrito'],
+        city: ['city', 'cidade', 'municipio', 'município', 'loc'],
+        state: ['uf', 'estado', 'state'],
+        zip: ['zipcode/postal code', 'zipcode', 'postal code', 'cep', 'cod_postal', 'zip', 'postal'],
+        lat: ['latitude', 'lat', 'y'],
+        lon: ['longitude', 'long', 'lon', 'x'],
+        name: ['nome', 'cliente', 'razao_social', 'destinatario', 'recipient'],
+        trackingCode: ['spx tn', 'spxtn', 'tracking number', 'codigo rastreio', 'tracking', 'rastreio', 'waybill', 'awb', 'etiqueta', 'order id', 'pedido'],
+        taskId: ['at id', 'atid', 'task id', 'taskid', 'romaneio', 'manifest'],
+        sequence: ['sequence', 'sequencia', 'sequência', 'seq', 'ordem'],
+        externalStop: ['stop', 'parada', 'stop number', 'stopno'],
+        cacheStatus: ['valkey cache status', 'cache status', 'redis status', 'geocode status', 'geostatus'],
         priority: ['prioridade', 'priority', 'prio', 'urgencia', 'urgência'],
         windowStart: ['janela_inicio', 'janela inicio', 'inicio_janela', 'start_time', 'hora_inicio', 'inicio'],
         windowEnd: ['janela_fim', 'janela fim', 'fim_janela', 'end_time', 'hora_fim', 'fim'],
         windowRange: ['janela', 'time_window', 'horario', 'horário', 'sla'],
-        platform: ['plataforma', 'marketplace', 'canal', 'origem']
-        ,
+        platform: ['plataforma', 'marketplace', 'canal', 'origem'],
         observation: ['observacao', 'observação', 'obs', 'referencia', 'referência', 'complemento', 'nota', 'note']
     };
 
@@ -342,11 +417,11 @@ const processData = (data) => {
     const findKey = (row, candidates) => {
         const keys = Object.keys(row ?? {});
         const normalizedCandidates = candidates.map(normalizeKey);
+        const exact = keys.find((key) => normalizedCandidates.includes(normalizeKey(key)));
+        if (exact) return exact;
         return keys.find((key) => {
             const keyNorm = normalizeKey(key);
-            return normalizedCandidates.some((candidate) =>
-                keyNorm === candidate || (candidate.length >= 3 && keyNorm.includes(candidate))
-            );
+            return normalizedCandidates.some((candidate) => candidate.length >= 3 && keyNorm.includes(candidate));
         });
     };
 
@@ -359,15 +434,24 @@ const processData = (data) => {
         return likely || candidates.sort((a, b) => b.length - a.length)[0] || '';
     };
 
-    return data.map((row, index) => {
+    const batchStamp = Date.now();
+    let explicitSequenceCount = 0;
+
+    const mapped = data.map((row, index) => {
         const safeRow = row && typeof row === 'object' ? row : { endereco: String(row ?? '') };
 
         const addrKey = findKey(safeRow, maps.address);
         const numKey = findKey(safeRow, maps.number);
+        const neighborhoodKey = findKey(safeRow, maps.neighborhood);
         const cityKey = findKey(safeRow, maps.city);
         const stateKey = findKey(safeRow, maps.state);
         const zipKey = findKey(safeRow, maps.zip);
         const nameKey = findKey(safeRow, maps.name);
+        const trackingKey = findKey(safeRow, maps.trackingCode);
+        const taskKey = findKey(safeRow, maps.taskId);
+        const sequenceKey = findKey(safeRow, maps.sequence);
+        const externalStopKey = findKey(safeRow, maps.externalStop);
+        const cacheStatusKey = findKey(safeRow, maps.cacheStatus);
         const priorityKey = findKey(safeRow, maps.priority);
         const windowStartKey = findKey(safeRow, maps.windowStart);
         const windowEndKey = findKey(safeRow, maps.windowEnd);
@@ -375,13 +459,12 @@ const processData = (data) => {
         const platformKey = findKey(safeRow, maps.platform);
         const observationKey = findKey(safeRow, maps.observation);
 
-        // Direct Coords detection
         const latK = findKey(safeRow, maps.lat);
         const lonK = findKey(safeRow, maps.lon);
 
         const normalizedNumber = numKey ? normalizeStreetNumberToken(safeRow[numKey]) : '';
 
-        let fullAddress = "";
+        let fullAddress = '';
         if (addrKey && safeRow[addrKey]) {
             fullAddress = normalizeAddressNumberNotation(safeRow[addrKey]);
             if (normalizedNumber && !fullAddress.includes(normalizedNumber)) {
@@ -389,47 +472,89 @@ const processData = (data) => {
             }
         }
         if (!fullAddress) {
-            fullAddress = extractAddressFromValues(safeRow, new Set([numKey, cityKey, stateKey, zipKey, nameKey, latK, lonK]));
+            fullAddress = extractAddressFromValues(
+                safeRow,
+                new Set([numKey, neighborhoodKey, cityKey, stateKey, zipKey, nameKey, trackingKey, taskKey, sequenceKey, externalStopKey, cacheStatusKey, latK, lonK])
+            );
         }
         fullAddress = normalizeAddressNumberNotation(fullAddress);
 
-        const city = cityKey ? String(safeRow[cityKey]).trim() : "";
-        const state = stateKey ? String(safeRow[stateKey]).trim() : "";
-        const zip = zipKey ? String(safeRow[zipKey]).trim() : "";
-        const name = nameKey ? String(safeRow[nameKey]).trim() : "";
-        const latValue = latK ? parseFloat(String(safeRow[latK]).replace(',', '.')) : NaN;
-        const lonValue = lonK ? parseFloat(String(safeRow[lonK]).replace(',', '.')) : NaN;
-        const hasValidCoords = Number.isFinite(latValue) && Number.isFinite(lonValue);
+        const neighborhoodRaw = neighborhoodKey ? String(safeRow[neighborhoodKey] ?? '').trim() : '';
+        const cityRaw = cityKey ? String(safeRow[cityKey] ?? '').trim() : '';
+        const stateRaw = stateKey ? String(safeRow[stateKey] ?? '').trim() : '';
+        const zipRaw = zipKey ? String(safeRow[zipKey] ?? '').trim() : '';
+        const name = nameKey ? String(safeRow[nameKey] ?? '').trim() : '';
+        const trackingCode = trackingKey ? String(safeRow[trackingKey] ?? '').trim() : '';
+        const taskId = taskKey ? String(safeRow[taskKey] ?? '').trim() : '';
+        const rawSequence = sequenceKey ? Number.parseInt(String(safeRow[sequenceKey] ?? '').trim(), 10) : NaN;
+        if (Number.isFinite(rawSequence)) explicitSequenceCount += 1;
+        const externalStop = externalStopKey ? String(safeRow[externalStopKey] ?? '').trim() : '';
+        const cacheStatusRaw = cacheStatusKey ? String(safeRow[cacheStatusKey] ?? '').trim() : '';
+
+        const latValue = latK ? Number.parseFloat(String(safeRow[latK]).replace(',', '.')) : NaN;
+        const lonValue = lonK ? Number.parseFloat(String(safeRow[lonK]).replace(',', '.')) : NaN;
+        const hasValidCoords = Number.isFinite(latValue)
+            && Number.isFinite(lonValue)
+            && Math.abs(latValue) <= 90
+            && Math.abs(lonValue) <= 180
+            && !(latValue === 0 && lonValue === 0);
+
+        const sanitizedStreet = sanitizeAddressSegment(fullAddress);
+        const sanitizedNeighborhood = sanitizeAddressSegment(neighborhoodRaw);
+        const sanitizedCity = sanitizeAddressSegment(cityRaw);
+        const sanitizedZip = normalizeZipCode(zipRaw);
+        const effectiveState = normalizeStateCode(stateRaw) || inferStateFromZip(sanitizedZip);
+        const hasStreetNumber = detectStreetNumber(sanitizedStreet);
+        const isSpecialZip = /-9\d{2}$/.test(sanitizedZip);
+        const isGenericZip = /-(?:000|89\d)$/.test(sanitizedZip);
+
         const rangeWindow = windowRangeKey ? parseTimeWindowRange(safeRow[windowRangeKey]) : { start: null, end: null };
         const timeWindowStart = windowStartKey ? parseMinuteOfDay(safeRow[windowStartKey]) : rangeWindow.start;
         const timeWindowEnd = windowEndKey ? parseMinuteOfDay(safeRow[windowEndKey]) : rangeWindow.end;
+
         const normalizedPlatformRaw = platformKey ? normalizeText(safeRow[platformKey]) : '';
+        const isSpxHeader = trackingKey ? normalizeKey(trackingKey).includes('spx') : false;
+        const isSpxTracking = Boolean(trackingCode) && (isSpxHeader || /^BR\d{2}/i.test(trackingCode));
         const platform = normalizedPlatformRaw.includes('mercado livre')
             ? 'mercado_livre'
-            : normalizedPlatformRaw.includes('shopee')
+            : (normalizedPlatformRaw.includes('shopee') || isSpxTracking)
                 ? 'shopee'
                 : null;
+
         const priorityWeight = priorityKey ? parsePriorityWeight(safeRow[priorityKey]) : 1;
         const observation = observationKey ? String(safeRow[observationKey] ?? '').trim() : '';
 
-        // Clean address construction
         const lookupString = buildSanitizedAddress({
             fullAddress,
-            city,
-            state,
-            zip
+            neighborhood: sanitizedNeighborhood,
+            city: sanitizedCity,
+            state: effectiveState,
+            zip: sanitizedZip
         });
-        const displayAddress = [sanitizeAddressSegment(fullAddress), sanitizeAddressSegment(city)]
+        const displayAddress = [sanitizedStreet, sanitizedNeighborhood, sanitizedCity]
             .filter(Boolean)
             .join(', ');
 
         return {
-            id: `item-${index}-${Date.now()}`,
-            label: name || `Entrega #${index + 1}`,
+            id: `item-${index}-${batchStamp}`,
+            label: name || trackingCode || `Entrega #${index + 1}`,
             address: lookupString,
-            displayAddress: displayAddress || sanitizeAddressSegment(fullAddress),
+            displayAddress: displayAddress || sanitizedStreet,
+            streetAddress: sanitizedStreet || null,
+            neighborhood: sanitizedNeighborhood || null,
+            city: sanitizedCity || null,
+            state: effectiveState || null,
+            zipCode: sanitizedZip || null,
+            hasStreetNumber,
+            isSpecialZip,
+            isGenericZip,
+            trackingCode: trackingCode || null,
+            taskId: taskId || null,
+            originalSequence: Number.isFinite(rawSequence) ? rawSequence : index + 1,
+            externalStop: externalStop || null,
+            cacheStatus: hasValidCoords ? (cacheStatusRaw || 'PROVIDED') : (cacheStatusRaw || 'PENDING'),
             coords: hasValidCoords ? { lat: latValue, lon: lonValue } : null,
-            status: 'pending',
+            status: hasValidCoords ? 'success' : 'pending',
             priorityWeight,
             platform,
             observation: observation || null,
@@ -440,5 +565,11 @@ const processData = (data) => {
     }).filter((item) => {
         const normalized = normalizeText(item.address).replace(/[,\s]/g, '');
         return item.address.length > 8 && normalized !== 'brasil';
-    }); // Filter junk lines
+    });
+
+    if (mapped.length > 1 && explicitSequenceCount >= Math.ceil(mapped.length * 0.8)) {
+        mapped.sort((a, b) => a.originalSequence - b.originalSequence);
+    }
+
+    return mapped;
 };

@@ -6,6 +6,31 @@ export const normalizeAddressKey = (value) => String(value ?? '')
     .toLowerCase()
     .replace(/[^a-z0-9]/g, '');
 
+const computeMedian = (values) => {
+    const sorted = [...values].sort((a, b) => a - b);
+    const mid = Math.floor(sorted.length / 2);
+    return sorted.length % 2 === 0
+        ? (sorted[mid - 1] + sorted[mid]) / 2
+        : sorted[mid];
+};
+
+const buildDedupKey = (item) => {
+    const trackingNorm = normalizeAddressKey(item?.trackingCode);
+    if (trackingNorm) return `tn:${trackingNorm}`;
+
+    const taskNorm = normalizeAddressKey(item?.taskId);
+    const addrNorm = normalizeAddressKey(item?.address);
+    if (taskNorm) return `task:${taskNorm}|${addrNorm}`;
+
+    const zipNorm = normalizeAddressKey(item?.zipCode);
+    const lat = Number(item?.coords?.lat);
+    const lon = Number(item?.coords?.lon);
+    const coordsKey = Number.isFinite(lat) && Number.isFinite(lon)
+        ? `${lat.toFixed(5)}:${lon.toFixed(5)}`
+        : 'noc';
+    return `${addrNorm}|${zipNorm}|${coordsKey}`;
+};
+
 export const cleanOptimizationItems = (routeItems) => {
     if (!Array.isArray(routeItems) || routeItems.length <= 2) {
         return { items: routeItems || [], removedDuplicates: 0, removedOutliers: 0 };
@@ -13,12 +38,7 @@ export const cleanOptimizationItems = (routeItems) => {
 
     const uniqueMap = new Map();
     routeItems.forEach((item, idx) => {
-        const lat = Number(item?.coords?.lat);
-        const lon = Number(item?.coords?.lon);
-        const coordsKey = Number.isFinite(lat) && Number.isFinite(lon)
-            ? `${lat.toFixed(5)}:${lon.toFixed(5)}`
-            : 'noc';
-        const key = `${normalizeAddressKey(item?.address)}|${coordsKey}`;
+        const key = buildDedupKey(item);
         if (!uniqueMap.has(key) || idx === 0) uniqueMap.set(key, item);
     });
 
@@ -34,9 +54,10 @@ export const cleanOptimizationItems = (routeItems) => {
         return { items: deduped, removedDuplicates, removedOutliers: 0 };
     }
 
+    // Use median coordinates so a single distant geocoding outlier does not skew the cluster center.
     const center = {
-        lat: latList.reduce((acc, value) => acc + value, 0) / latList.length,
-        lon: lonList.reduce((acc, value) => acc + value, 0) / lonList.length
+        lat: computeMedian(latList),
+        lon: computeMedian(lonList)
     };
     const dists = deduped
         .slice(1)

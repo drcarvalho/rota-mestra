@@ -10,6 +10,7 @@ import { geocodeBatch, clearGeocodeCache } from './utils/geocoding';
 import { optimizeRoute } from './utils/optimizer';
 import { cleanOptimizationItems } from './utils/routeCleanup';
 import { buildStopGroups } from './utils/stopGrouping';
+import { exportEnrichedExcel } from './utils/cacheExport';
 
 import FileUploader from './components/FileUploader';
 import RouteDetails from './components/RouteDetails';
@@ -311,6 +312,9 @@ function App() {
         throw new Error('Arquivo sem dados válidos.');
       }
       setItems(data);
+      if (data.some((item) => item.platform === 'shopee')) {
+        setRouteProfile('shopee');
+      }
       setStartPointId(null);
       setStopStatuses({});
       setShowRouteSummary(false);
@@ -332,7 +336,13 @@ function App() {
     if (idSet.size === 0 || !nextCoords) return;
     setItems((prev) => prev.map((item) => (
       idSet.has(String(item.id))
-        ? { ...item, coords: { lat: nextCoords.lat, lon: nextCoords.lon }, status: 'success' }
+        ? {
+            ...item,
+            coords: { lat: nextCoords.lat, lon: nextCoords.lon },
+            cacheStatus: 'MANUAL',
+            geocodeMeta: { ...(item.geocodeMeta || {}), strategy: 'manual', precision: 'manual', approximate: false },
+            status: 'success'
+          }
         : item
     )));
     showToast('Posição do marcador ajustada. Reotimize se desejar recalcular o trajeto.', 'info');
@@ -393,16 +403,18 @@ function App() {
         onMetrics: (metrics) => setGeocodeMetrics(metrics)
       });
       const unresolvedItems = geo.filter((item) => item.status === 'error').map((item) => ({
-        id: item.id,
-        address: item.address,
+        ...item,
         observation: item.observation || ''
       }));
       setGeocodeIssues(unresolvedItems);
       setGeocodeIssueEdits(
         Object.fromEntries(unresolvedItems.map((issue) => [String(issue.id), issue.address]))
       );
+      const approximateCount = geo.filter((item) => item.status === 'success' && item.geocodeMeta?.approximate).length;
       if (unresolvedItems.length > 0) {
         showToast(`${unresolvedItems.length} endereço(s) não localizado(s). Revise no painel e tente novamente.`, 'info');
+      } else if (approximateCount > 0) {
+        showToast(`${approximateCount} ponto(s) com pino aproximado (CEP/bairro). Arraste no mapa se precisar.`, 'info');
       }
       const validItemsRaw = geo.filter((item) => item.status === 'success' && hasValidCoords(item));
       if (!validItemsRaw.length) {
@@ -677,11 +689,23 @@ function App() {
       : routeCount > 0
         ? 'Pronto para otimizar'
         : 'Novo planejamento';
-  const detectedCity = (() => {
+  const detectedCity = useMemo(() => {
     const cityCounter = new Map();
     items.forEach((item) => {
-      const parts = String(item?.address || '').split(',').map((p) => p.trim()).filter(Boolean);
-      const city = parts.length >= 3 ? parts[parts.length - 3] : null;
+      let city = item?.city ? String(item.city).trim() : null;
+      if (!city) {
+        const parts = String(item?.address || '').split(',').map((p) => p.trim()).filter(Boolean);
+        let end = parts.length;
+        while (end > 1) {
+          const tail = parts[end - 1].toLowerCase();
+          if (tail === 'brasil' || tail === 'brazil' || /^\d{5}-?\d{3}$/.test(tail) || /^[a-z]{2}$/.test(tail)) {
+            end -= 1;
+            continue;
+          }
+          break;
+        }
+        city = end >= 2 ? parts[end - 1] : null;
+      }
       if (!city || city.toLowerCase() === 'brasil') return;
       cityCounter.set(city, (cityCounter.get(city) || 0) + 1);
     });
@@ -694,7 +718,22 @@ function App() {
       }
     });
     return best;
-  })();
+  }, [items]);
+  const importStats = useMemo(() => {
+    const total = items.length;
+    const withCoords = items.filter(hasValidCoords).length;
+    const withoutNumber = items.filter((item) => item.hasStreetNumber === false).length;
+    const specialZips = items.filter((item) => item.isSpecialZip).length;
+    const isSpx = items.some((item) => Boolean(item.trackingCode));
+    return {
+      total,
+      withCoords,
+      pendingGeocode: Math.max(0, total - withCoords),
+      withoutNumber,
+      specialZips,
+      isSpx
+    };
+  }, [items]);
   const switchToTab = (tabKey) => {
     setActiveTab(tabKey);
     if (isMobile) setMobileView('panel');
@@ -853,8 +892,17 @@ function App() {
                     <div className="animate-slide-up panel-stack">
                       <div className="bento-card">
                         <h3 className="planner-title">Montar rota</h3>
-                        <div className="import-ready-pill">Planilha validada e pronta para otimização</div>
-                        <p className="clean-muted planner-meta">{routeCountLabel}.</p>
+                        <div className="import-ready-pill">
+                          {importStats.isSpx ? 'Planilha Shopee (SPX) detectada' : 'Planilha validada e pronta para otimização'}
+                        </div>
+                        <p className="clean-muted planner-meta">
+                          {routeCountLabel} · {importStats.withCoords} com coordenadas · {importStats.pendingGeocode} para geocodificar
+                        </p>
+                        {importStats.withoutNumber > 0 && (
+                          <p className="clean-muted planner-meta">
+                            {importStats.withoutNumber} sem número (precisão por rua/CEP){importStats.specialZips > 0 ? ` · ${importStats.specialZips} CEP(s) especial(is)` : ''}
+                          </p>
+                        )}
                         {detectedCity && <p className="clean-muted planner-city">Região principal: {detectedCity}</p>}
                         <div className="planner-quick-actions">
                           <Button variant="outline" size="sm" fullWidth onClick={() => setShowAdvancedConfig((v) => !v)}>
@@ -908,7 +956,7 @@ function App() {
                             <p className="config-label">Endereços não localizados ({geocodeIssues.length})</p>
                             <p className="clean-muted geocode-issues-subtitle">Ajuste os campos abaixo e execute a otimização novamente.</p>
                             <div className="geocode-issues-list">
-                              {geocodeIssues.slice(0, 8).map((issue) => (
+                              {geocodeIssues.map((issue) => (
                                 <div key={`issue-${issue.id}`} className="geocode-issue-item">
                                   <input
                                     value={geocodeIssueEdits[String(issue.id)] ?? issue.address}
@@ -925,6 +973,22 @@ function App() {
                               </Button>
                               <Button variant="outline" size="sm" fullWidth onClick={() => { setGeocodeIssues([]); setGeocodeIssueEdits({}); }}>
                                 Limpar pendências
+                              </Button>
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                fullWidth
+                                style={{ gridColumn: '1 / -1' }}
+                                onClick={async () => {
+                                  try {
+                                    const count = await exportEnrichedExcel(items, stopStatuses, { unresolvedItems: geocodeIssues });
+                                    showToast(`Excel de diagnóstico salvo (${count} registros).`, 'success');
+                                  } catch {
+                                    showToast('Não foi possível exportar o Excel.', 'error');
+                                  }
+                                }}
+                              >
+                                Exportar Excel (.xlsx)
                               </Button>
                             </div>
                           </div>
@@ -959,7 +1023,12 @@ function App() {
                           <div className="progress-bar-track next-stop-track">
                             <div className="progress-bar-fill next-stop-fill" style={{ width: `${deliveryProgressPercent}%` }} />
                           </div>
-                          <p className="next-stop-address">{currentItem.address}</p>
+                          {currentItem.trackingCode && (
+                            <p className="clean-muted" style={{ fontWeight: 700, marginTop: '0.25rem' }}>
+                              {currentItem.trackingCode}{currentItem.geocodeMeta?.approximate ? ' · Pino aproximado' : ''}
+                            </p>
+                          )}
+                          <p className="next-stop-address">{currentItem.displayAddress || currentItem.address}</p>
                           {currentItem.observation && (
                             <p className="clean-muted next-stop-ref">
                               Referência: {currentItem.observation}
@@ -1028,6 +1097,7 @@ function App() {
                           {showStopList && (
                             <RouteDetails
                               items={items}
+                              unresolvedItems={geocodeIssues}
                               stopStatuses={stopStatuses}
                               deliveryCountMode={deliveryCountMode}
                               onActionFeedback={showToast}
