@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { getIdbItem, setIdbItem } from '../utils/idbStorage';
 
 const safeStorageRead = (key) => {
     try {
@@ -132,12 +133,26 @@ export const useRouteHistory = (historyKey) => {
 
     const persistHistory = (nextHistory) => {
         setRouteHistory(nextHistory);
+        void setIdbItem(historyKey, nextHistory);
         try {
             localStorage.setItem(historyKey, JSON.stringify(nextHistory));
         } catch {
             // noop
         }
     };
+
+    useEffect(() => {
+        let active = true;
+        if (routeHistory.length > 0) return undefined;
+        getIdbItem(historyKey).then((stored) => {
+            if (active && Array.isArray(stored) && stored.length > 0) {
+                setRouteHistory(stored);
+            }
+        });
+        return () => {
+            active = false;
+        };
+    }, [historyKey, routeHistory.length]);
 
     return { routeHistory, persistHistory };
 };

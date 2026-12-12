@@ -26,6 +26,7 @@ import DriverModeOverlay from './components/app/DriverModeOverlay';
 import FailureReasonModal from './components/app/FailureReasonModal';
 import ColumnMapperModal from './components/app/ColumnMapperModal';
 import { useWorkspacePersistence, useRouteHistory } from './hooks/useRoutePersistence';
+import { usePwaInstall } from './hooks/usePwaInstall';
 
 const MapView = lazy(() => import('./components/MapView'));
 
@@ -171,12 +172,6 @@ function App() {
       return 'detailed';
     }
   });
-  const [installPromptEvent, setInstallPromptEvent] = useState(null);
-  const [isAppInstalled, setIsAppInstalled] = useState(() => {
-    if (typeof window === 'undefined') return false;
-    if (window.matchMedia('(display-mode: standalone)').matches) return true;
-    return Boolean(window.navigator.standalone);
-  });
   const [pendingActions, setPendingActions] = useState(() => {
     if (typeof window === 'undefined') return [];
     try {
@@ -192,6 +187,9 @@ function App() {
   const showToast = (message, type = 'info', options = {}) => {
     setToast({ message, type, canUndo: Boolean(options.canUndo), id: Date.now() });
   };
+  const { isAppInstalled, handleInstallApp } = usePwaInstall((msg, type) => {
+    setToast({ message: msg, type, canUndo: false, id: Date.now() });
+  });
 
   const captureUndoSnapshot = () => {
     undoSnapshotRef.current = {
@@ -294,58 +292,6 @@ function App() {
       // noop
     }
   }, [geocodeMode]);
-
-  useEffect(() => {
-    if (typeof window === 'undefined') return undefined;
-    const onBeforeInstallPrompt = (event) => {
-      event.preventDefault();
-      setInstallPromptEvent(event);
-    };
-    const onAppInstalled = () => {
-      setIsAppInstalled(true);
-      setInstallPromptEvent(null);
-      setToast({ message: 'App instalado com sucesso.', type: 'success', canUndo: false, id: Date.now() });
-    };
-    const mediaQuery = window.matchMedia('(display-mode: standalone)');
-    const onDisplayModeChange = (e) => {
-      if (e.matches) {
-        setIsAppInstalled(true);
-        setInstallPromptEvent(null);
-      }
-    };
-    window.addEventListener('beforeinstallprompt', onBeforeInstallPrompt);
-    window.addEventListener('appinstalled', onAppInstalled);
-    if (mediaQuery.addEventListener) mediaQuery.addEventListener('change', onDisplayModeChange);
-    else mediaQuery.addListener(onDisplayModeChange);
-    return () => {
-      window.removeEventListener('beforeinstallprompt', onBeforeInstallPrompt);
-      window.removeEventListener('appinstalled', onAppInstalled);
-      if (mediaQuery.removeEventListener) mediaQuery.removeEventListener('change', onDisplayModeChange);
-      else mediaQuery.removeListener(onDisplayModeChange);
-    };
-  }, []);
-
-  const handleInstallApp = async () => {
-    if (isAppInstalled) {
-      showToast('Este app já está instalado.', 'info');
-      return;
-    }
-    if (installPromptEvent) {
-      installPromptEvent.prompt();
-      const choice = await installPromptEvent.userChoice;
-      setInstallPromptEvent(null);
-      showToast(
-        choice?.outcome === 'accepted' ? 'Instalação iniciada.' : 'Instalação cancelada.',
-        choice?.outcome === 'accepted' ? 'success' : 'info'
-      );
-      return;
-    }
-    const isIos = /iphone|ipad|ipod/.test(String(window.navigator.userAgent || '').toLowerCase());
-    showToast(
-      isIos ? 'No Safari: Compartilhar → Adicionar à Tela de Início.' : 'No Chrome/Edge: menu do navegador → Instalar app.',
-      'info'
-    );
-  };
 
   const resetWorkspace = () => {
     if (!window.confirm('Começar nova rota? Isso limpa a rota atual.')) return;
