@@ -39,6 +39,7 @@ const RouteDetails = ({
     const [searchTerm, setSearchTerm] = useState('');
     const [statusFilter, setStatusFilter] = useState('all');
     const [blocksOnlyPending, setBlocksOnlyPending] = useState(true);
+    const [visibleCount, setVisibleCount] = useState(40);
     const routeItems = useMemo(() => (Array.isArray(items) ? items : []), [items]);
 
     const mapsBlocks = useMemo(
@@ -181,6 +182,11 @@ const RouteDetails = ({
     const showSearch = routeItems.length > 6;
     const hasPendingStop = filterCounts.pending > 0;
     const hasRouteToOpen = routeItems.length >= 2;
+    const visibleItems = useMemo(
+        () => filteredItems.slice(0, visibleCount),
+        [filteredItems, visibleCount]
+    );
+    const hasMoreItems = filteredItems.length > visibleItems.length;
     const stopGroups = useMemo(() => buildStopGroups(routeItems), [routeItems]);
     const itemIndexById = useMemo(() => {
         const map = new Map();
@@ -216,7 +222,10 @@ const RouteDetails = ({
                             type="text"
                             placeholder="Buscar rua, bairro, CEP, SPX TN ou motivo..."
                             value={searchTerm}
-                            onChange={(e) => setSearchTerm(e.target.value)}
+                            onChange={(e) => {
+                                setSearchTerm(e.target.value);
+                                setVisibleCount(40);
+                            }}
                             className="field-control route-search-input"
                         />
                     </div>
@@ -231,12 +240,18 @@ const RouteDetails = ({
                             aria-selected={statusFilter === opt.key}
                             tabIndex={statusFilter === opt.key ? 0 : -1}
                             className={`filter-pill tabular-nums ${statusFilter === opt.key ? 'filter-pill-active' : ''}`}
-                            onClick={() => setStatusFilter(opt.key)}
+                            onClick={() => {
+                                setStatusFilter(opt.key);
+                                setVisibleCount(40);
+                            }}
                             onKeyDown={(e) => handleTabListKeyDown(
                                 e,
                                 filterOptions.map((item) => item.key),
                                 tabIndex,
-                                setStatusFilter
+                                (key) => {
+                                    setStatusFilter(key);
+                                    setVisibleCount(40);
+                                }
                             )}
                         >
                             {opt.label} <span>{opt.count}</span>
@@ -297,53 +312,75 @@ const RouteDetails = ({
                             Nenhuma entrega encontrada para esse filtro.
                         </p>
                     ) : (
-                        filteredItems.map(({ item, idx }) => {
-                            const meta = statusMeta(item, idx);
-                            const reason = stopStatuses[String(item.id)] === 'failed' ? failureReasons[String(item.id)] : '';
-                            return (
-                                <div key={item.id} className={`route-stop-item ${meta.rowClass}`}>
-                                    <div className="route-stop-top">
-                                        <span className={`route-stop-number tabular-nums ${meta.dotClass}`}>
-                                            {idx + 1}
-                                        </span>
-                                        <div className="route-stop-copy">
-                                            <p className="route-stop-addr">
-                                                {idx === 0 ? `Partida · ${item.displayAddress || item.address}` : (item.displayAddress || item.address)}
-                                            </p>
-                                            {(item.trackingCode || item.zipCode) && (
-                                                <p className="route-stop-sub tabular-nums">
-                                                    {[item.trackingCode, item.zipCode].filter(Boolean).join(' · ')}
+                        <>
+                            {visibleItems.map(({ item, idx }) => {
+                                const meta = statusMeta(item, idx);
+                                const reason = stopStatuses[String(item.id)] === 'failed' ? failureReasons[String(item.id)] : '';
+                                return (
+                                    <div key={item.id} className={`route-stop-item ${meta.rowClass}`}>
+                                        <div className="route-stop-top">
+                                            <span className={`route-stop-number tabular-nums ${meta.dotClass}`}>
+                                                {idx + 1}
+                                            </span>
+                                            <div className="route-stop-copy">
+                                                <p className="route-stop-addr">
+                                                    {idx === 0 ? `Partida · ${item.displayAddress || item.address}` : (item.displayAddress || item.address)}
                                                 </p>
-                                            )}
-                                            {idx > 0 && item.observation && (
-                                                <p className="route-stop-sub">Ref.: {item.observation}</p>
-                                            )}
-                                            {reason && (
-                                                <p className="route-stop-reason">Motivo: {reason}</p>
-                                            )}
-                                            <div className="badge-row">
-                                                <StatusBadge tone={meta.tone} label={meta.label} />
-                                                {item.geocodeMeta?.approximate && <StatusBadge tone="warning" label="Aprox." />}
-                                                {item.geocodeMeta?.precision === 'manual' && <StatusBadge tone="info" label="Manual" />}
+                                                {(item.trackingCode || item.zipCode) && (
+                                                    <p className="route-stop-sub tabular-nums">
+                                                        {[item.trackingCode, item.zipCode].filter(Boolean).join(' · ')}
+                                                    </p>
+                                                )}
+                                                {idx > 0 && item.observation && (
+                                                    <p className="route-stop-sub">Ref.: {item.observation}</p>
+                                                )}
+                                                {reason && (
+                                                    <p className="route-stop-reason">Motivo: {reason}</p>
+                                                )}
+                                                <div className="badge-row">
+                                                    <StatusBadge tone={meta.tone} label={meta.label} />
+                                                    {item.geocodeMeta?.approximate && <StatusBadge tone="warning" label="Aprox." />}
+                                                    {item.geocodeMeta?.precision === 'manual' && <StatusBadge tone="info" label="Manual" />}
+                                                </div>
                                             </div>
                                         </div>
+                                        {idx > 0 && (
+                                            <div className="route-stop-actions">
+                                                <button type="button" className="mini-action-btn mini-action-success" onClick={() => onMarkDone?.(idx)}>
+                                                    <Check size={13} /> Concluir
+                                                </button>
+                                                <button type="button" className="mini-action-btn mini-action-danger" onClick={() => onMarkFailed?.(idx)}>
+                                                    <X size={13} /> Falha
+                                                </button>
+                                                <button type="button" className="mini-action-btn" onClick={() => onCopyAddress?.(item.address)}>
+                                                    <Copy size={13} /> Copiar
+                                                </button>
+                                            </div>
+                                        )}
                                     </div>
-                                    {idx > 0 && (
-                                        <div className="route-stop-actions">
-                                            <button type="button" className="mini-action-btn mini-action-success" onClick={() => onMarkDone?.(idx)}>
-                                                <Check size={13} /> Concluir
-                                            </button>
-                                            <button type="button" className="mini-action-btn mini-action-danger" onClick={() => onMarkFailed?.(idx)}>
-                                                <X size={13} /> Falha
-                                            </button>
-                                            <button type="button" className="mini-action-btn" onClick={() => onCopyAddress?.(item.address)}>
-                                                <Copy size={13} /> Copiar
-                                            </button>
-                                        </div>
-                                    )}
+                                );
+                            })}
+                            {hasMoreItems && (
+                                <div className="field-grid-2" style={{ paddingTop: '0.35rem' }}>
+                                    <Button
+                                        variant="outline"
+                                        size="sm"
+                                        fullWidth
+                                        onClick={() => setVisibleCount((prev) => prev + 60)}
+                                    >
+                                        Mostrar mais ({filteredItems.length - visibleItems.length})
+                                    </Button>
+                                    <Button
+                                        variant="ghost"
+                                        size="sm"
+                                        fullWidth
+                                        onClick={() => setVisibleCount(filteredItems.length)}
+                                    >
+                                        Ver todos ({filteredItems.length})
+                                    </Button>
                                 </div>
-                            );
-                        })
+                            )}
+                        </>
                     )}
                 </div>
             </Card>

@@ -1,4 +1,12 @@
 const CACHE_NAME = 'rota-mestra-cache-v4';
+const MAX_RUNTIME_ENTRIES = 60;
+
+const trimCache = async (cacheName, maxEntries) => {
+  const cache = await caches.open(cacheName);
+  const keys = await cache.keys();
+  if (keys.length <= maxEntries) return;
+  await Promise.all(keys.slice(0, keys.length - maxEntries).map((req) => cache.delete(req)));
+};
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -54,7 +62,10 @@ self.addEventListener('fetch', (event) => {
         .then((response) => {
           if (response.ok && response.type === 'basic') {
             const responseClone = response.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, responseClone));
+            caches.open(CACHE_NAME).then((cache) => {
+              cache.put(event.request, responseClone);
+              void trimCache(CACHE_NAME, MAX_RUNTIME_ENTRIES);
+            });
           }
           return response;
         })

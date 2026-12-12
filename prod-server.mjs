@@ -2,6 +2,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { createClient } from 'redis';
 
@@ -65,13 +66,56 @@ const SECURITY_HEADERS = {
     'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https://*.tile.openstreetmap.org https://server.arcgisonline.com; connect-src 'self' https://nominatim.openstreetmap.org https://router.project-osrm.org https://routing.openstreetmap.de https://brasilapi.com.br https://viacep.com.br; worker-src 'self'; manifest-src 'self'; frame-ancestors 'self'; base-uri 'self'; form-action 'self'"
 };
 
-const sendJson = (res, statusCode, body, extraHeaders = {}) => {
-    res.writeHead(statusCode, {
+const COMPRESSIBLE_CONTENT = /^(?:text\/|application\/javascript|application\/json|application\/manifest\+json|image\/svg\+xml)/i;
+
+const sendBuffer = (req, res, statusCode, bodyBuffer, headers = {}) => {
+    const contentType = String(headers['Content-Type'] || '');
+    const acceptEncoding = String(req?.headers?.['accept-encoding'] || '').toLowerCase();
+    const shouldCompress = bodyBuffer.length >= 1024 && COMPRESSIBLE_CONTENT.test(contentType);
+
+    if (shouldCompress && acceptEncoding.includes('br')) {
+        zlib.brotliCompress(bodyBuffer, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 4 } }, (err, compressed) => {
+            if (err) {
+                res.writeHead(statusCode, headers);
+                res.end(bodyBuffer);
+                return;
+            }
+            res.writeHead(statusCode, { ...headers, 'Content-Encoding': 'br', Vary: 'Accept-Encoding' });
+            res.end(compressed);
+        });
+        return;
+    }
+
+    if (shouldCompress && acceptEncoding.includes('gzip')) {
+        zlib.gzip(bodyBuffer, (err, compressed) => {
+            if (err) {
+                res.writeHead(statusCode, headers);
+                res.end(bodyBuffer);
+                return;
+            }
+            res.writeHead(statusCode, { ...headers, 'Content-Encoding': 'gzip', Vary: 'Accept-Encoding' });
+            res.end(compressed);
+        });
+        return;
+    }
+
+    res.writeHead(statusCode, headers);
+    res.end(bodyBuffer);
+};
+
+const sendJson = (res, statusCode, body, extraHeaders = {}, req = null) => {
+    const payload = Buffer.from(JSON.stringify(body), 'utf8');
+    const headers = {
         'Content-Type': 'application/json; charset=utf-8',
         ...SECURITY_HEADERS,
         ...extraHeaders
-    });
-    res.end(JSON.stringify(body));
+    };
+    if (req) {
+        sendBuffer(req, res, statusCode, payload, headers);
+        return;
+    }
+    res.writeHead(statusCode, headers);
+    res.end(payload);
 };
 
 const isOriginAllowed = (req) => {
@@ -190,7 +234,7 @@ const writeRedisJson = async (key, value, ttlSeconds) => {
 };
 
 const handleGeocode = async (req, res, url) => {
-    if (req.method !== 'GET') {
+    if (req.method !== 'GET' && req.method !== 'POST') {
         sendJson(res, 405, { ok: false, error: 'method_not_allowed' });
         return;
     }
@@ -201,6 +245,61 @@ const handleGeocode = async (req, res, url) => {
     const rate = await checkRateLimit(req, 'geocode', GEOCODE_RATE_LIMIT);
     if (!rate.allowed) {
         sendJson(res, 429, { ok: false, error: 'rate_limit_exceeded' }, { 'Cache-Control': 'no-store' });
+        return;
+    }
+
+    if (req.method === 'POST') {
+        if (!redisClient?.isOpen) {
+            sendJson(res, 200, { ok: true, configured: false, results: {} }, { 'Cache-Control': 'no-store' });
+            return;
+        }
+        const body = await parseJsonBody(req);
+        if (!body) {
+            sendJson(res, 413, { ok: false, error: 'payload_too_large' }, { 'Cache-Control': 'no-store' });
+            return;
+        }
+        const rawQueries = Array.isArray(body?.queries) ? body.queries.slice(0, 100) : [];
+        const entries = rawQueries
+            .map((entry) => {
+                const q = String(entry?.q || '').trim();
+                if (!q || q.length > 300) return null;
+                const limitRaw = Number.parseInt(String(entry?.limit || '3'), 10);
+                const limit = String(Number.isFinite(limitRaw) ? Math.min(Math.max(limitRaw, 1), 10) : 3);
+                const countrycodes = String(entry?.countrycodes || 'br')
+                    .trim()
+                    .toLowerCase()
+                    .replace(/[^a-z,]/g, '') || 'br';
+                return {
+                    id: String(entry?.id || q.toLowerCase()),
+                    cacheKey: `geocode:${countrycodes}:${q.toLowerCase()}:${limit}`
+                };
+            })
+            .filter(Boolean);
+        if (entries.length === 0) {
+            sendJson(res, 200, { ok: true, configured: true, results: {} }, { 'Cache-Control': 'no-store' });
+            return;
+        }
+        const uniqueKeys = [...new Set(entries.map((entry) => entry.cacheKey))];
+        const cachedValues = await redisClient.mGet(uniqueKeys).catch(() => []);
+        const byCacheKey = new Map();
+        if (Array.isArray(cachedValues)) {
+            uniqueKeys.forEach((cacheKey, idx) => {
+                const raw = cachedValues[idx];
+                if (!raw) return;
+                try {
+                    const parsed = JSON.parse(raw);
+                    if (Array.isArray(parsed) && parsed.length > 0) byCacheKey.set(cacheKey, parsed);
+                } catch {
+                    // ignore invalid entry
+                }
+            });
+        }
+        const results = {};
+        entries.forEach(({ id, cacheKey }) => {
+            const hit = byCacheKey.get(cacheKey);
+            if (hit) results[id] = hit;
+        });
+        sendJson(res, 200, { ok: true, configured: true, results }, { 'Cache-Control': 'no-store' }, req);
         return;
     }
 
@@ -317,7 +416,7 @@ const handleRoute = async (req, res, url) => {
 
     const cached = await readRedisJson(cacheKey);
     if (cached && cached.code === 'Ok') {
-        sendJson(res, 200, { ok: true, source: 'redis-cache', data: cached });
+        sendJson(res, 200, { ok: true, source: 'redis-cache', data: cached }, {}, req);
         return;
     }
 
@@ -332,7 +431,7 @@ const handleRoute = async (req, res, url) => {
             const payload = await upstreamRes.json().catch(() => null);
             if (payload && payload.code === 'Ok') {
                 await writeRedisJson(cacheKey, payload, ROUTE_CACHE_TTL_SECONDS);
-                sendJson(res, 200, { ok: true, source: i === 0 ? 'osrm-primary' : 'osrm-fallback', data: payload });
+                sendJson(res, 200, { ok: true, source: i === 0 ? 'osrm-primary' : 'osrm-fallback', data: payload }, {}, req);
                 return;
             }
         } catch {
@@ -495,8 +594,7 @@ const server = http.createServer(async (req, res) => {
             } else if (isAsset) {
                 headers['Cache-Control'] = 'public, max-age=31536000, immutable';
             }
-            res.writeHead(200, headers);
-            res.end(content);
+            sendBuffer(req, res, 200, content, headers);
         });
     } catch (error) {
         console.error('Unhandled request error:', error);

@@ -144,6 +144,48 @@ export const lookupSharedManualPins = async (items) => {
     }
 };
 
+const lookupSharedGeocodeCache = async (groups) => {
+    if (typeof window === 'undefined' || !Array.isArray(groups) || groups.length === 0) return {};
+    const combined = {};
+    const chunkSize = 80;
+    for (let offset = 0; offset < groups.length; offset += chunkSize) {
+        const chunk = groups.slice(offset, offset + chunkSize);
+        const queries = chunk
+            .map((group) => {
+                const q = String(group?.sampleItem?.address || '').trim();
+                if (!q) return null;
+                return {
+                    id: group.cacheKey,
+                    q,
+                    zip: group?.sampleItem?.zipCode || '',
+                    limit: 3,
+                    countrycodes: 'br'
+                };
+            })
+            .filter(Boolean);
+        if (queries.length === 0) continue;
+        try {
+            const res = await fetchJsonWithTimeout(BACKEND_ENDPOINT, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    Accept: 'application/json'
+                },
+                body: JSON.stringify({ queries })
+            }, 3500);
+            if (!res.ok) break;
+            const payload = await res.json().catch(() => null);
+            if (!payload?.ok || !payload.configured || !payload.results || typeof payload.results !== 'object') {
+                break;
+            }
+            Object.assign(combined, payload.results);
+        } catch {
+            break;
+        }
+    }
+    return combined;
+};
+
 export const saveManualPin = async (item, coords) => {
     if (!item || !coords || !Number.isFinite(coords.lat) || !Number.isFinite(coords.lon)) return false;
     const record = {
@@ -530,10 +572,16 @@ export const geocodeBatch = async (items, onProgress, options = {}) => {
         networkRequests: 0,
         durationMs: 0
     };
-    const emitMetrics = () => {
+    let lastUiEmitAt = 0;
+    const emitMetrics = (force = false) => {
+        const now = Date.now();
+        if (!force && now - lastUiEmitAt < 80) return false;
+        lastUiEmitAt = now;
         metrics.networkRequests = runtime.networkRequests;
-        metrics.durationMs = Date.now() - startedAt;
+        metrics.durationMs = now - startedAt;
         if (onMetrics) onMetrics({ ...metrics });
+        if (onProgress) onProgress(completed, items.length);
+        return true;
     };
 
     items.forEach((item, index) => {
@@ -547,8 +595,7 @@ export const geocodeBatch = async (items, onProgress, options = {}) => {
             completed += 1;
             metrics.processed = completed;
             metrics.successCount += 1;
-            emitMetrics();
-            if (onProgress) onProgress(completed, items.length);
+            emitMetrics(false);
             return;
         }
 
@@ -565,10 +612,22 @@ export const geocodeBatch = async (items, onProgress, options = {}) => {
         });
     });
     metrics.uniqueAddresses = addressGroups.size;
-    emitMetrics();
+    emitMetrics(true);
 
     const pendingSamples = Array.from(addressGroups.values()).map((group) => group.sampleItem);
     const sharedPins = await lookupSharedManualPins(pendingSamples);
+
+    const unresolvedForBatchCache = [];
+    for (const group of addressGroups.values()) {
+        const pinKey = buildPinKey(group.sampleItem);
+        const sharedPin = pinKey ? sharedPins[pinKey] : null;
+        const localPin = (pinKey && localManualPins.get(pinKey)) || localManualPins.get(group.cacheKey) || null;
+        const legacyKey = normalizeCacheKey(group.sampleItem.address);
+        if (!sharedPin && !localPin && !runCache.has(group.cacheKey) && !runCache.has(legacyKey)) {
+            unresolvedForBatchCache.push(group);
+        }
+    }
+    const sharedGeocodeCache = await lookupSharedGeocodeCache(unresolvedForBatchCache);
 
     for (const group of addressGroups.values()) {
         const pinKey = buildPinKey(group.sampleItem);
@@ -607,38 +666,58 @@ export const geocodeBatch = async (items, onProgress, options = {}) => {
                 metrics.successCount += 1;
                 completed += 1;
                 metrics.processed = completed;
-                emitMetrics();
-                if (onProgress) onProgress(completed, items.length);
+                emitMetrics(false);
             });
             continue;
         }
         const legacyKey = normalizeCacheKey(group.sampleItem.address);
-        const fromCache = runCache.has(group.cacheKey) || runCache.has(legacyKey);
-        const cachedValue = runCache.has(group.cacheKey)
+        const fromLocalCache = runCache.has(group.cacheKey) || runCache.has(legacyKey);
+        const localCachedValue = runCache.has(group.cacheKey)
             ? runCache.get(group.cacheKey)
             : (runCache.has(legacyKey) ? runCache.get(legacyKey) : undefined);
 
+        const batchCandidates = !fromLocalCache ? sharedGeocodeCache[group.cacheKey] : null;
+        let batchGeocoded = null;
+        if (Array.isArray(batchCandidates) && batchCandidates.length > 0) {
+            const rawAddr = String(group.sampleItem?.address || '');
+            const best = [...batchCandidates].sort((a, b) => scoreResult(b, rawAddr, group.sampleItem) - scoreResult(a, rawAddr, group.sampleItem))[0];
+            if (best && Number.isFinite(Number.parseFloat(best.lat)) && Number.isFinite(Number.parseFloat(best.lon))) {
+                batchGeocoded = {
+                    lat: Number.parseFloat(best.lat),
+                    lon: Number.parseFloat(best.lon),
+                    display_name: best.display_name,
+                    query_used: rawAddr,
+                    strategy: 'exact',
+                    precision: group.sampleItem?.hasStreetNumber ? 'exact' : 'street',
+                    approximate: false,
+                    source: 'upstash-cache',
+                    score: scoreResult(best, rawAddr, group.sampleItem)
+                };
+            }
+        }
+
+        const fromCache = fromLocalCache || Boolean(batchGeocoded);
         if (fromCache) metrics.cacheHits += group.indices.length;
         else metrics.cacheMisses += group.indices.length;
 
         const triedQueries = new Set();
-        let geocoded = fromCache
-            ? cachedValue
-            : await geocodeAddress(group.sampleItem, phaseOneSettings, runtime, triedQueries);
+        let geocoded = fromLocalCache
+            ? localCachedValue
+            : (batchGeocoded || await geocodeAddress(group.sampleItem, phaseOneSettings, runtime, triedQueries));
 
         if (!geocoded && phaseTwoSettings) {
             metrics.secondPassLookups += 1;
             geocoded = await geocodeAddress(group.sampleItem, phaseTwoSettings, runtime, triedQueries);
         }
 
-        if (!fromCache && geocoded) {
+        if (!fromLocalCache && geocoded) {
             runCache.set(group.cacheKey, geocoded);
             newCacheEntries += 1;
             if (newCacheEntries % 5 === 0) savePersistentCache(runCache);
         }
 
         if (geocoded) {
-            const cacheStatus = resolveCacheStatus(geocoded, fromCache);
+            const cacheStatus = resolveCacheStatus(geocoded, fromLocalCache);
             const isApproximate = Boolean(geocoded.approximate || geocoded.precision === 'neighborhood' || geocoded.precision === 'cep');
             group.indices.forEach((index) => {
                 const original = items[index];
@@ -650,7 +729,7 @@ export const geocodeBatch = async (items, onProgress, options = {}) => {
                         strategy: geocoded.strategy || 'cached',
                         precision: geocoded.precision || (original.hasStreetNumber ? 'exact' : 'street'),
                         approximate: isApproximate,
-                        source: fromCache ? 'local-cache' : (geocoded.source || 'nominatim-api'),
+                        source: fromLocalCache ? 'local-cache' : (geocoded.source || 'nominatim-api'),
                         displayName: geocoded.display_name,
                         queryUsed: geocoded.query_used
                     },
@@ -660,8 +739,7 @@ export const geocodeBatch = async (items, onProgress, options = {}) => {
                 if (isApproximate) metrics.approximateCount += 1;
                 completed += 1;
                 metrics.processed = completed;
-                emitMetrics();
-                if (onProgress) onProgress(completed, items.length);
+                emitMetrics(false);
             });
         } else {
             group.indices.forEach((index) => {
@@ -676,13 +754,12 @@ export const geocodeBatch = async (items, onProgress, options = {}) => {
                 metrics.errorCount += 1;
                 completed += 1;
                 metrics.processed = completed;
-                emitMetrics();
-                if (onProgress) onProgress(completed, items.length);
+                emitMetrics(false);
             });
         }
     }
 
     savePersistentCache(runCache);
-    emitMetrics();
+    emitMetrics(true);
     return results;
 };

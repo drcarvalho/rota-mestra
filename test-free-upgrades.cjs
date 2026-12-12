@@ -74,6 +74,17 @@ const run = async () => {
     assert.equal(store.has('manual_pins_v1'), true, 'clearGeocodeCache não deve apagar pinos manuais locais');
     delete global.localStorage;
 
+    // 7. Flat TypedArray Held-Karp exact TSP sanity check
+    const { heldKarp } = await import('./src/utils/optimizerCore.js');
+    const matrix = [
+        [0, 10, 2, 20],
+        [10, 0, 15, 3],
+        [2, 15, 0, 4],
+        [20, 3, 4, 0]
+    ];
+    assert.deepEqual(heldKarp(matrix, 0, false), [0, 2, 3, 1], 'heldKarp deve encontrar caminho ótimo 0->2->3->1');
+    assert.deepEqual(heldKarp(matrix, 0, true), [0, 2, 3, 1], 'heldKarp roundtrip deve manter ciclo ótimo');
+
     console.log('ok - free upgrades');
 };
 

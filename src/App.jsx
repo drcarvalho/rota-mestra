@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useRef, Suspense, lazy } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useCallback, Suspense, lazy } from 'react';
 import {
   Play, RefreshCw, Navigation, Crosshair, Map as MapIcon,
   Truck, LayoutGrid, Settings as SettingsIcon, History,
@@ -115,6 +115,7 @@ const requestCurrentPosition = () => new Promise((resolve, reject) => {
 function App() {
   const reoptSeqRef = useRef(0);
   const undoSnapshotRef = useRef(null);
+  const itemsRef = useRef([]);
 
   const [fuelConfig, setFuelConfig] = useState(readFuelConfig);
   const fuelPriceNum = Number.parseFloat(String(fuelConfig.fuelPrice).replace(',', '.'));
@@ -552,10 +553,14 @@ function App() {
     }
   };
 
-  const handleUpdateStopCoords = (itemIds, nextCoords) => {
+  useEffect(() => {
+    itemsRef.current = items;
+  }, [items]);
+
+  const handleUpdateStopCoords = useCallback((itemIds, nextCoords) => {
     const idSet = new Set((itemIds || []).map((id) => String(id)));
     if (idSet.size === 0 || !nextCoords) return;
-    const affectedItems = items.filter((item) => idSet.has(String(item.id)));
+    const affectedItems = itemsRef.current.filter((item) => idSet.has(String(item.id)));
     setItems((prev) => prev.map((item) => (
       idSet.has(String(item.id))
         ? {
@@ -570,18 +575,20 @@ function App() {
     if (affectedItems.length > 0) {
       Promise.all(affectedItems.map((item) => saveManualPin(item, nextCoords)))
         .then((results) => {
-          showToast(
-            results.some(Boolean)
+          setToast({
+            message: results.some(Boolean)
               ? 'Pino salvo e compartilhado no cache da equipe.'
               : 'Posição ajustada neste aparelho.',
-            'info'
-          );
+            type: 'info',
+            canUndo: false,
+            id: Date.now()
+          });
         })
         .catch(() => {
-          showToast('Posição do marcador ajustada.', 'info');
+          setToast({ message: 'Posição do marcador ajustada.', type: 'info', canUndo: false, id: Date.now() });
         });
     }
-  };
+  }, []);
 
   const applyGeocodeIssueEdits = (shouldReoptimize = false) => {
     if (!geocodeIssues.length) return;

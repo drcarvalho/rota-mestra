@@ -1,8 +1,11 @@
 import {
     checkRateLimit,
     isOriginAllowed,
+    isUpstashConfigured,
     parsePositiveIntEnv,
+    parseRequestBody,
     readJsonCache,
+    upstashCommand,
     writeJsonCache
 } from './_upstash.js';
 
@@ -11,6 +14,10 @@ const HERE_API_KEY = (process.env.HERE_API_KEY || '').trim();
 const CACHE_TTL_SECONDS = parsePositiveIntEnv(process.env.GEOCODE_CACHE_TTL_SECONDS, 2592000); // 30 days
 const RATE_LIMIT_PER_MIN = parsePositiveIntEnv(process.env.GEOCODE_RATE_LIMIT_PER_MIN, 120);
 const EDGE_CACHE_HEADER = 'public, s-maxage=86400, stale-while-revalidate=604800';
+const MAX_BATCH_LOOKUPS = 100;
+
+const buildGeocodeCacheKey = ({ countrycodes, q, zipDigits, limit }) =>
+    `geocode:v3:${countrycodes}:${q.toLowerCase()}:${zipDigits || 'nozip'}:${limit}`;
 
 const extractBrazilZip = (rawZip, rawQuery) => {
     const direct = String(rawZip || '').replace(/\D/g, '');
@@ -137,7 +144,7 @@ const resolveCepFallback = async (zipDigits) => {
 };
 
 export default async function handler(req, res) {
-    if (req.method !== 'GET') {
+    if (req.method !== 'GET' && req.method !== 'POST') {
         res.status(405).json({ ok: false, error: 'method_not_allowed' });
         return;
     }
@@ -151,6 +158,62 @@ export default async function handler(req, res) {
     if (!rate.allowed) {
         res.setHeader('Cache-Control', 'no-store');
         res.status(429).json({ ok: false, error: 'rate_limit_exceeded' });
+        return;
+    }
+
+    if (req.method === 'POST') {
+        res.setHeader('Cache-Control', 'no-store');
+        if (!isUpstashConfigured()) {
+            res.status(200).json({ ok: true, configured: false, results: {} });
+            return;
+        }
+        const body = await parseRequestBody(req);
+        const rawQueries = Array.isArray(body?.queries) ? body.queries.slice(0, MAX_BATCH_LOOKUPS) : [];
+        const normalizedEntries = rawQueries
+            .map((entry) => {
+                const q = String(entry?.q || '').trim();
+                if (!q || q.length > 300) return null;
+                const limitRaw = Number.parseInt(String(entry?.limit || '3'), 10);
+                const limit = Number.isFinite(limitRaw) ? Math.min(Math.max(limitRaw, 1), 10) : 3;
+                const countrycodes = String(entry?.countrycodes || 'br')
+                    .trim()
+                    .toLowerCase()
+                    .replace(/[^a-z,]/g, '') || 'br';
+                const zipDigits = countrycodes === 'br' ? extractBrazilZip(entry?.zip, q) : '';
+                const cacheKey = buildGeocodeCacheKey({ countrycodes, q, zipDigits, limit });
+                return { id: String(entry?.id || q.toLowerCase()), cacheKey };
+            })
+            .filter(Boolean);
+
+        if (normalizedEntries.length === 0) {
+            res.status(200).json({ ok: true, configured: true, results: {} });
+            return;
+        }
+
+        const uniqueCacheKeys = [...new Set(normalizedEntries.map((item) => item.cacheKey))];
+        const cachedValues = await upstashCommand(['MGET', ...uniqueCacheKeys]);
+        const byCacheKey = new Map();
+        if (Array.isArray(cachedValues)) {
+            uniqueCacheKeys.forEach((cacheKey, idx) => {
+                const raw = cachedValues[idx];
+                if (!raw) return;
+                try {
+                    const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+                    if (Array.isArray(parsed) && parsed.length > 0) {
+                        byCacheKey.set(cacheKey, parsed);
+                    }
+                } catch {
+                    // ignore invalid cache entry
+                }
+            });
+        }
+
+        const results = {};
+        normalizedEntries.forEach(({ id, cacheKey }) => {
+            const hit = byCacheKey.get(cacheKey);
+            if (hit) results[id] = hit;
+        });
+        res.status(200).json({ ok: true, configured: true, results });
         return;
     }
 
@@ -169,7 +232,7 @@ export default async function handler(req, res) {
         return;
     }
 
-    const cacheKey = `geocode:v3:${countrycodes}:${q.toLowerCase()}:${zipDigits || 'nozip'}:${limit}`;
+    const cacheKey = buildGeocodeCacheKey({ countrycodes, q, zipDigits, limit });
 
     const cached = await readJsonCache(cacheKey);
     if (Array.isArray(cached) && cached.length > 0) {

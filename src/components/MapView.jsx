@@ -78,18 +78,30 @@ const TILE_PROVIDERS = [
 const hasValidCoords = (item) =>
     Boolean(item?.coords && Number.isFinite(item.coords.lat) && Number.isFinite(item.coords.lon));
 
+const PIN_ICON_CACHE = new Map();
+const PIN_ICON_CACHE_LIMIT = 500;
+
 const createPinIcon = ({ label, color, size, isNext = false }) => {
     const safeLabel = String(label ?? '').replace(/[<>&"']/g, '').slice(0, 6);
     const safeColor = /^#[0-9a-fA-F]{3,8}$/.test(String(color || '')) ? color : '#1d4ed8';
+    const cacheKey = `${safeLabel}|${safeColor}|${size}|${isNext ? 1 : 0}`;
+    if (PIN_ICON_CACHE.has(cacheKey)) {
+        return PIN_ICON_CACHE.get(cacheKey);
+    }
     const ring = isNext
         ? '0 0 0 5px rgba(217, 119, 6, 0.28), 0 3px 8px rgba(0, 0, 0, 0.32)'
         : '0 2px 6px rgba(0, 0, 0, 0.28)';
-    return L.divIcon({
+    const icon = L.divIcon({
         className: 'custom-div-icon',
         html: `<div style="background:${safeColor};color:#fff;width:${size}px;height:${size}px;border-radius:999px;display:flex;align-items:center;justify-content:center;font-family:Manrope,system-ui,sans-serif;font-variant-numeric:tabular-nums;font-weight:800;font-size:${isNext ? 13 : 11}px;border:2.5px solid #fff;box-shadow:${ring};">${safeLabel}</div>`,
         iconSize: [size, size],
         iconAnchor: [size / 2, size / 2]
     });
+    if (PIN_ICON_CACHE.size >= PIN_ICON_CACHE_LIMIT) {
+        PIN_ICON_CACHE.delete(PIN_ICON_CACHE.keys().next().value);
+    }
+    PIN_ICON_CACHE.set(cacheKey, icon);
+    return icon;
 };
 
 const getMarkerColor = (status) => {
@@ -394,4 +406,4 @@ const MapView = ({
     );
 };
 
-export default MapView;
+export default React.memo(MapView);

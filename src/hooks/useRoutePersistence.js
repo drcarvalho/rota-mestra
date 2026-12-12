@@ -109,8 +109,8 @@ export const useWorkspacePersistence = ({
     ]);
 
     useEffect(() => {
-        if (!hasHydratedRef.current) return;
-        if (status === 'uploading' || status === 'geocoding' || status === 'optimizing') return;
+        if (!hasHydratedRef.current) return undefined;
+        if (status === 'uploading' || status === 'geocoding' || status === 'optimizing') return undefined;
 
         const payload = {
             items,
@@ -124,8 +124,25 @@ export const useWorkspacePersistence = ({
             deliveryCountMode,
             status: status === 'ready' ? 'ready' : 'idle'
         };
-        void setIdbItem(storageKey, payload);
-        safeStorageWriteBounded(storageKey, JSON.stringify(payload));
+
+        let flushed = false;
+        const flush = () => {
+            if (flushed) return;
+            flushed = true;
+            void setIdbItem(storageKey, payload);
+            safeStorageWriteBounded(storageKey, JSON.stringify(payload));
+        };
+
+        const timer = setTimeout(flush, 400);
+        if (typeof window !== 'undefined') {
+            window.addEventListener('pagehide', flush);
+        }
+        return () => {
+            clearTimeout(timer);
+            if (typeof window !== 'undefined') {
+                window.removeEventListener('pagehide', flush);
+            }
+        };
     }, [
         storageKey,
         items,
