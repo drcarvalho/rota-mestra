@@ -1,5 +1,15 @@
 import React from 'react';
 
+const VARIANT_MAP = {
+    primary: 'btn-primary',
+    p: 'btn-primary',
+    success: 'btn-success',
+    outline: 'btn-outline',
+    o: 'btn-outline',
+    danger: 'btn-danger',
+    ghost: 'btn-ghost'
+};
+
 const Button = ({
     children,
     variant = 'primary',
@@ -10,17 +20,9 @@ const Button = ({
     type = 'button',
     ...props
 }) => {
-    const variantMap = {
-        primary: 'btn-primary',
-        p: 'btn-primary',
-        success: 'btn-success',
-        outline: 'btn-outline',
-        o: 'btn-outline',
-        danger: 'btn-danger'
-    };
     const sizeClass = size === 'sm' ? 'btn-sm' : size === 'lg' ? 'btn-lg' : '';
     const widthClass = fullWidth ? 'btn-full' : '';
-    const variantClass = variantMap[variant] || 'btn-outline';
+    const variantClass = VARIANT_MAP[variant] || 'btn-outline';
 
     return (
         <button

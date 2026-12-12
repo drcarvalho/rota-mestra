@@ -1,7 +1,6 @@
 import React from 'react';
-import { 
-    Settings, Trash2, History, Moon, Sun, LayoutGrid, Download, CheckCircle2,
-    Cpu, Database, Smartphone, Activity
+import {
+    Trash2, History, Moon, Sun, Download, CheckCircle2, ArrowLeft
 } from 'lucide-react';
 import Card from '../ui/Card';
 import SectionHeader from '../ui/SectionHeader';
@@ -18,139 +17,150 @@ const SettingsPanel = ({
     geocodeMode,
     onChangeGeocodeMode,
     geocodeMetrics,
-    onClearGeocodeCache
+    onClearGeocodeCache,
+    fuelPrice,
+    autonomy,
+    onChangeFuelPrice,
+    onChangeAutonomy
 }) => {
     return (
-        <Card className="animate-fade-in settings-card-premium">
+        <Card className="animate-fade-in settings-card">
             <SectionHeader
-                title={(
-                    <span className="settings-title-glow">
-                        <Settings size={18} /> Ajustes do Sistema
-                    </span>
-                )}
-                subtitle="Configure e limpe dados do seu workspace"
+                title="Configurações"
+                subtitle="Preferências do aplicativo e cálculo operacional."
             />
 
-            <div className="settings-body-premium">
-                {/* 1. CONFIGURAÇÕES DA ROTA */}
-                <div className="settings-section">
-                    <h4 className="settings-section-title">
-                        <Cpu size={14} /> Mecanismo de Rota
-                    </h4>
-                    <div className="settings-section-content">
-                        <div className="config-option-premium">
-                            <label className="config-label-premium">Modo de Geocodificação</label>
-                            <select 
-                                value={geocodeMode} 
-                                onChange={(e) => onChangeGeocodeMode(e.target.value)}
-                                className="premium-select"
-                            >
-                                <option value="fast">Rápido (Recomendado - OSM / CEP / HERE)</option>
-                                <option value="accurate">Preciso (Osm/Lookup extra)</option>
-                            </select>
-                        </div>
-                        <Button 
-                            variant="outline" 
-                            size="sm" 
-                            onClick={onClearGeocodeCache} 
-                            className="premium-action-btn"
+            <div className="settings-body">
+                <section className="settings-group">
+                    <h4 className="settings-group-label">Geocodificação</h4>
+                    <label className="field-group">
+                        <span className="field-label">Modo de busca</span>
+                        <select
+                            value={geocodeMode}
+                            onChange={(e) => onChangeGeocodeMode(e.target.value)}
+                            className="field-control"
                         >
-                            <Trash2 size={13} /> Limpar cache de busca
-                        </Button>
-                    </div>
-                </div>
+                            <option value="fast">Rápido (OSM / CEP / HERE)</option>
+                            <option value="accurate">Preciso (mais tentativas por endereço)</option>
+                        </select>
+                        <span className="field-hint">
+                            Endereços já encontrados ficam salvos em cache para acelerar as próximas rotas.
+                        </span>
+                    </label>
+                    <Button variant="outline" size="sm" fullWidth onClick={onClearGeocodeCache}>
+                        <Trash2 size={14} /> Limpar cache local de endereços
+                    </Button>
+                </section>
 
-                {/* 2. PREFERÊNCIAS & APP */}
-                <div className="settings-section">
-                    <h4 className="settings-section-title">
-                        <Smartphone size={14} /> Preferências & Instalação
-                    </h4>
-                    <div className="settings-section-content grid-2-columns">
-                        <Button variant="outline" size="sm" onClick={onToggleTheme} className="premium-action-btn justify-start">
+                <section className="settings-group">
+                    <h4 className="settings-group-label">Estimativa de combustível</h4>
+                    <div className="field-grid-2">
+                        <label className="field-group">
+                            <span className="field-label">Preço (R$/L)</span>
+                            <input
+                                type="number"
+                                step="0.10"
+                                min="0.50"
+                                max="30"
+                                value={fuelPrice}
+                                onChange={(e) => onChangeFuelPrice(e.target.value)}
+                                className="field-control tabular-nums"
+                            />
+                        </label>
+                        <label className="field-group">
+                            <span className="field-label">Consumo (km/L)</span>
+                            <input
+                                type="number"
+                                step="0.5"
+                                min="1"
+                                max="100"
+                                value={autonomy}
+                                onChange={(e) => onChangeAutonomy(e.target.value)}
+                                className="field-control tabular-nums"
+                            />
+                        </label>
+                    </div>
+                </section>
+
+                <section className="settings-group">
+                    <h4 className="settings-group-label">Aparência e aplicativo</h4>
+                    <div className="field-grid-2">
+                        <Button variant="outline" size="sm" fullWidth onClick={onToggleTheme}>
                             {isDarkMode ? <Sun size={14} /> : <Moon size={14} />}
-                            {isDarkMode ? 'Tema Claro' : 'Tema Escuro'}
+                            {isDarkMode ? 'Tema claro' : 'Tema escuro'}
                         </Button>
                         {!isAppInstalled ? (
-                            <Button variant="primary" size="sm" onClick={onInstallApp} className="premium-action-btn justify-start">
-                                <Download size={14} /> Instalar no Celular
+                            <Button variant="outline" size="sm" fullWidth onClick={onInstallApp}>
+                                <Download size={14} /> Instalar app
                             </Button>
                         ) : (
-                            <Button variant="outline" size="sm" disabled className="premium-action-btn justify-start text-success">
-                                <CheckCircle2 size={14} /> App Instalado
+                            <Button variant="outline" size="sm" fullWidth disabled>
+                                <CheckCircle2 size={14} /> Instalado
                             </Button>
                         )}
                     </div>
-                </div>
+                </section>
 
-                {/* 3. DIAGNÓSTICO E PERFORMANCE */}
-                <div className="settings-section">
-                    <h4 className="settings-section-title">
-                        <Activity size={14} /> Métricas da Última Otimização
-                    </h4>
-                    <div className="metrics-grid-premium">
-                        <div className="metric-box-premium">
-                            <span className="metric-box-value">
+                <section className="settings-group">
+                    <h4 className="settings-group-label">Última busca</h4>
+                    <div className="metric-strip metric-strip-4">
+                        <div className="metric-cell">
+                            <span className="metric-value tabular-nums">
                                 {Math.round((geocodeMetrics?.durationMs || 0) / 1000)}s
                             </span>
-                            <span className="metric-box-label">Tempo Gasto</span>
+                            <span className="metric-label">Tempo</span>
                         </div>
-                        <div className="metric-box-premium">
-                            <span className="metric-box-value">
+                        <div className="metric-cell">
+                            <span className="metric-value tabular-nums">
                                 {geocodeMetrics?.uniqueAddresses || 0}
                             </span>
-                            <span className="metric-box-label">Endereços</span>
+                            <span className="metric-label">Únicos</span>
                         </div>
-                        <div className="metric-box-premium">
-                            <span className="metric-box-value">
+                        <div className="metric-cell">
+                            <span className="metric-value tabular-nums">
                                 {geocodeMetrics?.cacheHits || 0}
                             </span>
-                            <span className="metric-box-label">Cache Hits</span>
+                            <span className="metric-label">Cache</span>
                         </div>
-                        <div className="metric-box-premium">
-                            <span className="metric-box-value text-success-light">
+                        <div className="metric-cell">
+                            <span className="metric-value metric-value-success tabular-nums">
                                 {geocodeMetrics?.successCount || 0}
                             </span>
-                            <span className="metric-box-label">Sucessos</span>
+                            <span className="metric-label">OK</span>
                         </div>
                     </div>
                     {(geocodeMetrics?.approximateCount > 0 || geocodeMetrics?.errorCount > 0) && (
-                        <p className="clean-muted" style={{ fontSize: '0.73rem' }}>
+                        <p className="field-hint tabular-nums">
                             Aproximados: {geocodeMetrics?.approximateCount || 0} · Não localizados: {geocodeMetrics?.errorCount || 0}
                         </p>
                     )}
-                </div>
+                </section>
 
-                {/* 4. DADOS E SEGURANÇA */}
-                <div className="settings-section">
-                    <h4 className="settings-section-title">
-                        <Database size={14} /> Armazenamento Local
-                    </h4>
-                    <div className="settings-section-content grid-2-columns">
-                        <Button 
-                            variant="outline" 
-                            size="sm" 
-                            onClick={onClearWorkspace} 
-                            className="premium-action-btn justify-start btn-danger-soft"
-                        >
-                            <Trash2 size={14} /> Limpar Rota
+                <section className="settings-group">
+                    <h4 className="settings-group-label">Dados locais</h4>
+                    <div className="field-grid-2">
+                        <Button variant="outline" size="sm" fullWidth className="btn-danger-soft" onClick={onClearWorkspace}>
+                            <Trash2 size={14} /> Limpar rota
                         </Button>
-                        <Button 
-                            variant="outline" 
-                            size="sm" 
-                            onClick={onClearHistory} 
-                            className="premium-action-btn justify-start btn-danger-soft"
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            fullWidth
+                            className="btn-danger-soft"
+                            onClick={() => {
+                                if (window.confirm('Apagar todo o histórico de rotas salvas?')) {
+                                    onClearHistory();
+                                }
+                            }}
                         >
-                            <History size={14} /> Limpar Histórico
+                            <History size={14} /> Limpar histórico
                         </Button>
                     </div>
-                </div>
+                </section>
 
-                {/* FOOTER QUICK ACTION */}
-                <div className="settings-section-footer">
-                    <Button variant="primary" onClick={onBackToOptimizer} fullWidth className="premium-back-btn">
-                        <LayoutGrid size={15} /> Voltar ao Planejamento
-                    </Button>
-                </div>
+                <Button variant="outline" fullWidth onClick={onBackToOptimizer}>
+                    <ArrowLeft size={15} /> Voltar ao início
+                </Button>
             </div>
         </Card>
     );

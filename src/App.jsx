@@ -2,7 +2,8 @@ import React, { useState, useEffect, useMemo, useRef, Suspense, lazy } from 'rea
 import {
   Play, RefreshCw, Navigation, Crosshair, Map as MapIcon,
   Truck, LayoutGrid, Settings as SettingsIcon, History,
-  Sun, Moon, SkipForward
+  Sun, Moon, SkipForward, Check, X, RotateCcw,
+  ChevronDown, ChevronUp, Bookmark, List, BarChart2, Clock
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
 
@@ -33,11 +34,20 @@ const HISTORY_KEY = 'rota_mestra_v4_history';
 const ACTION_QUEUE_KEY = 'rota_mestra_action_queue_v1';
 const DRIVER_DETAIL_KEY = 'rota_mestra_driver_detail_mode_v1';
 const GEOCODE_MODE_KEY = 'rota_mestra_geocode_mode_v1';
+const FUEL_CONFIG_KEY = 'rota_mestra_fuel_config_v1';
+
 const PANEL_TABS = [
   { key: 'optimizer', label: 'Início', Icon: LayoutGrid },
   { key: 'history', label: 'Histórico', Icon: History },
   { key: 'settings', label: 'Configurações', Icon: SettingsIcon }
 ];
+
+const WORKFLOW_STEPS = [
+  { step: 1, label: 'Planilha' },
+  { step: 2, label: 'Configurar' },
+  { step: 3, label: 'Entregar' }
+];
+
 const EMPTY_GEOCODE_METRICS = {
   mode: 'fast',
   total: 0,
@@ -59,6 +69,21 @@ const buildInitialStopStatuses = (routeItems) => routeItems.reduce((acc, item, i
   return acc;
 }, {});
 const pluralize = (count, singular, plural = `${singular}s`) => `${count} ${count === 1 ? singular : plural}`;
+
+const readFuelConfig = () => {
+  if (typeof window === 'undefined') return { fuelPrice: '5.80', autonomy: '12' };
+  try {
+    const raw = localStorage.getItem(FUEL_CONFIG_KEY);
+    if (!raw) return { fuelPrice: '5.80', autonomy: '12' };
+    const parsed = JSON.parse(raw);
+    return {
+      fuelPrice: String(parsed?.fuelPrice ?? '5.80'),
+      autonomy: String(parsed?.autonomy ?? '12')
+    };
+  } catch {
+    return { fuelPrice: '5.80', autonomy: '12' };
+  }
+};
 
 const requestCurrentPosition = () => new Promise((resolve, reject) => {
   if (typeof navigator === 'undefined' || !navigator.geolocation) {
@@ -85,8 +110,13 @@ const requestCurrentPosition = () => new Promise((resolve, reject) => {
 
 function App() {
   const reoptSeqRef = useRef(0);
-  const fuelPrice = 5.8;
-  const autonomy = 12;
+  const undoSnapshotRef = useRef(null);
+
+  const [fuelConfig, setFuelConfig] = useState(readFuelConfig);
+  const fuelPriceNum = Number.parseFloat(String(fuelConfig.fuelPrice).replace(',', '.'));
+  const autonomyNum = Number.parseFloat(String(fuelConfig.autonomy).replace(',', '.'));
+  const effectiveFuelPrice = Number.isFinite(fuelPriceNum) && fuelPriceNum > 0 ? fuelPriceNum : 5.8;
+  const effectiveAutonomy = Number.isFinite(autonomyNum) && autonomyNum > 0 ? autonomyNum : 12;
 
   const [isDarkMode, setIsDarkMode] = useState(() => {
     if (typeof window === 'undefined') return false;
@@ -159,11 +189,42 @@ function App() {
   });
 
   const { routeHistory, persistHistory } = useRouteHistory(HISTORY_KEY);
-  const showToast = (message, type = 'info') => setToast({ message, type });
+  const showToast = (message, type = 'info', options = {}) => {
+    setToast({ message, type, canUndo: Boolean(options.canUndo), id: Date.now() });
+  };
+
+  const captureUndoSnapshot = () => {
+    undoSnapshotRef.current = {
+      items,
+      stopStatuses,
+      failureReasons,
+      routeInfo
+    };
+  };
+
+  const handleUndoLastAction = () => {
+    const snap = undoSnapshotRef.current;
+    if (!snap) return;
+    reoptSeqRef.current += 1;
+    undoSnapshotRef.current = null;
+    setItems(snap.items);
+    setStopStatuses(snap.stopStatuses);
+    setFailureReasons(snap.failureReasons);
+    setRouteInfo(snap.routeInfo);
+    showToast('Alteração desfeita.', 'info');
+  };
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', isDarkMode ? 'dark' : 'light');
   }, [isDarkMode]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(FUEL_CONFIG_KEY, JSON.stringify(fuelConfig));
+    } catch {
+      // noop
+    }
+  }, [fuelConfig]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return undefined;
@@ -191,7 +252,7 @@ function App() {
   useEffect(() => {
     if (!isOnline || pendingActions.length === 0) return;
     setPendingActions([]);
-    showToast('Conexão restaurada. Alterações salvas localmente.', 'success');
+    setToast({ message: 'Conexão restaurada. Alterações mantidas localmente.', type: 'success', canUndo: false, id: Date.now() });
   }, [isOnline, pendingActions.length]);
 
   useWorkspacePersistence({
@@ -213,7 +274,8 @@ function App() {
 
   useEffect(() => {
     if (!toast) return undefined;
-    const timer = setTimeout(() => setToast(null), 2800);
+    const duration = toast.canUndo ? 4500 : 2800;
+    const timer = setTimeout(() => setToast(null), duration);
     return () => clearTimeout(timer);
   }, [toast]);
 
@@ -242,7 +304,7 @@ function App() {
     const onAppInstalled = () => {
       setIsAppInstalled(true);
       setInstallPromptEvent(null);
-      setToast({ message: 'App instalado com sucesso.', type: 'success' });
+      setToast({ message: 'App instalado com sucesso.', type: 'success', canUndo: false, id: Date.now() });
     };
     const mediaQuery = window.matchMedia('(display-mode: standalone)');
     const onDisplayModeChange = (e) => {
@@ -272,12 +334,15 @@ function App() {
       installPromptEvent.prompt();
       const choice = await installPromptEvent.userChoice;
       setInstallPromptEvent(null);
-      showToast(choice?.outcome === 'accepted' ? 'Instalação iniciada.' : 'Instalação cancelada.', choice?.outcome === 'accepted' ? 'success' : 'info');
+      showToast(
+        choice?.outcome === 'accepted' ? 'Instalação iniciada.' : 'Instalação cancelada.',
+        choice?.outcome === 'accepted' ? 'success' : 'info'
+      );
       return;
     }
     const isIos = /iphone|ipad|ipod/.test(String(window.navigator.userAgent || '').toLowerCase());
     showToast(
-      isIos ? 'No Safari: Compartilhar -> Adicionar à Tela de Início.' : 'No Chrome/Edge: menu do navegador -> Instalar app.',
+      isIos ? 'No Safari: Compartilhar → Adicionar à Tela de Início.' : 'No Chrome/Edge: menu do navegador → Instalar app.',
       'info'
     );
   };
@@ -285,6 +350,7 @@ function App() {
   const resetWorkspace = () => {
     if (!window.confirm('Começar nova rota? Isso limpa a rota atual.')) return;
     reoptSeqRef.current += 1;
+    undoSnapshotRef.current = null;
     setItems([]);
     setLastUploadedFile(null);
     setColumnInspection(null);
@@ -327,7 +393,43 @@ function App() {
     }
   };
 
+  const handleCopyText = async (text, successMessage = 'Copiado.') => {
+    try {
+      await navigator.clipboard?.writeText(String(text || ''));
+      showToast(successMessage, 'success');
+    } catch {
+      showToast('Não foi possível copiar.', 'error');
+    }
+  };
+
+  const loadHistoryEntry = (entry) => {
+    reoptSeqRef.current += 1;
+    undoSnapshotRef.current = null;
+    setItems(entry.items || []);
+    setRouteInfo(entry.routeInfo || null);
+    setRoundTrip(Boolean(entry.roundTrip));
+    setOptimizeBy(entry.optimizeBy === 'duration' ? 'duration' : 'distance');
+    setRouteProfile(entry.routeProfile === 'shopee' || entry.routeProfile === 'mercado_livre' ? entry.routeProfile : 'neutral');
+    setStartPointId(entry.startPointId ?? null);
+    setDeliveryCountMode(entry.deliveryCountMode === 'packages' ? 'packages' : 'stops');
+    setStopStatuses(buildInitialStopStatuses(entry.items || []));
+    setFailureReasons(entry.failureReasons && typeof entry.failureReasons === 'object' ? entry.failureReasons : {});
+    setStatus(entry.routeInfo ? 'ready' : 'idle');
+    setShowStopList(false);
+    setShowMoreTools(false);
+    setShowAdvancedConfig(false);
+    setOperationMode(false);
+    setActiveTab('optimizer');
+    if (isMobile) setMobileView('panel');
+  };
+
+  const handleDeleteHistoryEntry = (entryId) => {
+    persistHistory(routeHistory.filter((entry) => entry.id !== entryId));
+    showToast('Rota removida do histórico.', 'info');
+  };
+
   const applyParsedItems = (data, message = 'Planilha carregada.') => {
+    undoSnapshotRef.current = null;
     setItems(data);
     if (data.some((item) => item.platform === 'shopee')) setRouteProfile('shopee');
     setStartPointId(null);
@@ -457,8 +559,7 @@ function App() {
         routeProfile
       });
       if (seq !== reoptSeqRef.current) return;
-      const reorderedPending = optimized.orderedItems.slice(1);
-      setItems([...resolvedItems, ...reorderedPending]);
+      setItems([...resolvedItems, ...optimized.orderedItems.slice(1)]);
       setRouteInfo((prev) => ({
         ...prev,
         geometry: optimized.geometry || prev?.geometry || null,
@@ -466,7 +567,7 @@ function App() {
         duration: optimized.duration,
         meta: { ...(prev?.meta || {}), liveReoptimized: true, reoptimizedFromGps: true }
       }));
-      showToast('Entregas restantes reotimizadas a partir do seu GPS.', 'success');
+      showToast('Restantes reotimizadas a partir do seu GPS.', 'success');
     } catch (err) {
       showToast(err.message, 'error');
     } finally {
@@ -492,11 +593,10 @@ function App() {
     if (affectedItems.length > 0) {
       Promise.all(affectedItems.map((item) => saveManualPin(item, nextCoords)))
         .then((results) => {
-          const synced = results.some(Boolean);
           showToast(
-            synced
-              ? 'Pino salvo localmente e compartilhado no cache da equipe.'
-              : 'Posição ajustada e salva neste aparelho.',
+            results.some(Boolean)
+              ? 'Pino salvo e compartilhado no cache da equipe.'
+              : 'Posição ajustada neste aparelho.',
             'info'
           );
         })
@@ -521,13 +621,13 @@ function App() {
     }
     setItems((prev) => prev.map((item) => (updates.has(String(item.id)) ? { ...item, address: updates.get(String(item.id)) } : item)));
     setGeocodeIssues((prev) => prev.map((issue) => (updates.has(String(issue.id)) ? { ...issue, address: updates.get(String(issue.id)) } : issue)));
-    showToast(`${updates.size} endereço(s) atualizado(s). Clique em "Otimizar rota" novamente.`, 'success');
+    showToast(`${updates.size} endereço(s) atualizado(s). Otimize novamente.`, 'success');
   };
 
   const handleExportDiagnosticExcel = async () => {
     try {
       const count = await exportEnrichedExcel(items, stopStatuses, { unresolvedItems: geocodeIssues, failureReasons });
-      showToast(`Excel de diagnóstico salvo (${count} registros).`, 'success');
+      showToast(`Excel salvo (${count} registros).`, 'success');
     } catch {
       showToast('Não foi possível exportar o Excel.', 'error');
     }
@@ -537,6 +637,7 @@ function App() {
     if (!items.length) return;
     if (status === 'geocoding' || status === 'optimizing' || status === 'uploading') return;
     reoptSeqRef.current += 1;
+    undoSnapshotRef.current = null;
     setProgress(0);
     setStatus('geocoding');
     setGeocodeMetrics({ ...EMPTY_GEOCODE_METRICS, mode: geocodeMode, total: items.length });
@@ -557,16 +658,16 @@ function App() {
       setGeocodeIssueEdits(Object.fromEntries(unresolvedItems.map((issue) => [String(issue.id), issue.address])));
       const approximateCount = geo.filter((item) => item.status === 'success' && item.geocodeMeta?.approximate).length;
       if (unresolvedItems.length > 0) {
-        showToast(`${unresolvedItems.length} endereço(s) não localizado(s). Revise no painel e tente novamente.`, 'info');
+        showToast(`${unresolvedItems.length} endereço(s) não localizado(s).`, 'info');
       } else if (approximateCount > 0) {
-        showToast(`${approximateCount} ponto(s) com pino aproximado (CEP/bairro). Arraste no mapa se precisar.`, 'info');
+        showToast(`${approximateCount} pino(s) aproximado(s). Arraste no mapa se precisar.`, 'info');
       }
       const validItemsRaw = geo.filter((item) => item.status === 'success' && hasValidCoords(item));
       if (!validItemsRaw.length) throw new Error('Não foi possível localizar os endereços da planilha.');
       const cleaned = cleanOptimizationItems(validItemsRaw);
       const validItems = cleaned.items;
       if (cleaned.removedDuplicates > 0) showToast(`${cleaned.removedDuplicates} duplicidade(s) removida(s).`, 'info');
-      if (cleaned.removedOutliers > 0) showToast(`${cleaned.removedOutliers} ponto(s) distante(s) removido(s) por consistência.`, 'info');
+      if (cleaned.removedOutliers > 0) showToast(`${cleaned.removedOutliers} ponto(s) distante(s) removido(s).`, 'info');
       if (validItems.length < 2) throw new Error('Não há pontos suficientes para otimizar após validação.');
 
       setStatus('optimizing');
@@ -624,12 +725,12 @@ function App() {
       setOperationMode(false);
       setStatus('ready');
       if (isMobile) setMobileView('panel');
-      const optimizedDistanceKm = Number.isFinite(res?.distance) ? res.distance / 1000 : null;
-      const optimizedDurationMin = Number.isFinite(res?.duration) ? Math.round(res.duration / 60) : null;
-      if (optimizedDistanceKm !== null && optimizedDurationMin !== null) {
-        showToast(`Rota otimizada: ${optimizedDistanceKm.toFixed(1)} km · ${optimizedDurationMin} min`, 'success');
+      const km = Number.isFinite(res?.distance) ? res.distance / 1000 : null;
+      const min = Number.isFinite(res?.duration) ? Math.round(res.duration / 60) : null;
+      if (km !== null && min !== null) {
+        showToast(`Rota pronta: ${km.toFixed(1)} km · ${min} min`, 'success');
       }
-      confetti({ particleCount: 160, spread: 70, origin: { y: 0.7 } });
+      confetti({ particleCount: 90, spread: 60, origin: { y: 0.72 } });
     } catch (err) {
       showToast(err.message, 'error');
       setStatus('idle');
@@ -640,6 +741,7 @@ function App() {
 
   const markStatus = (idx, s, reason = '') => {
     if (!items[idx]) return;
+    captureUndoSnapshot();
     const stopId = String(items[idx].id);
     setStopStatuses((prev) => ({ ...prev, [stopId]: s }));
     setFailureReasons((prev) => {
@@ -650,10 +752,14 @@ function App() {
     });
     if (!isOnline) {
       setPendingActions((current) => [...current, { stopId, status: s, reason, timestamp: Date.now() }]);
-      showToast('Sem internet. Ação salva localmente.', 'info');
+      showToast('Salvo offline.', 'info', { canUndo: true });
       return;
     }
-    showToast(s === 'done' ? 'Entrega marcada.' : (reason ? `Falha: ${reason}` : 'Marcado como não entregue.'), s === 'done' ? 'success' : 'error');
+    showToast(
+      s === 'done' ? 'Entrega concluída.' : (reason ? `Falha: ${reason}` : 'Marcado como não entregue.'),
+      s === 'done' ? 'success' : 'error',
+      { canUndo: true }
+    );
     if (!autoReoptimize || status !== 'ready' || idx < 1) return;
     const currentAnchor = items[idx];
     const nextStatuses = { ...stopStatuses, [stopId]: s };
@@ -679,6 +785,7 @@ function App() {
 
   const markStopByItemIds = (itemIds, s, reason = '') => {
     if (!Array.isArray(itemIds) || itemIds.length === 0) return;
+    captureUndoSnapshot();
     setStopStatuses((prev) => {
       const next = { ...prev };
       itemIds.forEach((id) => { next[String(id)] = s; });
@@ -694,10 +801,14 @@ function App() {
     });
     if (!isOnline) {
       setPendingActions((current) => [...current, ...itemIds.map((id) => ({ stopId: String(id), status: s, reason, timestamp: Date.now() }))]);
-      showToast('Sem internet. Ações da parada salvas localmente.', 'info');
+      showToast('Parada salva offline.', 'info', { canUndo: true });
       return;
     }
-    showToast(s === 'done' ? 'Parada marcada como entregue.' : 'Parada marcada como não entregue.', s === 'done' ? 'success' : 'error');
+    showToast(
+      s === 'done' ? 'Parada concluída.' : 'Parada marcada como falha.',
+      s === 'done' ? 'success' : 'error',
+      { canUndo: true }
+    );
   };
 
   const requestFailItem = (idx) => {
@@ -732,6 +843,7 @@ function App() {
 
   const handleSkipToEnd = (idx) => {
     if (idx <= 0 || idx >= items.length - 1) return;
+    captureUndoSnapshot();
     reoptSeqRef.current += 1;
     setItems((prev) => {
       if (idx <= 0 || idx >= prev.length - 1) return prev;
@@ -740,7 +852,7 @@ function App() {
       next.push(skipped);
       return next;
     });
-    showToast('Entrega movida para o final da rota.', 'info');
+    showToast('Movida para o final da rota.', 'info', { canUndo: true });
   };
 
   const currentIdx = items.findIndex((it, i) => i > 0 && !isStopResolved(stopStatuses[String(it.id)]));
@@ -748,7 +860,7 @@ function App() {
   const upcomingStops = items
     .map((item, idx) => ({ item, idx }))
     .filter(({ item, idx }) => idx > 0 && (stopStatuses[String(item.id)] || 'pending') === 'pending')
-    .slice(0, 4);
+    .slice(0, 5);
   const deliveryStats = items.reduce((acc, item, idx) => {
     if (idx === 0) return acc;
     acc.total += 1;
@@ -767,15 +879,15 @@ function App() {
   const optimizedMin = routeInfo?.duration ? Math.round(routeInfo.duration / 60) : null;
   const savedKm = baselineKm !== null && optimizedKm !== null ? Math.max(0, baselineKm - optimizedKm) : null;
   const savedMin = baselineMin !== null && optimizedMin !== null ? Math.max(0, baselineMin - optimizedMin) : null;
-  const estimatedFuelCost = optimizedKm !== null ? (optimizedKm / autonomy) * fuelPrice : null;
+  const estimatedFuelCost = optimizedKm !== null ? (optimizedKm / effectiveAutonomy) * effectiveFuelPrice : null;
   const routeObjectiveLabel = optimizeBy === 'duration' ? 'Menor tempo' : 'Menor distância';
   const routeQuality = (() => {
     if (baselineKm === null || optimizedKm === null || baselineKm <= 0) return null;
     const reductionPercent = ((baselineKm - optimizedKm) / baselineKm) * 100;
-    if (reductionPercent >= 20) return { label: 'Excelente', tone: 'success' };
-    if (reductionPercent >= 10) return { label: 'Muito boa', tone: 'info' };
-    if (reductionPercent >= 3) return { label: 'Boa', tone: 'warning' };
-    return { label: 'Sem ganho relevante', tone: 'neutral' };
+    if (reductionPercent >= 20) return { label: `Excelente (−${Math.round(reductionPercent)}%)`, tone: 'success' };
+    if (reductionPercent >= 10) return { label: `Muito boa (−${Math.round(reductionPercent)}%)`, tone: 'info' };
+    if (reductionPercent >= 3) return { label: `Boa (−${Math.round(reductionPercent)}%)`, tone: 'warning' };
+    return { label: 'Ordem original já eficiente', tone: 'neutral' };
   })();
 
   const openCurrentNavigation = () => {
@@ -803,19 +915,23 @@ function App() {
       failureReasons
     };
     persistHistory([entry, ...routeHistory].slice(0, 30));
-    showToast('Rota guardada no histórico.', 'success');
+    showToast('Rota salva no histórico.', 'success');
   };
 
+  const isProcessing = status === 'geocoding' || status === 'optimizing' || status === 'uploading';
+  const currentStep = status === 'ready' ? 3 : items.length > 0 ? 2 : 1;
   const processingLabel = status === 'uploading'
-    ? 'Importando planilha'
+    ? 'Lendo planilha'
     : status === 'geocoding'
-      ? 'Geocodificando endereços'
-      : 'Calculando melhor rota';
+      ? 'Localizando endereços'
+      : 'Calculando melhor sequência';
   const geocodeElapsedLabel = `${Math.round((geocodeMetrics.durationMs || 0) / 1000)}s`;
+
   const packageCount = Math.max(0, items.length - 1);
   const stopGroups = useMemo(() => buildStopGroups(items), [items]);
   const routeCount = deliveryCountMode === 'stops' ? stopGroups.length : packageCount;
   const routeCountLabel = deliveryCountMode === 'stops' ? pluralize(routeCount, 'parada') : pluralize(routeCount, 'pacote');
+
   const stopInfoByItemId = useMemo(() => {
     const map = new Map();
     stopGroups.forEach((group) => {
@@ -826,6 +942,7 @@ function App() {
     });
     return map;
   }, [stopGroups]);
+
   const currentStopInfo = currentItem ? stopInfoByItemId.get(String(currentItem.id)) : null;
   const currentStopProgress = useMemo(() => {
     if (!currentStopInfo?.itemIds) return null;
@@ -884,14 +1001,14 @@ function App() {
     };
   }, [items]);
 
-  const activeFiltersLabel = `${deliveryCountMode === 'stops' ? 'Paradas' : 'Pacotes'} + ${routeObjectiveLabel}`;
+  const activeFiltersLabel = `${deliveryCountMode === 'stops' ? 'Paradas' : 'Pacotes'} · ${routeObjectiveLabel}`;
   const headerStageLabel = status === 'ready'
-    ? 'Rota otimizada'
-    : (status === 'geocoding' || status === 'optimizing' || status === 'uploading')
+    ? 'Em rota'
+    : isProcessing
       ? processingLabel
       : routeCount > 0
         ? 'Pronto para otimizar'
-        : 'Novo planejamento';
+        : 'Aguardando planilha';
 
   const switchToTab = (tabKey) => {
     setActiveTab(tabKey);
@@ -900,141 +1017,185 @@ function App() {
 
   return (
     <div className="app-shell">
-      <header className="top-glass">
-        <div className="brand-elite">
-          <div className="brand-icon-box"><Truck size={20} /></div>
-          <div className="brand-copy">
-            <span className="brand-text">RotaBoa</span>
-            <span className="brand-caption hide-mobile">Operação de entregas</span>
-          </div>
+      <header className="topbar no-print">
+        <div className="brand">
+          <span className="brand-mark" aria-hidden="true"><Truck size={17} /></span>
+          <span className="brand-name">RotaBoa</span>
         </div>
-        <div className="header-kpis hide-mobile">
-          <div className="header-pill">
-            <span className={`status-dot ${
-              status === 'ready' ? 'status-dot-success'
-                : (status === 'geocoding' || status === 'optimizing' || status === 'uploading') ? 'status-dot-processing' : ''
-            }`} />
-            {headerStageLabel}
-          </div>
-          <div className="header-pill">{routeCountLabel}</div>
-          <div className={`header-pill ${isOnline ? 'header-pill-online' : 'header-pill-offline'}`}>
-            {isOnline ? 'Online' : 'Offline'}
-          </div>
+
+        <div className="topbar-status hide-mobile">
+          <span className={`status-dot ${status === 'ready' ? 'dot-success' : isProcessing ? 'dot-busy' : ''}`} />
+          <span>{headerStageLabel}</span>
+          {routeCount > 0 && (
+            <>
+              <span className="topbar-sep" aria-hidden="true">·</span>
+              <span className="tabular-nums">{routeCountLabel}</span>
+            </>
+          )}
+          {!isOnline && (
+            <span className="offline-pill">Offline</span>
+          )}
         </div>
-        <div className="top-glass-actions">
-          <Button
-            variant={activeTab === 'settings' ? 'primary' : 'outline'}
-            className="top-glass-settings-btn"
-            onClick={() => switchToTab('settings')}
-            aria-label="Abrir ajustes"
-            title="Configurações"
+
+        <div className="topbar-actions">
+          {!isOnline && isMobile && <span className="offline-pill">Offline</span>}
+          {items.length > 0 && (
+            <Button variant="ghost" size="sm" onClick={resetWorkspace}>
+              Nova rota
+            </Button>
+          )}
+          <button
+            type="button"
+            className="icon-btn"
+            onClick={toggleTheme}
+            aria-label={isDarkMode ? 'Ativar tema claro' : 'Ativar tema escuro'}
+            title={isDarkMode ? 'Ativar tema claro' : 'Ativar tema escuro'}
           >
-            <SettingsIcon size={16} />
-            <span className="hide-mobile">Configurações</span>
-          </Button>
-          {!isMobile && (
-            <Button
-              variant="o"
-              className="top-glass-icon-btn"
-              onClick={toggleTheme}
-              aria-label={isDarkMode ? 'Ativar tema claro' : 'Ativar tema escuro'}
-              title={isDarkMode ? 'Ativar tema claro' : 'Ativar tema escuro'}
-            >
-              {isDarkMode ? <Sun size={17} /> : <Moon size={17} />}
-            </Button>
-          )}
-          {!isMobile && items.length > 0 && (
-            <Button variant="o" className="top-glass-reset-btn" onClick={resetWorkspace}>
-              Novo planejamento
-            </Button>
-          )}
+            {isDarkMode ? <Sun size={17} /> : <Moon size={17} />}
+          </button>
         </div>
       </header>
 
       <main className="main-viewport">
         <aside className={`side-panel ${isMobile && mobileView === 'map' ? 'hidden' : ''}`}>
-          <div className="panel-tabbar-wrapper">
-            <div className="panel-tabbar">
+          <nav className="panel-tabbar-wrapper no-print" aria-label="Seções principais">
+            <div className="panel-tabbar" role="tablist">
               {PANEL_TABS.map((tab) => (
                 <button
                   key={tab.key}
                   type="button"
+                  role="tab"
+                  aria-selected={activeTab === tab.key}
                   className={`panel-tab ${activeTab === tab.key ? 'panel-tab-active' : ''}`}
                   onClick={() => switchToTab(tab.key)}
                 >
-                  <tab.Icon size={16} />
-                  {tab.label}
+                  <tab.Icon size={15} aria-hidden="true" />
+                  <span>{tab.label}</span>
+                  {tab.key === 'history' && routeHistory.length > 0 && (
+                    <span className="tab-count tabular-nums">{routeHistory.length}</span>
+                  )}
                 </button>
               ))}
             </div>
-          </div>
+          </nav>
 
-          <div className="bento-scroll">
+          <div className="panel-scroll">
             {activeTab === 'optimizer' && (
-              <div key="opt" className="panel-stack">
-                {items.length > 1 && (
-                  <div className="counter-mode-bar">
-                    <span className="config-label">Contagem</span>
+              <div className="panel-stack">
+                <ol className="workflow-steps no-print" aria-label="Etapas do processo">
+                  {WORKFLOW_STEPS.map(({ step, label }) => {
+                    const state = step < currentStep ? 'done' : step === currentStep ? 'active' : 'todo';
+                    return (
+                      <li key={step} className={`workflow-step workflow-step-${state}`}>
+                        <span className="workflow-step-num tabular-nums">
+                          {state === 'done' ? <Check size={11} /> : step}
+                        </span>
+                        <span>{label}</span>
+                      </li>
+                    );
+                  })}
+                </ol>
+
+                {items.length > 1 && !isProcessing && (
+                  <div className="counter-mode-bar no-print">
+                    <span className="counter-mode-label">Agrupamento</span>
                     <select
+                      aria-label="Modo de contagem"
                       value={deliveryCountMode}
                       onChange={(e) => setDeliveryCountMode(e.target.value === 'stops' ? 'stops' : 'packages')}
                     >
-                      <option value="packages">Por pacotes</option>
-                      <option value="stops">Por paradas (agrupando quadra)</option>
+                      <option value="stops">Por paradas (quadra)</option>
+                      <option value="packages">Por pacotes individuais</option>
                     </select>
                   </div>
                 )}
 
                 {status === 'idle' && items.length === 0 && (
-                  <div className="animate-slide-up hero-container">
-                    <div className="hero-badge">RotaBoa 4.1</div>
-                    <h1 className="hero-title">
-                      Sua rota de entregas <span className="text-gradient">em poucos toques</span>
-                    </h1>
-                    <p className="hero-subtitle">
-                      Envie a planilha e organize a ordem das entregas rapidamente.
+                  <section className="animate-fade-in onboarding-stack">
+                    <div className="onboarding-head">
+                      <h1 className="onboarding-title">Organize suas entregas em segundos</h1>
+                      <p className="onboarding-subtitle">
+                        Suba sua planilha para ordenar o trajeto no mapa e abrir direto no Google Maps ou Waze.
+                      </p>
+                    </div>
+
+                    <FileUploader
+                      onUpload={handleUpload}
+                      onValidationError={(m) => showToast(m, 'error')}
+                    />
+
+                    <p className="compat-line">
+                      Compatível com <strong>Shopee (SPX)</strong>, <strong>Mercado Livre</strong> e planilhas personalizadas.
                     </p>
-                    <div className="hero-upload-section">
-                      <FileUploader onUpload={handleUpload} onValidationError={(m) => showToast(m, 'error')} />
-                    </div>
-                    <div className="hero-stats-row">
-                      <div className="hero-stat">
-                        <span className="hero-stat-value">Até 20%</span>
-                        <span className="hero-stat-label">Economia</span>
-                      </div>
-                      <div className="hero-divider" />
-                      <div className="hero-stat">
-                        <span className="hero-stat-value">Rota fácil</span>
-                        <span className="hero-stat-label">Menos voltas</span>
-                      </div>
-                      <div className="hero-divider" />
-                      <div className="hero-stat">
-                        <span className="hero-stat-value">Cache</span>
-                        <span className="hero-stat-label">Em equipe</span>
-                      </div>
-                    </div>
-                    <div className="hero-platforms">
-                      <span className="platform-tag">Shopee (SPX)</span>
-                      <span className="platform-tag">Mercado Livre</span>
-                      <span className="platform-tag">CSV / Excel</span>
-                    </div>
-                  </div>
+
+                    <ol className="guide-list">
+                      <li>
+                        <span className="guide-num tabular-nums">1</span>
+                        <span>Envie a lista com endereços, bairros ou coordenadas.</span>
+                      </li>
+                      <li>
+                        <span className="guide-num tabular-nums">2</span>
+                        <span>Defina partida (ou use seu GPS) e priorize distância ou tempo.</span>
+                      </li>
+                      <li>
+                        <span className="guide-num tabular-nums">3</span>
+                        <span>Acompanhe cada entrega e exporte o Excel atualizado ao final.</span>
+                      </li>
+                    </ol>
+
+                    {routeHistory.length > 0 && (
+                      <button
+                        type="button"
+                        className="last-route-shortcut"
+                        onClick={() => loadHistoryEntry(routeHistory[0])}
+                      >
+                        <Clock size={14} aria-hidden="true" />
+                        <span>Reabrir: <strong>{routeHistory[0].title}</strong></span>
+                      </button>
+                    )}
+                  </section>
                 )}
 
-                {(status === 'geocoding' || status === 'optimizing' || status === 'uploading') && (
-                  <div className="bento-card text-center processing-card">
-                    <div className="loading-spinner processing-spinner" />
-                    <h3 className="processing-title">{processingLabel}</h3>
-                    <div className="progress-bar-track processing-track">
-                      <div className="progress-bar-fill processing-fill" style={{ width: `${progress}%` }} />
+                {isProcessing && (
+                  <section className="card processing-card" aria-live="polite">
+                    <div className="processing-head">
+                      <div className="loading-spinner" aria-hidden="true" />
+                      <div>
+                        <h2 className="panel-heading">{processingLabel}</h2>
+                        <p className="clean-muted">
+                          {status === 'geocoding'
+                            ? 'Etapa 1 de 2 · Buscando coordenadas'
+                            : status === 'optimizing'
+                              ? 'Etapa 2 de 2 · Ordenando paradas'
+                              : 'Lendo linhas e colunas'}
+                        </p>
+                      </div>
+                      <span className="processing-pct tabular-nums">{progress}%</span>
                     </div>
-                    <p className="processing-percent">{progress}%</p>
+
+                    <div className="progress-track">
+                      <div className="progress-fill" style={{ width: `${progress}%` }} />
+                    </div>
+
                     {status === 'geocoding' && (
-                      <p className="clean-muted" style={{ marginTop: '0.45rem', fontSize: '0.78rem' }}>
-                        {geocodeMetrics.processed}/{geocodeMetrics.total} · únicos {geocodeMetrics.uniqueAddresses || 0} · cache {geocodeMetrics.cacheHits || 0} · req {geocodeMetrics.networkRequests} · {geocodeElapsedLabel}
-                      </p>
+                      <div className="metric-strip metric-strip-3">
+                        <div className="metric-cell">
+                          <span className="metric-value tabular-nums">
+                            {geocodeMetrics.processed}/{geocodeMetrics.total}
+                          </span>
+                          <span className="metric-label">Processados</span>
+                        </div>
+                        <div className="metric-cell">
+                          <span className="metric-value tabular-nums">{geocodeMetrics.cacheHits || 0}</span>
+                          <span className="metric-label">Do cache</span>
+                        </div>
+                        <div className="metric-cell">
+                          <span className="metric-value tabular-nums">{geocodeElapsedLabel}</span>
+                          <span className="metric-label">Tempo</span>
+                        </div>
+                      </div>
                     )}
-                  </div>
+                  </section>
                 )}
 
                 {status === 'idle' && items.length > 0 && (
@@ -1071,48 +1232,114 @@ function App() {
                 )}
 
                 {status === 'ready' && routeInfo && (
-                  <div className="animate-slide-up ready-stack">
-                    <ActiveDeliveryCard
-                      currentItem={currentItem}
-                      currentIdx={currentIdx}
-                      deliveryStats={deliveryStats}
-                      deliveryProgressPercent={deliveryProgressPercent}
-                      routeObjectiveLabel={routeObjectiveLabel}
-                      upcomingStops={upcomingStops}
-                      isMobile={isMobile}
-                      onMarkDone={(idx) => markStatus(idx, 'done')}
-                      onRequestFail={requestFailItem}
-                      onSkipToEnd={handleSkipToEnd}
-                      onOpenDriverMode={() => { setOperationMode(true); setMobileView('map'); }}
-                      onOpenNavigation={openCurrentNavigation}
-                    />
+                  <div className="animate-fade-in panel-stack">
+                    <div className="no-print panel-stack">
+                      <ActiveDeliveryCard
+                        currentItem={currentItem}
+                        currentIdx={currentIdx}
+                        deliveryStats={deliveryStats}
+                        deliveryProgressPercent={deliveryProgressPercent}
+                        optimizedKm={optimizedKm}
+                        optimizedMin={optimizedMin}
+                        routeObjectiveLabel={routeObjectiveLabel}
+                        upcomingStops={upcomingStops}
+                        isMobile={isMobile}
+                        onMarkDone={(idx) => markStatus(idx, 'done')}
+                        onRequestFail={requestFailItem}
+                        onSkipToEnd={handleSkipToEnd}
+                        onCopyText={handleCopyText}
+                        onOpenDriverMode={() => { setOperationMode(true); setMobileView('map'); }}
+                        onOpenNavigation={openCurrentNavigation}
+                      />
 
-                    <Button variant="outline" size="sm" fullWidth onClick={() => setShowMoreTools((v) => !v)}>
-                      {showMoreTools ? 'Ocultar ferramentas' : 'Ferramentas e lista'}
-                    </Button>
+                      <button
+                        type="button"
+                        className="disclosure-card-btn"
+                        onClick={() => setShowMoreTools((v) => !v)}
+                        aria-expanded={showMoreTools}
+                      >
+                        <span>Ferramentas e lista</span>
+                        {showMoreTools ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+                      </button>
+                    </div>
 
                     {showMoreTools && (
-                      <>
-                        <div className="secondary-actions-row">
-                          <Button variant="o" size="sm" fullWidth onClick={() => setStatus('idle')}>
-                            <RefreshCw size={15} /> Editar rota
+                      <div className="panel-stack">
+                        <div className="card tools-card no-print">
+                          <div className="field-grid-2">
+                            <Button variant="outline" size="sm" fullWidth onClick={() => setStatus('idle')}>
+                              <RefreshCw size={14} /> Editar rota
+                            </Button>
+                            <Button variant="outline" size="sm" fullWidth onClick={saveCurrentRoute}>
+                              <Bookmark size={14} /> Salvar histórico
+                            </Button>
+                          </div>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            fullWidth
+                            onClick={handleReoptimizeFromGps}
+                            disabled={isLocatingGps || deliveryStats.pending < 2}
+                          >
+                            <Crosshair size={14} />
+                            {isLocatingGps ? 'Buscando GPS...' : 'Reotimizar restantes do meu GPS'}
                           </Button>
-                          <Button variant="outline" size="sm" fullWidth onClick={saveCurrentRoute}>
-                            Salvar histórico
+                          <Button
+                            variant={showStopList ? 'primary' : 'outline'}
+                            size="sm"
+                            fullWidth
+                            onClick={() => setShowStopList((v) => !v)}
+                          >
+                            <List size={14} />
+                            {showStopList ? 'Ocultar lista completa' : 'Ver lista completa e blocos Maps'}
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            fullWidth
+                            onClick={() => setShowRouteSummary((v) => !v)}
+                          >
+                            <BarChart2 size={14} />
+                            {showRouteSummary ? 'Ocultar resumo de economia' : 'Ver resumo de economia'}
                           </Button>
                         </div>
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          fullWidth
-                          onClick={handleReoptimizeFromGps}
-                          disabled={isLocatingGps || deliveryStats.pending < 2}
-                        >
-                          <Crosshair size={14} /> {isLocatingGps ? 'Buscando GPS...' : 'Reotimizar restantes do meu GPS'}
-                        </Button>
-                        <Button variant="outline" size="sm" fullWidth onClick={() => setShowStopList((v) => !v)}>
-                          {showStopList ? 'Ocultar lista completa' : 'Ver lista completa e blocos Maps'}
-                        </Button>
+
+                        {showRouteSummary && (
+                          <section className="card summary-card no-print">
+                            <h3 className="settings-group-label">Resumo operacional</h3>
+                            <div className="metric-strip metric-strip-2">
+                              <div className="metric-cell">
+                                <span className="metric-value tabular-nums">
+                                  {optimizedKm !== null ? `${optimizedKm.toFixed(1)} km` : '--'}
+                                </span>
+                                <span className="metric-label">Distância total</span>
+                              </div>
+                              <div className="metric-cell">
+                                <span className="metric-value tabular-nums">
+                                  {estimatedFuelCost !== null ? `R$ ${estimatedFuelCost.toFixed(2)}` : '--'}
+                                </span>
+                                <span className="metric-label">Combustível est.</span>
+                              </div>
+                            </div>
+                            {baselineKm !== null && baselineMin !== null && optimizedMin !== null && (
+                              <div className="summary-compare-box tabular-nums">
+                                <p>
+                                  Antes: <strong>{baselineKm.toFixed(1)} km · {baselineMin} min</strong>
+                                </p>
+                                <p>
+                                  Depois: <strong>{optimizedKm?.toFixed(1)} km · {optimizedMin} min</strong>
+                                </p>
+                                <p className="summary-saving">
+                                  Economia: {savedKm !== null ? `${savedKm.toFixed(1)} km` : '--'} e {savedMin !== null ? `${savedMin} min` : '--'}
+                                </p>
+                                {routeQuality && (
+                                  <p className="clean-muted">Resultado: {routeQuality.label}</p>
+                                )}
+                              </div>
+                            )}
+                          </section>
+                        )}
+
                         {showStopList && (
                           <RouteDetails
                             items={items}
@@ -1123,55 +1350,8 @@ function App() {
                             onActionFeedback={showToast}
                             onMarkDone={(idx) => markStatus(idx, 'done')}
                             onMarkFailed={requestFailItem}
-                            onCopyAddress={async (address) => {
-                              try {
-                                await navigator.clipboard?.writeText(address || '');
-                                showToast('Endereço copiado.', 'success');
-                              } catch {
-                                showToast('Não foi possível copiar.', 'error');
-                              }
-                            }}
+                            onCopyAddress={(address) => handleCopyText(address, 'Endereço copiado.')}
                           />
-                        )}
-                        <Button variant="outline" size="sm" fullWidth onClick={() => setShowRouteSummary((v) => !v)}>
-                          {showRouteSummary ? 'Ocultar resumo operacional' : 'Ver resumo operacional'}
-                        </Button>
-                      </>
-                    )}
-
-                    {isMobile && currentItem && (
-                      <Button variant="primary" fullWidth onClick={openCurrentNavigation}>
-                        <Navigation size={16} /> Abrir no Google Maps
-                      </Button>
-                    )}
-
-                    {showMoreTools && showRouteSummary && (
-                      <div className="bento-card summary-card">
-                        <p className="config-label">Resumo</p>
-                        <div className="summary-grid">
-                          <div>
-                            <p className="summary-label">Distância total</p>
-                            <p className="summary-value">{optimizedKm !== null ? `${optimizedKm.toFixed(1)} km` : '--'}</p>
-                          </div>
-                          <div>
-                            <p className="summary-label">Combustível (estimado)</p>
-                            <p className="summary-value">{estimatedFuelCost !== null ? `R$ ${estimatedFuelCost.toFixed(2)}` : '--'}</p>
-                          </div>
-                        </div>
-                        {baselineKm !== null && baselineMin !== null && optimizedMin !== null && (
-                          <div className="summary-compare-wrap">
-                            <p className="summary-compare">
-                              Antes: <b>{baselineKm.toFixed(1)} km / {baselineMin} min</b> · Agora: <b>{optimizedKm?.toFixed(1)} km / {optimizedMin} min</b>
-                            </p>
-                            <p className="summary-saving">
-                              Economia estimada: {savedKm !== null ? `${savedKm.toFixed(1)} km` : '--'} e {savedMin !== null ? `${savedMin} min` : '--'}
-                            </p>
-                            {routeQuality && (
-                              <p className={`summary-quality ${routeQuality.tone === 'success' ? 'summary-quality-success' : ''}`}>
-                                Qualidade da rota: {routeQuality.label}
-                              </p>
-                            )}
-                          </div>
                         )}
                       </div>
                     )}
@@ -1181,55 +1361,40 @@ function App() {
             )}
 
             {activeTab === 'history' && (
-              <div key="hist">
-                <HistoryPanel
-                  routeHistory={routeHistory}
-                  onClear={() => persistHistory([])}
-                  onLoad={(entry) => {
-                    setItems(entry.items || []);
-                    setRouteInfo(entry.routeInfo || null);
-                    setRoundTrip(Boolean(entry.roundTrip));
-                    setOptimizeBy(entry.optimizeBy === 'duration' ? 'duration' : 'distance');
-                    setRouteProfile(entry.routeProfile === 'shopee' || entry.routeProfile === 'mercado_livre' ? entry.routeProfile : 'neutral');
-                    setStartPointId(entry.startPointId ?? null);
-                    setDeliveryCountMode(entry.deliveryCountMode === 'packages' ? 'packages' : 'stops');
-                    setStopStatuses(buildInitialStopStatuses(entry.items || []));
-                    setFailureReasons(entry.failureReasons && typeof entry.failureReasons === 'object' ? entry.failureReasons : {});
-                    setStatus(entry.routeInfo ? 'ready' : 'idle');
-                    setShowStopList(false);
-                    setShowMoreTools(false);
-                    setShowAdvancedConfig(false);
-                    setOperationMode(false);
-                    switchToTab('optimizer');
-                  }}
-                />
-              </div>
+              <HistoryPanel
+                routeHistory={routeHistory}
+                onClear={() => persistHistory([])}
+                onDeleteEntry={handleDeleteHistoryEntry}
+                onLoad={loadHistoryEntry}
+              />
             )}
 
             {activeTab === 'settings' && (
-              <div key="set">
-                <SettingsPanel
-                  onClearWorkspace={resetWorkspace}
-                  onClearHistory={() => persistHistory([])}
-                  onBackToOptimizer={() => switchToTab('optimizer')}
-                  onToggleTheme={toggleTheme}
-                  isDarkMode={isDarkMode}
-                  onInstallApp={handleInstallApp}
-                  isAppInstalled={isAppInstalled}
-                  geocodeMode={geocodeMode}
-                  onChangeGeocodeMode={(value) => setGeocodeMode(value === 'accurate' ? 'accurate' : 'fast')}
-                  geocodeMetrics={geocodeMetrics}
-                  onClearGeocodeCache={() => {
-                    clearGeocodeCache();
-                    showToast('Cache local de geocodificação limpo.', 'success');
-                  }}
-                />
-              </div>
+              <SettingsPanel
+                onClearWorkspace={resetWorkspace}
+                onClearHistory={() => persistHistory([])}
+                onBackToOptimizer={() => switchToTab('optimizer')}
+                onToggleTheme={toggleTheme}
+                isDarkMode={isDarkMode}
+                onInstallApp={handleInstallApp}
+                isAppInstalled={isAppInstalled}
+                geocodeMode={geocodeMode}
+                onChangeGeocodeMode={(value) => setGeocodeMode(value === 'accurate' ? 'accurate' : 'fast')}
+                geocodeMetrics={geocodeMetrics}
+                onClearGeocodeCache={() => {
+                  clearGeocodeCache();
+                  showToast('Cache local de endereços limpo.', 'success');
+                }}
+                fuelPrice={fuelConfig.fuelPrice}
+                autonomy={fuelConfig.autonomy}
+                onChangeFuelPrice={(value) => setFuelConfig((prev) => ({ ...prev, fuelPrice: value }))}
+                onChangeAutonomy={(value) => setFuelConfig((prev) => ({ ...prev, autonomy: value }))}
+              />
             )}
           </div>
         </aside>
 
-        <div className="map-viewport">
+        <div className="map-viewport no-print">
           <Suspense fallback={<div className="map-loading"><div className="loading-spinner" /></div>}>
             <MapView
               items={items}
@@ -1246,44 +1411,51 @@ function App() {
           {isMobile && !operationMode && mobileView === 'map' && status === 'ready' && currentItem && (
             <div className="hud-card">
               <div className="hud-head">
-                <div className="status-glow" />
-                <span className="hud-title">
-                  PRÓXIMA ENTREGA{currentItem.trackingCode ? ` · ${currentItem.trackingCode}` : ''}
+                <span className="hud-title tabular-nums">
+                  Próxima{currentItem.trackingCode ? ` · ${currentItem.trackingCode}` : ''}
                 </span>
+                {deliveryCountMode === 'stops' && currentStopInfo && (
+                  <span className="hud-meta tabular-nums">
+                    Parada {currentStopInfo.stopOrder}
+                    {currentStopProgress ? ` (${currentStopProgress.done}/${currentStopProgress.total})` : ''}
+                  </span>
+                )}
               </div>
-              {deliveryCountMode === 'stops' && currentStopInfo && (
-                <p className="clean-muted" style={{ marginBottom: '0.2rem', fontWeight: 700 }}>
-                  PARADA {currentStopInfo.stopOrder} · {pluralize(currentStopInfo.packageCount, 'pacote')}
-                  {currentStopProgress ? ` (${currentStopProgress.done}/${currentStopProgress.total} entregues)` : ''}
-                </p>
-              )}
               <h2 className="hud-address">{currentItem.displayAddress || currentItem.address}</h2>
               <div className="hud-action-grid">
-                <button type="button" className="btn-elite btn-p hud-action-btn" onClick={openCurrentNavigation}>
-                  <Navigation size={17} fill="white" /> Maps
+                <button type="button" className="btn btn-primary btn-sm" onClick={openCurrentNavigation}>
+                  <Navigation size={15} /> Maps
                 </button>
-                <button type="button" className="btn-elite btn-success hud-action-btn" onClick={() => markStatus(currentIdx, 'done')}>
-                  Entregue
+                <button type="button" className="btn btn-success btn-sm" onClick={() => markStatus(currentIdx, 'done')}>
+                  <Check size={15} /> Entregue
                 </button>
-                <button type="button" className="btn-elite btn-danger hud-action-btn" onClick={() => requestFailItem(currentIdx)}>
-                  Falha
+                <button type="button" className="btn btn-danger btn-sm" onClick={() => requestFailItem(currentIdx)}>
+                  <X size={15} /> Falha
                 </button>
               </div>
               {canSkipCurrent && (
                 <button
                   type="button"
-                  className="btn-elite btn-o hud-skip-btn"
+                  className="btn btn-ghost btn-sm btn-full hud-skip-btn"
                   onClick={() => handleSkipToEnd(currentIdx)}
                 >
-                  <SkipForward size={15} /> Pular para o fim
+                  <SkipForward size={14} /> Pular para o fim
                 </button>
               )}
               {deliveryCountMode === 'stops' && currentStopInfo?.itemIds?.length > 1 && (
-                <div className="secondary-actions-row" style={{ marginTop: '0.45rem' }}>
-                  <button type="button" className="btn-elite btn-success hud-action-btn" onClick={() => markStopByItemIds(currentStopInfo.itemIds, 'done')}>
-                    Entregue parada
+                <div className="field-grid-2" style={{ marginTop: '0.4rem' }}>
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-sm btn-full"
+                    onClick={() => markStopByItemIds(currentStopInfo.itemIds, 'done')}
+                  >
+                    Entregue parada ({currentStopInfo.packageCount})
                   </button>
-                  <button type="button" className="btn-elite btn-danger hud-action-btn" onClick={() => requestFailStop(currentStopInfo.itemIds)}>
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-sm btn-full btn-danger-soft"
+                    onClick={() => requestFailStop(currentStopInfo.itemIds)}
+                  >
                     Falha parada
                   </button>
                 </div>
@@ -1315,31 +1487,31 @@ function App() {
       </main>
 
       {isMobile && !operationMode && (
-        <nav className="mobile-nav-pill">
+        <nav className="mobile-bottom-bar no-print" aria-label="Navegação móvel">
           <button
             type="button"
-            className={`nav-item ${mobileView === 'panel' && activeTab === 'optimizer' ? 'active' : ''}`}
+            className={`mobile-nav-btn ${mobileView === 'panel' ? 'mobile-nav-btn-active' : ''}`}
             onClick={() => switchToTab('optimizer')}
           >
             <LayoutGrid size={18} />
-            Início
+            <span>Painel</span>
           </button>
           <button
             type="button"
-            className={`nav-item ${mobileView === 'map' ? 'active' : ''}`}
+            className={`mobile-nav-btn ${mobileView === 'map' ? 'mobile-nav-btn-active' : ''}`}
             onClick={() => setMobileView('map')}
           >
             <MapIcon size={18} />
-            Mapa
+            <span>Mapa</span>
           </button>
           <button
             type="button"
-            className="nav-action-center"
+            className="mobile-nav-cta"
             onClick={() => (currentItem ? openCurrentNavigation() : startOptimization())}
             disabled={!currentItem && (status !== 'idle' || items.length === 0)}
           >
-            {status === 'ready' ? <Navigation size={19} fill="white" /> : <Play size={19} fill="white" />}
-            {status === 'ready' ? 'Navegar' : 'Otimizar'}
+            {status === 'ready' ? <Navigation size={16} /> : <Play size={16} />}
+            <span>{status === 'ready' ? 'Navegar' : 'Otimizar'}</span>
           </button>
         </nav>
       )}
@@ -1363,13 +1535,19 @@ function App() {
       )}
 
       {toast && (
-        <div className={`app-toast app-toast-${toast.type}`}>
-          {toast.message}
+        <div className={`app-toast app-toast-${toast.type} no-print`} role="status" aria-live="polite">
+          <span>{toast.message}</span>
+          {toast.canUndo && (
+            <button type="button" className="toast-undo-btn" onClick={handleUndoLastAction}>
+              <RotateCcw size={12} /> Desfazer
+            </button>
+          )}
         </div>
       )}
+
       {isMobile && pendingActions.length > 0 && (
-        <div className="app-toast app-toast-info app-toast-queue">
-          {pendingActions.length} ação(ões) aguardando internet
+        <div className="app-toast app-toast-info app-toast-queue no-print tabular-nums">
+          {pendingActions.length} ação(ões) salva(s) offline
         </div>
       )}
     </div>

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Navigation, SkipForward } from 'lucide-react';
+import { Check, Navigation, SkipForward, X } from 'lucide-react';
 
 const pluralize = (count, singular, plural = `${singular}s`) => `${count} ${count === 1 ? singular : plural}`;
 
@@ -22,86 +22,83 @@ const DriverModeOverlay = ({
     onRequestStopFail
 }) => {
     return (
-        <div className="operation-mode-overlay">
+        <div className="operation-mode-overlay" role="region" aria-label="Modo motorista">
             <div className="operation-mode-head">
-                <span>Tela do motorista · {activeFiltersLabel}</span>
+                <span className="operation-mode-tag">{activeFiltersLabel}</span>
                 <div className="operation-mode-head-actions">
-                    <button type="button" className="operation-close-btn" onClick={onToggleDetailMode}>
+                    <button type="button" className="chip-btn" onClick={onToggleDetailMode}>
                         {driverDetailMode === 'detailed' ? 'Compactar' : 'Detalhar'}
                     </button>
-                    <button type="button" className="operation-close-btn" onClick={onClose}>
+                    <button type="button" className="chip-btn" onClick={onClose}>
                         Fechar
                     </button>
                 </div>
             </div>
+
             {currentItem ? (
                 <>
-                    <p className="operation-label">
-                        PRÓXIMA ENTREGA{currentItem.trackingCode ? ` · ${currentItem.trackingCode}` : ''}
+                    <p className="operation-label tabular-nums">
+                        Próxima entrega{currentItem.trackingCode ? ` · ${currentItem.trackingCode}` : ''}
                     </p>
                     {deliveryCountMode === 'stops' && currentStopInfo && (
-                        <p className="operation-label">
-                            PARADA {currentStopInfo.stopOrder} · {pluralize(currentStopInfo.packageCount, 'pacote')}
-                        </p>
-                    )}
-                    {deliveryCountMode === 'stops' && currentStopProgress && (
-                        <p className="operation-label">
-                            {currentStopProgress.done}/{currentStopProgress.total} entregues · {currentStopProgress.pending} pendente(s)
+                        <p className="operation-sublabel tabular-nums">
+                            Parada {currentStopInfo.stopOrder} · {pluralize(currentStopInfo.packageCount, 'pacote')}
+                            {currentStopProgress ? ` · ${currentStopProgress.done}/${currentStopProgress.total} entregues` : ''}
                         </p>
                     )}
                     {driverDetailMode === 'detailed' && (
                         <h2 className="operation-address">{currentItem.displayAddress || currentItem.address}</h2>
                     )}
                     {currentItem.geocodeMeta?.approximate && (
-                        <p className="operation-approx-note">Pino aproximado (CEP/bairro)</p>
+                        <span className="meta-chip meta-chip-warning">Pino aproximado (CEP/bairro)</span>
                     )}
 
                     <div className="primary-actions-bottom-row">
                         <button
                             type="button"
-                            className="operation-btn operation-btn-success"
+                            className="btn btn-success btn-lg"
                             onClick={() => onMarkDone(currentIdx)}
                         >
-                            Entregue
+                            <Check size={17} /> Entregue
                         </button>
                         <button
                             type="button"
-                            className="operation-btn operation-btn-primary"
+                            className="btn btn-primary btn-lg"
                             onClick={onOpenNavigation}
                         >
-                            <Navigation size={19} /> Maps
+                            <Navigation size={17} /> Maps
                         </button>
                         <button
                             type="button"
-                            className="operation-btn operation-btn-danger"
+                            className="btn btn-danger btn-lg"
                             onClick={() => onRequestFail(currentIdx)}
                         >
-                            Falha
+                            <X size={17} /> Falha
                         </button>
                     </div>
 
                     {canSkip && (
                         <button
                             type="button"
-                            className="operation-btn operation-btn-neutral"
+                            className="btn btn-ghost btn-sm btn-full"
                             onClick={() => onSkipToEnd(currentIdx)}
                         >
-                            <SkipForward size={16} /> Pular para o fim da rota
+                            <SkipForward size={15} /> Pular para o fim da rota
                         </button>
                     )}
 
                     {deliveryCountMode === 'stops' && currentStopInfo?.itemIds?.length > 1 && (
-                        <div className="secondary-actions-row">
+                        <div className="field-grid-2">
                             <button
                                 type="button"
-                                className="operation-btn operation-btn-success"
+                                className="btn btn-outline btn-sm btn-full"
                                 onClick={() => onMarkStopDone(currentStopInfo.itemIds)}
                             >
                                 Entregue parada
                             </button>
                             <button
                                 type="button"
-                                className="operation-btn operation-btn-danger"
+                                className="btn btn-outline btn-sm btn-full btn-danger-soft"
                                 onClick={() => onRequestStopFail(currentStopInfo.itemIds)}
                             >
                                 Falha parada
@@ -111,7 +108,7 @@ const DriverModeOverlay = ({
                 </>
             ) : (
                 <>
-                    <p className="operation-label">CONCLUÍDO</p>
+                    <p className="operation-label">Concluído</p>
                     <h2 className="operation-address">Todas as entregas foram finalizadas.</h2>
                 </>
             )}

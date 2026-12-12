@@ -8,7 +8,7 @@ function ChangeView({ bounds }) {
     useEffect(() => {
         if (bounds && bounds.length > 0) {
             try {
-                map.fitBounds(bounds, { padding: [50, 50] });
+                map.fitBounds(bounds, { padding: [48, 48] });
             } catch (err) {
                 console.warn('Map fitBounds error:', err);
             }
@@ -29,24 +29,23 @@ function EnsureMapResize({ isVisible }) {
         };
 
         const t1 = setTimeout(runInvalidate, 150);
-        const t2 = setTimeout(runInvalidate, 700);
+        const t2 = setTimeout(runInvalidate, 600);
 
-        const onResize = () => runInvalidate();
-        window.addEventListener('resize', onResize);
-        window.addEventListener('orientationchange', onResize);
-        document.addEventListener('visibilitychange', onResize);
+        window.addEventListener('resize', runInvalidate);
+        window.addEventListener('orientationchange', runInvalidate);
+        document.addEventListener('visibilitychange', runInvalidate);
 
         return () => {
             clearTimeout(t1);
             clearTimeout(t2);
-            window.removeEventListener('resize', onResize);
-            window.removeEventListener('orientationchange', onResize);
-            document.removeEventListener('visibilitychange', onResize);
+            window.removeEventListener('resize', runInvalidate);
+            window.removeEventListener('orientationchange', runInvalidate);
+            document.removeEventListener('visibilitychange', runInvalidate);
         };
     }, [map]);
 
     useEffect(() => {
-        if (!isVisible) return;
+        if (!isVisible) return undefined;
         const timer = setTimeout(() => {
             try {
                 map.invalidateSize();
@@ -76,19 +75,64 @@ const TILE_PROVIDERS = [
     }
 ];
 
-const MapView = ({ items, routeGeometry, stopStatuses = {}, nextStopIndex = -1, deliveryCountMode = 'packages', isVisible = true, isDarkMode = false, onUpdateCoords }) => {
+const hasValidCoords = (item) =>
+    Boolean(item?.coords && Number.isFinite(item.coords.lat) && Number.isFinite(item.coords.lon));
+
+const createPinIcon = ({ label, color, size, isNext = false }) => {
+    const ring = isNext
+        ? '0 0 0 5px rgba(217, 119, 6, 0.28), 0 3px 8px rgba(0, 0, 0, 0.32)'
+        : '0 2px 6px rgba(0, 0, 0, 0.28)';
+    return L.divIcon({
+        className: 'custom-div-icon',
+        html: `<div style="background:${color};color:#fff;width:${size}px;height:${size}px;border-radius:999px;display:flex;align-items:center;justify-content:center;font-family:Manrope,system-ui,sans-serif;font-variant-numeric:tabular-nums;font-weight:800;font-size:${isNext ? 13 : 11}px;border:2.5px solid #fff;box-shadow:${ring};">${label}</div>`,
+        iconSize: [size, size],
+        iconAnchor: [size / 2, size / 2]
+    });
+};
+
+const getMarkerColor = (status) => {
+    if (status === 'start' || status === 'done') return '#059669';
+    if (status === 'failed') return '#dc2626';
+    if (status === 'next') return '#d97706';
+    return '#1d4ed8';
+};
+
+const renderPackageCard = (pkg, pkgIdx, stopStatuses, keyPrefix = '') => {
+    const pkgStatus = stopStatuses[String(pkg.id)] || 'pending';
+    const pkgLabel = pkgStatus === 'done' ? 'Entregue' : pkgStatus === 'failed' ? 'Não entregue' : 'Pendente';
+    return (
+        <div key={`${keyPrefix}${pkg.id}`} className="map-popup-pkg">
+            <p className="map-popup-pkg-title tabular-nums">
+                #{pkgIdx + 1}{pkg.trackingCode ? ` · ${pkg.trackingCode}` : ''}
+            </p>
+            <p className="map-popup-pkg-addr">{pkg.displayAddress || pkg.address}</p>
+            {pkg.zipCode && <p className="map-popup-meta tabular-nums">CEP {pkg.zipCode}</p>}
+            {pkg.observation && <p className="map-popup-meta">Ref.: {pkg.observation}</p>}
+            {pkg.geocodeMeta?.approximate && (
+                <p className="map-popup-approx">Pino aproximado — arraste para ajustar</p>
+            )}
+            <p className="map-popup-meta">Status: {pkgLabel}</p>
+        </div>
+    );
+};
+
+const MapView = ({
+    items,
+    routeGeometry,
+    stopStatuses = {},
+    nextStopIndex = -1,
+    deliveryCountMode = 'packages',
+    isVisible = true,
+    isDarkMode = false,
+    onUpdateCoords
+}) => {
     const canDragMarkers = typeof onUpdateCoords === 'function';
     const [providerIdx, setProviderIdx] = useState(0);
     const [hasLoadedTile, setHasLoadedTile] = useState(false);
     const tileErrorCountRef = useRef(0);
 
-    const providers = TILE_PROVIDERS;
-    const activeIdx = providerIdx % providers.length;
-    const provider = providers[activeIdx];
+    const provider = TILE_PROVIDERS[providerIdx % TILE_PROVIDERS.length];
     const providerDisplayName = isDarkMode ? `${provider.name} (Escuro)` : provider.name;
-
-    const hasValidCoords = (item) =>
-        Boolean(item?.coords && Number.isFinite(item.coords.lat) && Number.isFinite(item.coords.lon));
 
     const itemIndexById = useMemo(() => {
         const map = new Map();
@@ -147,7 +191,7 @@ const MapView = ({ items, routeGeometry, stopStatuses = {}, nextStopIndex = -1, 
     const handleCycleProvider = () => {
         tileErrorCountRef.current = 0;
         setHasLoadedTile(false);
-        setProviderIdx((idx) => (idx + 1) % providers.length);
+        setProviderIdx((idx) => (idx + 1) % TILE_PROVIDERS.length);
     };
 
     const handleTileError = () => {
@@ -189,109 +233,74 @@ const MapView = ({ items, routeGeometry, stopStatuses = {}, nextStopIndex = -1, 
                                         onUpdateCoords([items[0].id], { lat: pos.lat, lon: pos.lng });
                                     }
                                 } : undefined}
-                                icon={L.divIcon({
-                                    className: 'custom-div-icon',
-                                    html: '<div style="background-color:#10b981;color:white;width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:12px;border:3px solid #fff;box-shadow:0 3px 6px rgba(0,0,0,0.3);">S</div>',
-                                    iconSize: [30, 30],
-                                    iconAnchor: [15, 15]
-                                })}
+                                icon={createPinIcon({ label: 'S', color: getMarkerColor('start'), size: 28 })}
                             >
                                 <Popup>
-                                    <div style={{ textAlign: 'center' }}>
-                                        <strong style={{ color: '#10b981' }}>INÍCIO</strong>
-                                        <p style={{ margin: '5px 0 0', fontSize: '12px' }}>{items[0].address}</p>
+                                    <div className="map-popup">
+                                        <strong className="map-popup-title" style={{ color: getMarkerColor('start') }}>Partida</strong>
+                                        <p className="map-popup-addr">{items[0].displayAddress || items[0].address}</p>
                                     </div>
                                 </Popup>
                             </Marker>
                         )}
                         {groupedStops.map((stop) => {
-                        const markerColor = stop.status === 'done' ? '#10b981' : stop.status === 'failed' ? '#ef4444' : stop.status === 'next' ? '#f59e0b' : '#2563eb';
-                        const markerSize = stop.status === 'next' ? 38 : 30;
-                        const markerShadow = stop.status === 'next'
-                            ? '0 0 0 6px rgba(245,158,11,0.22), 0 6px 12px rgba(0,0,0,0.35)'
-                            : '0 3px 6px rgba(0,0,0,0.3)';
-                        const pendingPackages = stop.packages.filter((pkg) => (stopStatuses[String(pkg.id)] || 'pending') === 'pending');
-                        return (
-                            <Marker
-                                key={stop.id}
-                                position={[stop.markerItem.coords.lat, stop.markerItem.coords.lon]}
-                                draggable={canDragMarkers}
-                                eventHandlers={canDragMarkers ? {
-                                    dragend: (e) => {
-                                        const pos = e.target.getLatLng();
-                                        onUpdateCoords(stop.packages.map((pkg) => pkg.id), { lat: pos.lat, lon: pos.lng });
-                                    }
-                                } : undefined}
-                                icon={L.divIcon({
-                                    className: 'custom-div-icon',
-                                    html: `<div style="background-color:${markerColor};color:white;width:${markerSize}px;height:${markerSize}px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:13px;border:3px solid #fff;box-shadow:${markerShadow};">${stop.stopOrder}</div>`,
-                                    iconSize: [markerSize, markerSize],
-                                    iconAnchor: [markerSize / 2, markerSize / 2]
-                                })}
-                            >
-                                <Popup>
-                                    <div style={{ minWidth: '240px' }}>
-                                        <strong style={{ color: markerColor }}>
-                                            Parada {stop.stopOrder} · {stop.packages.length} pacote(s)
-                                        </strong>
-                                        <p style={{ margin: '5px 0 8px', fontSize: '12px' }}>{stop.markerItem.address}</p>
-                                        <p style={{ margin: '0 0 6px', fontSize: '11px', color: '#64748b' }}>
-                                            Pendentes agora: {pendingPackages.length}
-                                        </p>
-                                        <div style={{ display: 'grid', gap: '6px', maxHeight: '120px', overflowY: 'auto' }}>
-                                            {(pendingPackages.length ? pendingPackages : stop.packages).map((pkg) => {
-                                                const pkgStatus = stopStatuses[String(pkg.id)] || 'pending';
-                                                const pkgLabel = pkgStatus === 'done' ? 'Entregue' : pkgStatus === 'failed' ? 'Não entregue' : 'Pendente';
-                                                const pkgIdx = itemIndexById.get(String(pkg.id)) ?? -1;
-                                                return (
-                                                    <div key={pkg.id} style={{ border: '1px solid #e5e7eb', borderRadius: '8px', padding: '6px' }}>
-                                                        <p style={{ margin: 0, fontSize: '11px', fontWeight: 700 }}>
-                                                            Pacote #{pkgIdx + 1}{pkg.trackingCode ? ` · ${pkg.trackingCode}` : ''}
-                                                        </p>
-                                                        <p style={{ margin: '2px 0 0', fontSize: '11px' }}>{pkg.displayAddress || pkg.address}</p>
-                                                        {pkg.zipCode && <p style={{ margin: '2px 0 0', fontSize: '10px', color: '#64748b' }}>CEP: {pkg.zipCode}</p>}
-                                                        {pkg.observation && <p style={{ margin: '2px 0 0', fontSize: '10px', color: '#64748b' }}>Ref.: {pkg.observation}</p>}
-                                                        {pkg.geocodeMeta?.approximate && <p style={{ margin: '2px 0 0', fontSize: '10px', fontWeight: 700, color: '#b45309' }}>Pino aproximado — arraste para ajustar</p>}
-                                                        <p style={{ margin: '2px 0 0', fontSize: '10px', color: '#64748b' }}>Status: {pkgLabel}</p>
+                            const markerColor = getMarkerColor(stop.status);
+                            const isNext = stop.status === 'next';
+                            const pendingPackages = stop.packages.filter(
+                                (pkg) => (stopStatuses[String(pkg.id)] || 'pending') === 'pending'
+                            );
+                            return (
+                                <Marker
+                                    key={stop.id}
+                                    position={[stop.markerItem.coords.lat, stop.markerItem.coords.lon]}
+                                    draggable={canDragMarkers}
+                                    eventHandlers={canDragMarkers ? {
+                                        dragend: (e) => {
+                                            const pos = e.target.getLatLng();
+                                            onUpdateCoords(stop.packages.map((pkg) => pkg.id), { lat: pos.lat, lon: pos.lng });
+                                        }
+                                    } : undefined}
+                                    icon={createPinIcon({
+                                        label: stop.stopOrder,
+                                        color: markerColor,
+                                        size: isNext ? 34 : 28,
+                                        isNext
+                                    })}
+                                >
+                                    <Popup>
+                                        <div className="map-popup map-popup-wide">
+                                            <strong className="map-popup-title tabular-nums" style={{ color: markerColor }}>
+                                                Parada {stop.stopOrder} · {stop.packages.length} pacote(s)
+                                            </strong>
+                                            <p className="map-popup-addr">{stop.markerItem.displayAddress || stop.markerItem.address}</p>
+                                            <p className="map-popup-meta tabular-nums">Pendentes: {pendingPackages.length}</p>
+                                            <div className="map-popup-list">
+                                                {(pendingPackages.length ? pendingPackages : stop.packages).map((pkg) =>
+                                                    renderPackageCard(pkg, itemIndexById.get(String(pkg.id)) ?? -1, stopStatuses)
+                                                )}
+                                            </div>
+                                            {pendingPackages.length > 0 && pendingPackages.length < stop.packages.length && (
+                                                <details className="map-popup-details">
+                                                    <summary>Ver todos ({stop.packages.length})</summary>
+                                                    <div className="map-popup-list">
+                                                        {stop.packages.map((pkg) =>
+                                                            renderPackageCard(pkg, itemIndexById.get(String(pkg.id)) ?? -1, stopStatuses, 'all-')
+                                                        )}
                                                     </div>
-                                                );
-                                            })}
+                                                </details>
+                                            )}
                                         </div>
-                                        {pendingPackages.length > 0 && pendingPackages.length < stop.packages.length && (
-                                            <details style={{ marginTop: '8px' }}>
-                                                <summary style={{ cursor: 'pointer', fontSize: '11px', color: '#334155', fontWeight: 700 }}>
-                                                    Ver todos os pacotes
-                                                </summary>
-                                                <div style={{ display: 'grid', gap: '6px', maxHeight: '120px', overflowY: 'auto', marginTop: '6px' }}>
-                                                    {stop.packages.map((pkg) => {
-                                                        const pkgStatus = stopStatuses[String(pkg.id)] || 'pending';
-                                                        const pkgLabel = pkgStatus === 'done' ? 'Entregue' : pkgStatus === 'failed' ? 'Não entregue' : 'Pendente';
-                                                        const pkgIdx = itemIndexById.get(String(pkg.id)) ?? -1;
-                                                        return (
-                                                            <div key={`all-${pkg.id}`} style={{ border: '1px solid #e5e7eb', borderRadius: '8px', padding: '6px' }}>
-                                                                <p style={{ margin: 0, fontSize: '11px', fontWeight: 700 }}>Pacote #{pkgIdx + 1}</p>
-                                                                <p style={{ margin: '2px 0 0', fontSize: '11px' }}>{pkg.address}</p>
-                                                                {pkg.observation && <p style={{ margin: '2px 0 0', fontSize: '10px', color: '#64748b' }}>Ref.: {pkg.observation}</p>}
-                                                                <p style={{ margin: '2px 0 0', fontSize: '10px', color: '#64748b' }}>Status: {pkgLabel}</p>
-                                                            </div>
-                                                        );
-                                                    })}
-                                                </div>
-                                            </details>
-                                        )}
-                                    </div>
-                                </Popup>
-                            </Marker>
-                        );
-                    })}
+                                    </Popup>
+                                </Marker>
+                            );
+                        })}
                     </>
                 ) : (
                     items.map((item, idx) => {
                         if (!hasValidCoords(item)) return null;
-                        const status = idx === 0 ? 'start' : (stopStatuses[String(item.id)] || 'pending');
-                        const isNext = idx === nextStopIndex;
-                        const markerColor = status === 'done' ? '#10b981' : status === 'failed' ? '#ef4444' : isNext ? '#f59e0b' : '#2563eb';
-                        const markerSize = isNext ? 34 : 28;
+                        const status = idx === 0 ? 'start' : (idx === nextStopIndex ? 'next' : (stopStatuses[String(item.id)] || 'pending'));
+                        const isNext = status === 'next';
+                        const markerColor = getMarkerColor(status);
 
                         return (
                             <Marker
@@ -304,29 +313,25 @@ const MapView = ({ items, routeGeometry, stopStatuses = {}, nextStopIndex = -1, 
                                         onUpdateCoords([item.id], { lat: pos.lat, lon: pos.lng });
                                     }
                                 } : undefined}
-                                icon={L.divIcon({
-                                    className: 'custom-div-icon',
-                                    html: `<div style="background-color:${idx === 0 ? '#10b981' : markerColor};color:white;width:${markerSize}px;height:${markerSize}px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:13px;border:3px solid #fff;box-shadow:0 3px 6px rgba(0,0,0,0.3);">${idx + 1}</div>`,
-                                    iconSize: [markerSize, markerSize],
-                                    iconAnchor: [markerSize / 2, markerSize / 2]
+                                icon={createPinIcon({
+                                    label: idx + 1,
+                                    color: markerColor,
+                                    size: isNext ? 34 : 26,
+                                    isNext
                                 })}
                             >
                                 <Popup>
-                                    <div style={{ textAlign: 'center' }}>
-                                        <strong style={{ color: idx === 0 ? '#10b981' : markerColor }}>
-                                            {idx === 0 ? 'INÍCIO' : isNext ? `PRÓXIMA ${idx + 1}` : `ENTREGA ${idx + 1}`}
+                                    <div className="map-popup">
+                                        <strong className="map-popup-title tabular-nums" style={{ color: markerColor }}>
+                                            {idx === 0 ? 'Partida' : isNext ? `Próxima · #${idx + 1}` : `Entrega #${idx + 1}`}
                                         </strong>
                                         {item.trackingCode && (
-                                            <p style={{ margin: '3px 0 0', fontSize: '11px', fontWeight: 700, color: '#475569' }}>{item.trackingCode}</p>
+                                            <p className="map-popup-pkg-title tabular-nums">{item.trackingCode}</p>
                                         )}
-                                        <p style={{ margin: '4px 0 0', fontSize: '12px' }}>{item.displayAddress || item.address}</p>
-                                        {item.zipCode && (
-                                            <p style={{ margin: '2px 0 0', fontSize: '11px', color: '#64748b' }}>CEP {item.zipCode}</p>
-                                        )}
+                                        <p className="map-popup-addr">{item.displayAddress || item.address}</p>
+                                        {item.zipCode && <p className="map-popup-meta tabular-nums">CEP {item.zipCode}</p>}
                                         {item.geocodeMeta?.approximate && (
-                                            <p style={{ margin: '4px 0 0', fontSize: '10px', fontWeight: 700, color: '#b45309' }}>
-                                                Pino aproximado — arraste para ajustar
-                                            </p>
+                                            <p className="map-popup-approx">Pino aproximado — arraste para ajustar</p>
                                         )}
                                     </div>
                                 </Popup>
@@ -337,21 +342,21 @@ const MapView = ({ items, routeGeometry, stopStatuses = {}, nextStopIndex = -1, 
 
                 {polyline && (
                     <>
-                        {/* Base Route Line */}
                         <Polyline
                             positions={polyline}
-                            color="var(--primary)"
-                            weight={6}
-                            opacity={0.3}
+                            color={isDarkMode ? '#0c0f14' : '#ffffff'}
+                            weight={7}
+                            opacity={0.85}
+                            lineCap="round"
+                            lineJoin="round"
                         />
-                        {/* Animated Flow Line */}
                         <Polyline
                             positions={polyline}
-                            color="var(--primary)"
-                            weight={5}
-                            opacity={0.8}
-                            dashArray="1, 15"
-                            className="leaflet-ant-path"
+                            color={isDarkMode ? '#60a5fa' : '#1d4ed8'}
+                            weight={4}
+                            opacity={0.95}
+                            lineCap="round"
+                            lineJoin="round"
                         />
                     </>
                 )}
@@ -361,7 +366,7 @@ const MapView = ({ items, routeGeometry, stopStatuses = {}, nextStopIndex = -1, 
 
             {items.length === 0 && (
                 <div className="map-overlay-card map-overlay-empty">
-                    <p>Aguardando endereços da planilha...</p>
+                    <p>O trajeto aparecerá aqui após importar a planilha.</p>
                 </div>
             )}
 
@@ -377,12 +382,8 @@ const MapView = ({ items, routeGeometry, stopStatuses = {}, nextStopIndex = -1, 
 
             {!hasLoadedTile && (
                 <div className="map-overlay-card map-overlay-warning">
-                    <p>Carregando mapa. Se travar, toque em &quot;Trocar mapa&quot;.</p>
-                    <button
-                        type="button"
-                        className="map-overlay-button"
-                        onClick={handleCycleProvider}
-                    >
+                    <p>Carregando mapa...</p>
+                    <button type="button" className="chip-btn" onClick={handleCycleProvider}>
                         Trocar mapa
                     </button>
                 </div>

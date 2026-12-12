@@ -1,9 +1,9 @@
-import React, { useState } from 'react';
-import { SlidersHorizontal, X } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { X } from 'lucide-react';
 import Button from '../ui/Button';
 
 const MAPPER_FIELDS = [
-    { key: 'address', label: 'Endereço / Logradouro *', required: true },
+    { key: 'address', label: 'Endereço / Logradouro *' },
     { key: 'number', label: 'Número' },
     { key: 'neighborhood', label: 'Bairro' },
     { key: 'city', label: 'Cidade' },
@@ -19,15 +19,20 @@ const MAPPER_FIELDS = [
 const ColumnMapperModal = ({ inspection, onApply, onCancel }) => {
     const [mapping, setMapping] = useState(() => ({ ...(inspection?.suggestedMapping || {}) }));
 
+    useEffect(() => {
+        if (!inspection) return undefined;
+        const onKeyDown = (e) => {
+            if (e.key === 'Escape') onCancel();
+        };
+        window.addEventListener('keydown', onKeyDown);
+        return () => window.removeEventListener('keydown', onKeyDown);
+    }, [inspection, onCancel]);
+
     if (!inspection) return null;
 
     const headers = inspection.headers || [];
     const sampleRow = inspection.sampleRows?.[0] || {};
     const canConfirm = Boolean(mapping.address);
-
-    const handleChange = (fieldKey, columnName) => {
-        setMapping((prev) => ({ ...prev, [fieldKey]: columnName }));
-    };
 
     const handleSubmit = (e) => {
         e.preventDefault();
@@ -36,18 +41,27 @@ const ColumnMapperModal = ({ inspection, onApply, onCancel }) => {
     };
 
     return (
-        <div className="sheet-backdrop" role="dialog" aria-modal="true" aria-label="Mapear colunas da planilha">
+        <div
+            className="sheet-backdrop"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Mapear colunas da planilha"
+            onClick={(e) => {
+                if (e.target === e.currentTarget) onCancel();
+            }}
+        >
             <div className="sheet-modal sheet-modal-lg">
+                <div className="sheet-handle" aria-hidden="true" />
                 <div className="sheet-modal-head">
-                    <span className="sheet-modal-title">
-                        <SlidersHorizontal size={17} /> Mapear colunas ({inspection.totalRows || 0} linhas)
-                    </span>
+                    <h3 className="sheet-modal-title">
+                        Mapear colunas <span className="sheet-count tabular-nums">{inspection.totalRows || 0} linhas</span>
+                    </h3>
                     <button type="button" className="sheet-close-btn" onClick={onCancel} aria-label="Fechar">
-                        <X size={18} />
+                        <X size={16} />
                     </button>
                 </div>
-                <p className="clean-muted sheet-modal-subtitle">
-                    Associe as colunas da sua planilha aos campos do RotaBoa. Apenas Endereço é obrigatório.
+                <p className="sheet-modal-subtitle">
+                    Associe as colunas da planilha aos campos do RotaBoa. Apenas endereço é obrigatório.
                 </p>
 
                 <form onSubmit={handleSubmit}>
@@ -56,26 +70,27 @@ const ColumnMapperModal = ({ inspection, onApply, onCancel }) => {
                             const selected = mapping[field.key] || '';
                             const sampleVal = selected ? String(sampleRow[selected] ?? '').trim() : '';
                             return (
-                                <label key={field.key} className="mapper-row">
-                                    <span className="config-label">{field.label}</span>
+                                <label key={field.key} className="field-group">
+                                    <span className="field-label">{field.label}</span>
                                     <select
+                                        className="field-control"
                                         value={selected}
-                                        onChange={(e) => handleChange(field.key, e.target.value)}
+                                        onChange={(e) => setMapping((prev) => ({ ...prev, [field.key]: e.target.value }))}
                                     >
-                                        <option value="">-- Não usar --</option>
+                                        <option value="">Não usar</option>
                                         {headers.map((header) => (
                                             <option key={header} value={header}>{header}</option>
                                         ))}
                                     </select>
                                     {sampleVal && (
-                                        <span className="clean-muted mapper-sample">Ex.: {sampleVal.slice(0, 60)}</span>
+                                        <span className="field-hint mapper-sample">Ex.: {sampleVal.slice(0, 65)}</span>
                                     )}
                                 </label>
                             );
                         })}
                     </div>
 
-                    <div className="secondary-actions-row mapper-actions">
+                    <div className="field-grid-2 mapper-actions">
                         <Button type="button" variant="outline" size="sm" fullWidth onClick={onCancel}>
                             Cancelar
                         </Button>

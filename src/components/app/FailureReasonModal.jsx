@@ -1,10 +1,19 @@
-import React, { useState } from 'react';
-import { AlertTriangle, X } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { X } from 'lucide-react';
 import Button from '../ui/Button';
 import { FAILURE_REASONS } from '../../utils/navigation';
 
 const FailureReasonModal = ({ target, onConfirm, onCancel }) => {
     const [customReason, setCustomReason] = useState('');
+
+    useEffect(() => {
+        if (!target) return undefined;
+        const onKeyDown = (e) => {
+            if (e.key === 'Escape') onCancel();
+        };
+        window.addEventListener('keydown', onKeyDown);
+        return () => window.removeEventListener('keydown', onKeyDown);
+    }, [target, onCancel]);
 
     if (!target) return null;
 
@@ -20,18 +29,25 @@ const FailureReasonModal = ({ target, onConfirm, onCancel }) => {
     };
 
     return (
-        <div className="sheet-backdrop" role="dialog" aria-modal="true" aria-label="Motivo da não entrega">
+        <div
+            className="sheet-backdrop"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Motivo da não entrega"
+            onClick={(e) => {
+                if (e.target === e.currentTarget) onCancel();
+            }}
+        >
             <div className="sheet-modal">
+                <div className="sheet-handle" aria-hidden="true" />
                 <div className="sheet-modal-head">
-                    <span className="sheet-modal-title">
-                        <AlertTriangle size={17} /> Motivo da não entrega
-                    </span>
+                    <h3 className="sheet-modal-title">Motivo da não entrega</h3>
                     <button type="button" className="sheet-close-btn" onClick={onCancel} aria-label="Cancelar">
-                        <X size={18} />
+                        <X size={16} />
                     </button>
                 </div>
                 {target.address && (
-                    <p className="clean-muted sheet-modal-subtitle">{target.address}</p>
+                    <p className="sheet-modal-subtitle">{target.address}</p>
                 )}
 
                 <div className="reason-chip-grid">
@@ -50,12 +66,13 @@ const FailureReasonModal = ({ target, onConfirm, onCancel }) => {
                 <form onSubmit={handleCustomSubmit} className="reason-custom-form">
                     <input
                         type="text"
+                        className="field-control"
                         value={customReason}
                         onChange={(e) => setCustomReason(e.target.value)}
-                        placeholder="Outro motivo (opcional)..."
+                        placeholder="Outro motivo (opcional)"
                         maxLength={120}
                     />
-                    <div className="secondary-actions-row">
+                    <div className="field-grid-2">
                         <Button type="button" variant="outline" size="sm" fullWidth onClick={() => handleQuickPick('')}>
                             Sem motivo
                         </Button>

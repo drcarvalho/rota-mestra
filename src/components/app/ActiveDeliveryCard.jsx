@@ -1,5 +1,5 @@
 import React from 'react';
-import { Navigation, SkipForward } from 'lucide-react';
+import { Check, CheckCircle2, Copy, Maximize2, Navigation, SkipForward, X } from 'lucide-react';
 import Button from '../ui/Button';
 
 const ActiveDeliveryCard = ({
@@ -7,99 +7,153 @@ const ActiveDeliveryCard = ({
     currentIdx,
     deliveryStats,
     deliveryProgressPercent,
+    optimizedKm,
+    optimizedMin,
     routeObjectiveLabel,
     upcomingStops,
     isMobile,
     onMarkDone,
     onRequestFail,
     onSkipToEnd,
+    onCopyText,
     onOpenDriverMode,
     onOpenNavigation
 }) => {
     const canSkip = deliveryStats.pending > 1 && currentIdx > 0;
+    const resolvedCount = deliveryStats.done + deliveryStats.failed;
+    const nextQueue = upcomingStops.filter(({ idx }) => idx !== currentIdx).slice(0, 3);
 
     return (
         <>
-            {!currentItem && (
-                <div className="bento-card clean-next-stop-card">
-                    <p className="finished-title">Operação concluída</p>
-                    <p className="finished-subtitle">Todas as entregas foram finalizadas.</p>
-                    <div className="quick-overview-grid finished-grid">
-                        <span>Prioridade: <b>{routeObjectiveLabel}</b></span>
-                        <span>Concluídas: <b>{deliveryStats.done}</b></span>
-                        <span>Não concluídas: <b>{deliveryStats.failed}</b></span>
-                    </div>
+            <div className="metric-strip metric-strip-3" aria-label="Resumo da rota ativa">
+                <div className="metric-cell">
+                    <span className="metric-value tabular-nums">
+                        {optimizedKm !== null ? `${optimizedKm.toFixed(1)} km` : '--'}
+                    </span>
+                    <span className="metric-label">Distância</span>
                 </div>
-            )}
+                <div className="metric-cell">
+                    <span className="metric-value tabular-nums">
+                        {optimizedMin !== null ? `${optimizedMin} min` : '--'}
+                    </span>
+                    <span className="metric-label">Estimado</span>
+                </div>
+                <div className="metric-cell">
+                    <span className="metric-value tabular-nums">
+                        {deliveryStats.done}/{deliveryStats.total}
+                    </span>
+                    <span className="metric-label">Entregues</span>
+                </div>
+            </div>
 
-            {currentItem && (
-                <div className="bento-card clean-next-stop-card">
-                    <div className="next-stop-head">
-                        <p className="config-label">
-                            Próxima entrega · {deliveryStats.done + deliveryStats.failed + 1}/{deliveryStats.total}
-                        </p>
-                        <p className="next-stop-percent">{deliveryProgressPercent}%</p>
+            {!currentItem ? (
+                <section className="card finished-card">
+                    <div className="finished-icon" aria-hidden="true">
+                        <CheckCircle2 size={24} />
                     </div>
-                    <div className="progress-bar-track next-stop-track">
-                        <div className="progress-bar-fill next-stop-fill" style={{ width: `${deliveryProgressPercent}%` }} />
+                    <h2 className="panel-heading">Rota concluída</h2>
+                    <p className="clean-muted">
+                        Todas as entregas foram finalizadas ({routeObjectiveLabel.toLowerCase()}).
+                    </p>
+                    <div className="metric-strip metric-strip-2">
+                        <div className="metric-cell">
+                            <span className="metric-value metric-value-success tabular-nums">{deliveryStats.done}</span>
+                            <span className="metric-label">Concluídas</span>
+                        </div>
+                        <div className="metric-cell">
+                            <span className="metric-value metric-value-danger tabular-nums">{deliveryStats.failed}</span>
+                            <span className="metric-label">Não entregues</span>
+                        </div>
                     </div>
-                    {(currentItem.trackingCode || currentItem.geocodeMeta?.approximate) && (
-                        <p className="clean-muted next-stop-tracking">
-                            {[
-                                currentItem.trackingCode,
-                                currentItem.zipCode ? `CEP ${currentItem.zipCode}` : '',
-                                currentItem.geocodeMeta?.approximate ? 'Pino aproximado' : ''
-                            ].filter(Boolean).join(' · ')}
-                        </p>
+                </section>
+            ) : (
+                <section className="card active-stop-card">
+                    <div className="active-stop-head">
+                        <span className="active-stop-eyebrow tabular-nums">
+                            Próxima entrega · {resolvedCount + 1} de {deliveryStats.total}
+                        </span>
+                        <span className="active-stop-pct tabular-nums">{deliveryProgressPercent}%</span>
+                    </div>
+
+                    <div className="progress-track" role="progressbar" aria-valuenow={deliveryProgressPercent} aria-valuemin={0} aria-valuemax={100}>
+                        <div className="progress-fill progress-fill-success" style={{ width: `${deliveryProgressPercent}%` }} />
+                    </div>
+
+                    {(currentItem.trackingCode || currentItem.zipCode || currentItem.geocodeMeta?.approximate) && (
+                        <div className="meta-chip-row">
+                            {currentItem.trackingCode && (
+                                <button
+                                    type="button"
+                                    className="code-chip tabular-nums"
+                                    onClick={() => onCopyText(currentItem.trackingCode, 'Código copiado.')}
+                                    title="Copiar código"
+                                >
+                                    <span>{currentItem.trackingCode}</span>
+                                    <Copy size={11} aria-hidden="true" />
+                                </button>
+                            )}
+                            {currentItem.zipCode && (
+                                <span className="meta-chip tabular-nums">CEP {currentItem.zipCode}</span>
+                            )}
+                            {currentItem.geocodeMeta?.approximate && (
+                                <span className="meta-chip meta-chip-warning">Pino aproximado</span>
+                            )}
+                        </div>
                     )}
-                    <p className="next-stop-address">{currentItem.displayAddress || currentItem.address}</p>
+
+                    <h2 className="next-stop-address">
+                        {currentItem.displayAddress || currentItem.address}
+                    </h2>
+
                     {currentItem.observation && (
-                        <p className="clean-muted next-stop-ref">
-                            Referência: {currentItem.observation}
+                        <p className="stop-reference-box">
+                            <span>Ref.:</span> {currentItem.observation}
                         </p>
                     )}
-                    <div className="delivery-action-grid next-stop-actions">
-                        <div className="secondary-actions-row secondary-actions-row-strong">
+
+                    <div className="active-stop-actions">
+                        <div className={isMobile ? 'field-grid-2' : ''}>
+                            <Button variant="primary" size="lg" fullWidth onClick={onOpenNavigation}>
+                                <Navigation size={16} /> Google Maps
+                            </Button>
+                            {isMobile && (
+                                <Button variant="outline" size="lg" fullWidth onClick={onOpenDriverMode}>
+                                    <Maximize2 size={15} /> Modo mapa
+                                </Button>
+                            )}
+                        </div>
+
+                        <div className="field-grid-2">
                             <Button
                                 variant="success"
-                                className="action-btn action-btn-success action-btn-status"
+                                size="lg"
+                                fullWidth
                                 onClick={() => onMarkDone(currentIdx)}
                             >
-                                Entregue
+                                <Check size={17} /> Entregue
                             </Button>
                             <Button
                                 variant="danger"
-                                className="action-btn action-btn-danger action-btn-status"
+                                size="lg"
+                                fullWidth
                                 onClick={() => onRequestFail(currentIdx)}
                             >
-                                Não entregue
+                                <X size={17} /> Não entregue
                             </Button>
                         </div>
-                        <div className={canSkip ? 'secondary-actions-row' : ''}>
-                            {isMobile ? (
-                                <Button
-                                    variant="primary"
-                                    size="sm"
-                                    fullWidth
-                                    className="action-btn action-btn-driver"
-                                    onClick={onOpenDriverMode}
-                                >
-                                    <Navigation size={15} /> Modo motorista
-                                </Button>
-                            ) : (
-                                <Button
-                                    variant="outline"
-                                    size="sm"
-                                    fullWidth
-                                    className="action-btn action-btn-maps action-btn-maps-secondary"
-                                    onClick={onOpenNavigation}
-                                >
-                                    <Navigation size={15} /> Google Maps
-                                </Button>
-                            )}
+
+                        <div className={canSkip ? 'utility-action-row' : ''}>
+                            <Button
+                                variant="ghost"
+                                size="sm"
+                                fullWidth
+                                onClick={() => onCopyText(currentItem.address, 'Endereço copiado.')}
+                            >
+                                <Copy size={14} /> Copiar endereço
+                            </Button>
                             {canSkip && (
                                 <Button
-                                    variant="outline"
+                                    variant="ghost"
                                     size="sm"
                                     fullWidth
                                     className="btn-skip"
@@ -110,27 +164,31 @@ const ActiveDeliveryCard = ({
                             )}
                         </div>
                     </div>
-                </div>
+                </section>
             )}
 
-            {upcomingStops.length > 0 && (
-                <div className="bento-card upcoming-card">
-                    <p className="config-label upcoming-title">Próximas etapas</p>
-                    <div className="upcoming-list">
-                        {upcomingStops.map(({ item, idx }, position) => (
-                            <div key={`upcoming-${item.id}`} className="upcoming-item">
-                                <p className="upcoming-item-label">
-                                    {position === 0 ? `Agora · Entrega ${idx + 1}` : `Depois · Entrega ${idx + 1}`}
-                                    {item.trackingCode ? ` · ${item.trackingCode}` : ''}
-                                </p>
-                                <p className="upcoming-item-address">{item.displayAddress || item.address}</p>
-                                {item.observation && (
-                                    <p className="clean-muted upcoming-item-ref">Ref.: {item.observation}</p>
-                                )}
-                            </div>
-                        ))}
+            {nextQueue.length > 0 && (
+                <section className="card upcoming-card">
+                    <div className="upcoming-head">
+                        <h3 className="settings-group-label">Na sequência</h3>
+                        <span className="clean-muted tabular-nums">+{deliveryStats.pending - 1} restante(s)</span>
                     </div>
-                </div>
+                    <ol className="upcoming-list">
+                        {nextQueue.map(({ item, idx }) => (
+                            <li key={`upcoming-${item.id}`} className="upcoming-item">
+                                <span className="upcoming-index tabular-nums">{idx + 1}</span>
+                                <div className="upcoming-copy">
+                                    <p className="upcoming-item-address">{item.displayAddress || item.address}</p>
+                                    {(item.trackingCode || item.observation) && (
+                                        <p className="upcoming-item-meta tabular-nums">
+                                            {[item.trackingCode, item.observation ? `Ref.: ${item.observation}` : ''].filter(Boolean).join(' · ')}
+                                        </p>
+                                    )}
+                                </div>
+                            </li>
+                        ))}
+                    </ol>
+                </section>
             )}
         </>
     );

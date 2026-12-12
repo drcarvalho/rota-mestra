@@ -1,5 +1,8 @@
 import React from 'react';
-import { Crosshair, SlidersHorizontal, Zap } from 'lucide-react';
+import {
+    AlertCircle, ChevronDown, ChevronUp, Crosshair,
+    SlidersHorizontal, Upload, Zap
+} from 'lucide-react';
 import Button from '../ui/Button';
 
 const PlannerPanel = ({
@@ -35,83 +38,108 @@ const PlannerPanel = ({
     const hasGpsOrigin = items.some((item) => String(item.id) === 'gps-origin');
 
     return (
-        <div className="animate-slide-up panel-stack">
-            <div className="bento-card">
-                <h3 className="planner-title">Montar rota</h3>
-                <div className="import-ready-pill">
-                    {importStats.isSpx ? 'Planilha Shopee (SPX) detectada' : 'Planilha validada e pronta para otimização'}
+        <div className="animate-fade-in panel-stack">
+            <section className="card planner-card">
+                <div className="card-head-row">
+                    <div>
+                        <span className="eyebrow-tag eyebrow-tag-success">
+                            {importStats.isSpx ? 'Planilha Shopee (SPX) detectada' : 'Planilha pronta'}
+                        </span>
+                        <h2 className="panel-heading">Configurar rota</h2>
+                        {detectedCity && (
+                            <p className="clean-muted">Região principal: {detectedCity}</p>
+                        )}
+                    </div>
+                    <Button variant="ghost" size="sm" onClick={onResetWorkspace} title="Trocar planilha">
+                        <Upload size={14} /> Trocar
+                    </Button>
                 </div>
-                <p className="clean-muted planner-meta">
-                    {routeCountLabel} · {importStats.withCoords} com coordenadas · {importStats.pendingGeocode} para geocodificar
-                </p>
+
+                <div className="metric-strip metric-strip-3" aria-label="Resumo da importação">
+                    <div className="metric-cell">
+                        <span className="metric-value tabular-nums">{routeCountLabel.split(' ')[0]}</span>
+                        <span className="metric-label">{routeCountLabel.split(' ').slice(1).join(' ') || 'itens'}</span>
+                    </div>
+                    <div className="metric-cell">
+                        <span className="metric-value tabular-nums">{importStats.withCoords}</span>
+                        <span className="metric-label">Com GPS</span>
+                    </div>
+                    <div className="metric-cell">
+                        <span className="metric-value tabular-nums">{importStats.pendingGeocode}</span>
+                        <span className="metric-label">A localizar</span>
+                    </div>
+                </div>
+
                 {importStats.withoutNumber > 0 && (
-                    <p className="clean-muted planner-meta">
-                        {importStats.withoutNumber} sem número (precisão por rua/CEP)
-                        {importStats.specialZips > 0 ? ` · ${importStats.specialZips} CEP(s) especial(is)` : ''}
-                    </p>
+                    <div className="inline-notice inline-notice-warning">
+                        <AlertCircle size={15} className="inline-notice-icon" aria-hidden="true" />
+                        <p className="tabular-nums">
+                            {importStats.withoutNumber} sem número (localização por rua ou CEP)
+                            {importStats.specialZips > 0 ? ` · ${importStats.specialZips} CEP(s) especial(is)` : ''}.
+                        </p>
+                    </div>
                 )}
-                {detectedCity && <p className="clean-muted planner-city">Região principal: {detectedCity}</p>}
 
                 <Button
                     variant="outline"
                     size="sm"
                     fullWidth
-                    className="gps-origin-btn"
+                    className={`gps-origin-btn ${hasGpsOrigin ? 'gps-origin-btn-active' : ''}`}
                     onClick={onUseGpsStart}
                     disabled={isLocatingGps}
                 >
                     <Crosshair size={15} />
                     {isLocatingGps
-                        ? 'Obtendo localização GPS...'
+                        ? 'Obtendo localização...'
                         : hasGpsOrigin
                             ? 'Atualizar partida pelo meu GPS'
                             : 'Usar meu GPS como partida'}
                 </Button>
 
-                <div className="planner-quick-actions">
-                    <Button variant="outline" size="sm" fullWidth onClick={onToggleAdvancedConfig}>
-                        {showAdvancedConfig ? 'Ocultar avançado' : 'Avançado'}
-                    </Button>
-                    <Button variant="outline" size="sm" fullWidth onClick={onResetWorkspace}>
-                        Trocar planilha
-                    </Button>
-                </div>
-
-                {canMapColumns && (
-                    <Button
-                        variant="outline"
-                        size="sm"
-                        fullWidth
-                        className="mapper-trigger-btn"
-                        onClick={onOpenColumnMapper}
-                    >
-                        <SlidersHorizontal size={14} /> Mapear colunas manualmente
-                    </Button>
-                )}
-
                 <div className="planner-form-grid">
-                    <div className="config-option">
-                        <span className="config-label">Priorizar</span>
-                        <select value={optimizeBy} onChange={(e) => onChangeOptimizeBy(e.target.value)}>
+                    <label className="field-group">
+                        <span className="field-label">Priorizar</span>
+                        <select
+                            className="field-control"
+                            value={optimizeBy}
+                            onChange={(e) => onChangeOptimizeBy(e.target.value)}
+                        >
                             <option value="distance">Menor distância</option>
                             <option value="duration">Menor tempo</option>
                         </select>
-                    </div>
-                    <div className="config-option">
-                        <span className="config-label">Final da rota</span>
+                    </label>
+
+                    <label className="field-group">
+                        <span className="field-label">Final da rota</span>
                         <select
+                            className="field-control"
                             value={roundTrip ? 'roundtrip' : 'oneway'}
                             onChange={(e) => onChangeRoundTrip(e.target.value === 'roundtrip')}
                         >
                             <option value="oneway">Terminar na última entrega</option>
                             <option value="roundtrip">Voltar ao ponto de partida (ida e volta)</option>
                         </select>
-                    </div>
+                    </label>
+
+                    <button
+                        type="button"
+                        className="disclosure-row"
+                        onClick={onToggleAdvancedConfig}
+                        aria-expanded={showAdvancedConfig}
+                    >
+                        <span>Opções avançadas</span>
+                        {showAdvancedConfig ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+                    </button>
+
                     {showAdvancedConfig && (
-                        <>
-                            <div className="config-option">
-                                <span className="config-label">Iniciar em</span>
-                                <select value={startPointId ?? ''} onChange={(e) => onChangeStartPointId(e.target.value)}>
+                        <div className="advanced-box">
+                            <label className="field-group">
+                                <span className="field-label">Iniciar em</span>
+                                <select
+                                    className="field-control"
+                                    value={startPointId ?? ''}
+                                    onChange={(e) => onChangeStartPointId(e.target.value)}
+                                >
                                     <option value="">Automático (mais eficiente)</option>
                                     {items.map((it, i) => (
                                         <option key={it.id} value={it.id}>
@@ -119,73 +147,86 @@ const PlannerPanel = ({
                                         </option>
                                     ))}
                                 </select>
-                            </div>
-                            <div className="config-option">
-                                <span className="config-label">Perfil</span>
-                                <select value={routeProfile} onChange={(e) => onChangeRouteProfile(e.target.value)}>
+                            </label>
+
+                            <label className="field-group">
+                                <span className="field-label">Perfil de operação</span>
+                                <select
+                                    className="field-control"
+                                    value={routeProfile}
+                                    onChange={(e) => onChangeRouteProfile(e.target.value)}
+                                >
                                     <option value="neutral">Padrão</option>
                                     <option value="shopee">Shopee</option>
                                     <option value="mercado_livre">Mercado Livre</option>
                                 </select>
-                            </div>
-                            <div className="config-option">
-                                <span className="config-label">Reotimização contínua</span>
+                            </label>
+
+                            <label className="field-group">
+                                <span className="field-label">Reotimização automática</span>
                                 <select
+                                    className="field-control"
                                     value={autoReoptimize ? 'on' : 'off'}
                                     onChange={(e) => onChangeAutoReoptimize(e.target.value === 'on')}
                                 >
-                                    <option value="on">Ativada (recomendada)</option>
+                                    <option value="on">Ativada</option>
                                     <option value="off">Desativada</option>
                                 </select>
-                            </div>
-                        </>
+                            </label>
+
+                            {canMapColumns && (
+                                <Button variant="outline" size="sm" fullWidth onClick={onOpenColumnMapper}>
+                                    <SlidersHorizontal size={14} /> Mapear colunas manualmente
+                                </Button>
+                            )}
+                        </div>
                     )}
-                    <Button variant="p" fullWidth size="lg" className="sticky-optimize-btn" onClick={onStartOptimization}>
-                        <Zap size={19} fill="white" /> Otimizar rota
-                    </Button>
+
+                    <div className="sticky-cta-bar">
+                        <Button variant="primary" fullWidth size="lg" onClick={onStartOptimization}>
+                            <Zap size={17} /> Otimizar rota
+                        </Button>
+                    </div>
                 </div>
 
                 {geocodeIssues.length > 0 && (
                     <div className="geocode-issues-card">
-                        <p className="config-label">Endereços não localizados ({geocodeIssues.length})</p>
-                        <p className="clean-muted geocode-issues-subtitle">
-                            Ajuste os campos abaixo e execute a otimização novamente.
-                        </p>
+                        <div className="geocode-issues-head">
+                            <p className="field-label">Não localizados ({geocodeIssues.length})</p>
+                            <p className="field-hint">
+                                Corrija o texto abaixo e toque em Otimizar rota novamente.
+                            </p>
+                        </div>
                         <div className="geocode-issues-list">
                             {geocodeIssues.map((issue) => (
                                 <div key={`issue-${issue.id}`} className="geocode-issue-item">
                                     {issue.trackingCode && (
-                                        <span className="clean-muted issue-tracking-code">{issue.trackingCode}</span>
+                                        <span className="code-tag tabular-nums">{issue.trackingCode}</span>
                                     )}
                                     <input
+                                        className="field-control"
                                         value={geocodeIssueEdits[String(issue.id)] ?? issue.address}
                                         onChange={(e) => onChangeIssueEdit(String(issue.id), e.target.value)}
                                         placeholder="Corrija o endereço"
                                     />
-                                    {issue.observation && <p className="clean-muted">Ref.: {issue.observation}</p>}
+                                    {issue.observation && <p className="field-hint">Ref.: {issue.observation}</p>}
                                 </div>
                             ))}
                         </div>
-                        <div className="geocode-issues-actions">
+                        <div className="field-grid-2">
                             <Button variant="outline" size="sm" fullWidth onClick={onApplyGeocodeIssueEdits}>
                                 Aplicar correções
                             </Button>
-                            <Button variant="outline" size="sm" fullWidth onClick={onClearGeocodeIssues}>
-                                Limpar pendências
-                            </Button>
-                            <Button
-                                variant="outline"
-                                size="sm"
-                                fullWidth
-                                style={{ gridColumn: '1 / -1' }}
-                                onClick={onExportDiagnosticExcel}
-                            >
-                                Exportar Excel (.xlsx)
+                            <Button variant="ghost" size="sm" fullWidth onClick={onClearGeocodeIssues}>
+                                Dispensar
                             </Button>
                         </div>
+                        <Button variant="outline" size="sm" fullWidth onClick={onExportDiagnosticExcel}>
+                            Exportar Excel (.xlsx)
+                        </Button>
                     </div>
                 )}
-            </div>
+            </section>
         </div>
     );
 };
