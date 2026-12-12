@@ -7,6 +7,7 @@ const VARIANT_MAP = {
     outline: 'btn-outline',
     o: 'btn-outline',
     danger: 'btn-danger',
+    'danger-soft': 'btn-danger-soft',
     ghost: 'btn-ghost'
 };
 

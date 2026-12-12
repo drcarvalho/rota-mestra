@@ -3,7 +3,7 @@ import {
   Play, RefreshCw, Navigation, Crosshair, Map as MapIcon,
   Truck, LayoutGrid, Settings as SettingsIcon, History,
   Sun, Moon, Check, RotateCcw,
-  ChevronDown, ChevronUp, Bookmark, List, BarChart2, Clock
+  ChevronDown, ChevronUp, ChevronRight, Bookmark, List, BarChart2, Clock
 } from 'lucide-react';
 
 import { parseFile, inspectFileColumns } from './utils/fileParser';
@@ -978,38 +978,38 @@ function App() {
           <div className="panel-scroll">
             {activeTab === 'optimizer' && (
               <div className="panel-stack">
-                <ol className="workflow-steps no-print" aria-label="Etapas do processo">
-                  {WORKFLOW_STEPS.map(({ step, label }) => {
-                    const state = step < currentStep ? 'done' : step === currentStep ? 'active' : 'todo';
-                    const canReturnToStep1 = step === 1 && items.length > 0 && !isProcessing;
-                    const canReturnToStep2 = step === 2 && status === 'ready' && !isProcessing;
-                    const isInteractive = canReturnToStep1 || canReturnToStep2;
-                    return (
-                      <li key={step} className={`workflow-step workflow-step-${state}`}>
-                        {isInteractive ? (
-                          <button
-                            type="button"
-                            className="workflow-step-btn"
-                            onClick={() => (canReturnToStep1 ? resetWorkspace() : setStatus('idle'))}
-                            title={canReturnToStep1 ? 'Trocar planilha' : 'Voltar para configurar rota'}
-                          >
-                            <span className="workflow-step-num tabular-nums">
-                              {state === 'done' ? <Check size={11} /> : step}
-                            </span>
-                            <span>{label}</span>
-                          </button>
-                        ) : (
-                          <div className="workflow-step-static">
-                            <span className="workflow-step-num tabular-nums">
-                              {state === 'done' ? <Check size={11} /> : step}
-                            </span>
-                            <span>{label}</span>
-                          </div>
-                        )}
-                      </li>
-                    );
-                  })}
-                </ol>
+                {status !== 'ready' && (
+                  <ol className="workflow-steps no-print" aria-label="Etapas do processo">
+                    {WORKFLOW_STEPS.map(({ step, label }) => {
+                      const state = step < currentStep ? 'done' : step === currentStep ? 'active' : 'todo';
+                      const canReturnToStep1 = step === 1 && items.length > 0 && !isProcessing;
+                      return (
+                        <li key={step} className={`workflow-step workflow-step-${state}`}>
+                          {canReturnToStep1 ? (
+                            <button
+                              type="button"
+                              className="workflow-step-btn"
+                              onClick={resetWorkspace}
+                              title="Trocar planilha"
+                            >
+                              <span className="workflow-step-num tabular-nums">
+                                {state === 'done' ? <Check size={11} /> : step}
+                              </span>
+                              <span>{label}</span>
+                            </button>
+                          ) : (
+                            <div className="workflow-step-static">
+                              <span className="workflow-step-num tabular-nums">
+                                {state === 'done' ? <Check size={11} /> : step}
+                              </span>
+                              <span>{label}</span>
+                            </div>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ol>
+                )}
 
                 {status === 'idle' && items.length === 0 && (
                   <section className="animate-fade-in onboarding-stack">
@@ -1036,8 +1036,11 @@ function App() {
                         className="last-route-shortcut"
                         onClick={() => loadHistoryEntry(routeHistory[0])}
                       >
-                        <Clock size={14} aria-hidden="true" />
-                        <span>Reabrir: <strong>{routeHistory[0].title}</strong></span>
+                        <span className="last-route-copy">
+                          <Clock size={15} aria-hidden="true" style={{ flexShrink: 0 }} />
+                          <span>Reabrir: <strong>{routeHistory[0].title}</strong></span>
+                        </span>
+                        <ChevronRight size={15} aria-hidden="true" style={{ flexShrink: 0 }} />
                       </button>
                     )}
                   </section>
@@ -1136,8 +1139,13 @@ function App() {
                           routeObjectiveLabel={routeObjectiveLabel}
                           upcomingStops={upcomingStops}
                           isMobile={isMobile}
+                          deliveryCountMode={deliveryCountMode}
+                          currentStopInfo={currentStopInfo}
+                          currentStopProgress={currentStopProgress}
                           onMarkDone={(idx) => markStatus(idx, 'done')}
                           onRequestFail={requestFailItem}
+                          onMarkStopDone={(itemIds) => markStopByItemIds(itemIds, 'done')}
+                          onRequestStopFail={requestFailStop}
                           onSkipToEnd={handleSkipToEnd}
                           onCopyText={handleCopyText}
                           onOpenDriverMode={() => { setOperationMode(true); setMobileView('map'); }}
@@ -1146,6 +1154,7 @@ function App() {
                           onOpenWaze={openCurrentWaze}
                           pendingMapsBlocks={pendingMapsBlocks}
                           onOpenMapBlock={(url) => window.open(url, '_blank', 'noopener,noreferrer')}
+                          onOpenStopList={() => { setShowMoreTools(true); setShowStopList(true); }}
                           onExportExcel={handleExportDiagnosticExcel}
                           onSaveHistory={saveCurrentRoute}
                           onResetWorkspace={resetWorkspace}
@@ -1237,6 +1246,7 @@ function App() {
                               unresolvedItems={geocodeIssues}
                               stopStatuses={stopStatuses}
                               failureReasons={failureReasons}
+                              nextStopIndex={currentIdx}
                               deliveryCountMode={deliveryCountMode}
                               onActionFeedback={showToast}
                               onMarkDone={(idx) => markStatus(idx, 'done')}
@@ -1321,6 +1331,7 @@ function App() {
                 onSkipToEnd={handleSkipToEnd}
                 onMarkStopDone={(itemIds) => markStopByItemIds(itemIds, 'done')}
                 onRequestStopFail={requestFailStop}
+                onCopyText={handleCopyText}
               />
             </Suspense>
           )}
@@ -1336,6 +1347,8 @@ function App() {
                 currentIdx={currentIdx}
                 canSkip={canSkipCurrent}
                 deliveryCountMode={deliveryCountMode}
+                deliveryStats={deliveryStats}
+                deliveryProgressPercent={deliveryProgressPercent}
                 currentStopInfo={currentStopInfo}
                 currentStopProgress={currentStopProgress}
                 onMarkDone={(idx) => markStatus(idx, 'done')}
@@ -1344,6 +1357,7 @@ function App() {
                 onOpenNavigation={openCurrentNavigation}
                 onMarkStopDone={(itemIds) => markStopByItemIds(itemIds, 'done')}
                 onRequestStopFail={requestFailStop}
+                onCopyText={handleCopyText}
               />
             </Suspense>
           )}

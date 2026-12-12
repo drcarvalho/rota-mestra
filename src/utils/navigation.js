@@ -13,6 +13,46 @@ export const hasValidCoords = (item) =>
 
 export const pluralize = (count, singular, plural = `${singular}s`) => `${count} ${count === 1 ? singular : plural}`;
 
+const formatMinutesAsClock = (minutes) => {
+    if (!Number.isFinite(minutes) || minutes < 0) return null;
+    const h = Math.floor(minutes / 60) % 24;
+    const m = Math.floor(minutes % 60);
+    return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+};
+
+export const formatTimeWindow = (item) => {
+    const start = formatMinutesAsClock(item?.timeWindowStartMin);
+    const end = formatMinutesAsClock(item?.timeWindowEndMin);
+    if (start && end) return `${start}–${end}`;
+    if (start) return `A partir de ${start}`;
+    if (end) return `Até ${end}`;
+    return null;
+};
+
+export const formatStopAddressParts = (item) => {
+    if (!item) return { primary: '', secondary: '', recipient: null };
+    const street = String(item.streetAddress || '').trim();
+    const fallback = String(item.displayAddress || item.address || '').trim();
+    const primary = street || fallback;
+    const secondary = street
+        ? [item.neighborhood, item.city].map((part) => String(part || '').trim()).filter(Boolean).join(' · ')
+        : '';
+
+    const rawLabel = String(item.label || '').trim();
+    const tracking = String(item.trackingCode || '').trim();
+    const isGenericLabel = !rawLabel
+        || rawLabel === tracking
+        || /^entrega\s*#?\d*$/i.test(rawLabel)
+        || /^parada\s+\d+$/i.test(rawLabel)
+        || rawLabel.toLowerCase().includes('minha localização');
+
+    return {
+        primary,
+        secondary,
+        recipient: isGenericLabel ? null : rawLabel
+    };
+};
+
 export const formatMapsPoint = (item) =>
     (hasValidCoords(item) ? `${item.coords.lat},${item.coords.lon}` : String(item?.address || ''));
 

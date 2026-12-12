@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { X } from 'lucide-react';
+import { ChevronRight, X } from 'lucide-react';
 import Button from '../ui/Button';
 import { FAILURE_REASONS } from '../../utils/navigation';
 import { useModalAccessibility } from '../../hooks/useModalAccessibility';
@@ -57,7 +57,8 @@ const FailureReasonModal = ({ target, onConfirm, onCancel }) => {
                             className="reason-chip"
                             onClick={() => handleQuickPick(reason)}
                         >
-                            {reason}
+                            <span>{reason}</span>
+                            <ChevronRight size={15} className="reason-chip-arrow" aria-hidden="true" />
                         </button>
                     ))}
                 </div>

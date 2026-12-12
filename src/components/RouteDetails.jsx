@@ -20,6 +20,7 @@ import {
     buildGoogleMapsBlocks,
     buildSingleStopGoogleMapsUrl,
     buildSingleStopWazeUrl,
+    formatStopAddressParts,
     pluralize
 } from '../utils/navigation';
 import { handleTabListKeyDown } from '../utils/a11y';
@@ -29,6 +30,7 @@ const RouteDetails = ({
     unresolvedItems = [],
     stopStatuses = {},
     failureReasons = {},
+    nextStopIndex = -1,
     deliveryCountMode = 'packages',
     onMarkDone,
     onMarkFailed,
@@ -150,6 +152,7 @@ const RouteDetails = ({
         const value = stopStatuses[String(item.id)] || 'pending';
         if (value === 'done') return { label: 'Entregue', tone: 'success', dotClass: 'stop-num-done', rowClass: 'stop-row-done' };
         if (value === 'failed') return { label: 'Não entregue', tone: 'error', dotClass: 'stop-num-failed', rowClass: 'stop-row-failed' };
+        if (idx === nextStopIndex) return { label: 'Próxima', tone: 'warning', dotClass: 'stop-num-next', rowClass: 'stop-row-next' };
         return { label: 'Pendente', tone: 'neutral', dotClass: 'stop-num-pending', rowClass: '' };
     };
 
@@ -314,20 +317,22 @@ const RouteDetails = ({
                         <>
                             {visibleItems.map(({ item, idx }) => {
                                 const meta = statusMeta(item, idx);
-                                const reason = stopStatuses[String(item.id)] === 'failed' ? failureReasons[String(item.id)] : '';
+                                const itemStatus = stopStatuses[String(item.id)] || 'pending';
+                                const reason = itemStatus === 'failed' ? failureReasons[String(item.id)] : '';
+                                const parts = formatStopAddressParts(item);
                                 return (
                                     <div key={item.id} className={`route-stop-item ${meta.rowClass}`}>
                                         <div className="route-stop-top">
                                             <span className={`route-stop-number tabular-nums ${meta.dotClass}`}>
-                                                {idx + 1}
+                                                {idx === 0 ? 'S' : idx}
                                             </span>
                                             <div className="route-stop-copy">
                                                 <p className="route-stop-addr">
-                                                    {idx === 0 ? `Partida · ${item.displayAddress || item.address}` : (item.displayAddress || item.address)}
+                                                    {idx === 0 ? `Partida · ${parts.primary}` : parts.primary}
                                                 </p>
-                                                {(item.trackingCode || item.zipCode) && (
+                                                {(parts.secondary || item.trackingCode || item.zipCode) && (
                                                     <p className="route-stop-sub tabular-nums">
-                                                        {[item.trackingCode, item.zipCode].filter(Boolean).join(' · ')}
+                                                        {[parts.secondary, item.trackingCode, item.zipCode].filter(Boolean).join(' · ')}
                                                     </p>
                                                 )}
                                                 {idx > 0 && item.observation && (
@@ -345,10 +350,18 @@ const RouteDetails = ({
                                         </div>
                                         {idx > 0 && (
                                             <div className="route-stop-actions">
-                                                <button type="button" className="mini-action-btn mini-action-success" onClick={() => onMarkDone?.(idx)}>
+                                                <button
+                                                    type="button"
+                                                    className={`mini-action-btn mini-action-success ${itemStatus === 'done' ? 'mini-action-success-active' : ''}`}
+                                                    onClick={() => onMarkDone?.(idx)}
+                                                >
                                                     <Check size={13} /> Concluir
                                                 </button>
-                                                <button type="button" className="mini-action-btn mini-action-danger" onClick={() => onMarkFailed?.(idx)}>
+                                                <button
+                                                    type="button"
+                                                    className={`mini-action-btn mini-action-danger ${itemStatus === 'failed' ? 'mini-action-danger-active' : ''}`}
+                                                    onClick={() => onMarkFailed?.(idx)}
+                                                >
                                                     <X size={13} /> Falha
                                                 </button>
                                                 <button type="button" className="mini-action-btn" onClick={() => onCopyAddress?.(item.address)}>

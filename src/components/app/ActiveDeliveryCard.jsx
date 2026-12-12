@@ -1,6 +1,25 @@
 import React from 'react';
-import { Bookmark, Check, CheckCircle2, Copy, Download, Maximize2, Navigation, RotateCcw, SkipForward, X } from 'lucide-react';
+import {
+    Bookmark,
+    Check,
+    CheckCircle2,
+    Clock,
+    Copy,
+    Download,
+    List,
+    MapPin,
+    Maximize2,
+    Navigation,
+    RotateCcw,
+    SkipForward,
+    X
+} from 'lucide-react';
 import Button from '../ui/Button';
+import {
+    formatStopAddressParts,
+    formatTimeWindow,
+    pluralize
+} from '../../utils/navigation';
 
 const ActiveDeliveryCard = ({
     currentItem,
@@ -12,8 +31,13 @@ const ActiveDeliveryCard = ({
     routeObjectiveLabel,
     upcomingStops,
     isMobile,
+    deliveryCountMode = 'packages',
+    currentStopInfo = null,
+    currentStopProgress = null,
     onMarkDone,
     onRequestFail,
+    onMarkStopDone,
+    onRequestStopFail,
     onSkipToEnd,
     onCopyText,
     onOpenDriverMode,
@@ -22,6 +46,7 @@ const ActiveDeliveryCard = ({
     onOpenWaze,
     pendingMapsBlocks = [],
     onOpenMapBlock,
+    onOpenStopList,
     onExportExcel,
     onSaveHistory,
     onResetWorkspace
@@ -31,9 +56,20 @@ const ActiveDeliveryCard = ({
     const nextQueue = upcomingStops.filter(({ idx }) => idx !== currentIdx).slice(0, 3);
     const primaryMapsStopCount = pendingMapsBlocks[0]?.stopCount || 1;
 
+    const addressParts = formatStopAddressParts(currentItem);
+    const timeWindowLabel = formatTimeWindow(currentItem);
+    const isMultiPackageStop = deliveryCountMode === 'stops' && currentStopInfo?.itemIds?.length > 1;
+    const pendingInCurrentStop = currentStopProgress?.pending ?? 0;
+
     return (
         <>
             <div className="metric-strip metric-strip-3" aria-label="Resumo da rota ativa">
+                <div className="metric-cell">
+                    <span className="metric-value tabular-nums">
+                        {deliveryStats.pending}
+                    </span>
+                    <span className="metric-label">Restantes</span>
+                </div>
                 <div className="metric-cell">
                     <span className="metric-value tabular-nums">
                         {optimizedKm !== null ? `${optimizedKm.toFixed(1)} km` : '--'}
@@ -45,12 +81,6 @@ const ActiveDeliveryCard = ({
                         {optimizedMin !== null ? `${optimizedMin} min` : '--'}
                     </span>
                     <span className="metric-label">Estimado</span>
-                </div>
-                <div className="metric-cell">
-                    <span className="metric-value tabular-nums">
-                        {deliveryStats.done}/{deliveryStats.total}
-                    </span>
-                    <span className="metric-label">Entregues</span>
                 </div>
             </div>
 
@@ -88,19 +118,29 @@ const ActiveDeliveryCard = ({
                     </div>
                 </section>
             ) : (
-                <section className="card active-stop-card">
+                <section className="card active-stop-card" aria-label="Entrega atual">
                     <div className="active-stop-head">
                         <span className="active-stop-eyebrow tabular-nums">
-                            Próxima entrega · {resolvedCount + 1} de {deliveryStats.total}
+                            {deliveryCountMode === 'stops' && currentStopInfo
+                                ? `Parada ${currentStopInfo.stopOrder} · ${resolvedCount + 1}/${deliveryStats.total}`
+                                : `Entrega ${resolvedCount + 1} de ${deliveryStats.total}`}
                         </span>
-                        <span className="active-stop-pct tabular-nums">{deliveryProgressPercent}%</span>
+                        <span className="active-stop-pct tabular-nums">
+                            {deliveryStats.done}/{deliveryStats.total} · {deliveryProgressPercent}%
+                        </span>
                     </div>
 
-                    <div className="progress-track" role="progressbar" aria-valuenow={deliveryProgressPercent} aria-valuemin={0} aria-valuemax={100}>
+                    <div
+                        className="progress-track"
+                        role="progressbar"
+                        aria-valuenow={deliveryProgressPercent}
+                        aria-valuemin={0}
+                        aria-valuemax={100}
+                    >
                         <div className="progress-fill progress-fill-success" style={{ width: `${deliveryProgressPercent}%` }} />
                     </div>
 
-                    {(currentItem.trackingCode || currentItem.zipCode || currentItem.geocodeMeta?.approximate) && (
+                    {(currentItem.trackingCode || currentItem.zipCode || isMultiPackageStop || timeWindowLabel || currentItem.geocodeMeta?.approximate) && (
                         <div className="meta-chip-row">
                             {currentItem.trackingCode && (
                                 <button
@@ -113,8 +153,19 @@ const ActiveDeliveryCard = ({
                                     <Copy size={11} aria-hidden="true" />
                                 </button>
                             )}
+                            {isMultiPackageStop && (
+                                <span className="meta-chip meta-chip-info tabular-nums">
+                                    {pluralize(currentStopInfo.packageCount, 'pacote')}
+                                    {currentStopProgress ? ` (${currentStopProgress.done}/${currentStopProgress.total})` : ''}
+                                </span>
+                            )}
                             {currentItem.zipCode && (
                                 <span className="meta-chip tabular-nums">CEP {currentItem.zipCode}</span>
+                            )}
+                            {timeWindowLabel && (
+                                <span className="meta-chip tabular-nums">
+                                    <Clock size={11} aria-hidden="true" /> {timeWindowLabel}
+                                </span>
                             )}
                             {currentItem.geocodeMeta?.approximate && (
                                 <span className="meta-chip meta-chip-warning">Pino aproximado</span>
@@ -122,13 +173,22 @@ const ActiveDeliveryCard = ({
                         </div>
                     )}
 
-                    <h2 className="next-stop-address">
-                        {currentItem.displayAddress || currentItem.address}
-                    </h2>
+                    <div className="stop-address-block">
+                        {addressParts.recipient && (
+                            <p className="stop-recipient">{addressParts.recipient}</p>
+                        )}
+                        <h2 className="next-stop-address">{addressParts.primary}</h2>
+                        {addressParts.secondary && (
+                            <p className="next-stop-sub">{addressParts.secondary}</p>
+                        )}
+                    </div>
 
                     {currentItem.observation && (
                         <p className="stop-reference-box">
-                            <span>Ref.:</span> {currentItem.observation}
+                            <MapPin size={14} style={{ flexShrink: 0, marginTop: '2px' }} aria-hidden="true" />
+                            <span>
+                                <span>Ref.:</span> {currentItem.observation}
+                            </span>
                         </p>
                     )}
 
@@ -151,6 +211,7 @@ const ActiveDeliveryCard = ({
                                 </Button>
                             )}
                         </div>
+
                         {pendingMapsBlocks.length > 1 && (
                             <div className="maps-blocks-grid" aria-label="Blocos de rota no Google Maps">
                                 {pendingMapsBlocks.map((block) => (
@@ -166,11 +227,14 @@ const ActiveDeliveryCard = ({
                                 ))}
                             </div>
                         )}
+
                         {isMobile && (
                             <Button variant="outline" size="md" fullWidth onClick={onOpenDriverMode}>
                                 <Maximize2 size={15} /> Modo mapa
                             </Button>
                         )}
+
+                        <div className="action-divider" aria-hidden="true" />
 
                         <div className="field-grid-2">
                             <Button
@@ -182,7 +246,7 @@ const ActiveDeliveryCard = ({
                                 <Check size={17} /> Entregue
                             </Button>
                             <Button
-                                variant="danger"
+                                variant="danger-soft"
                                 size="lg"
                                 fullWidth
                                 onClick={() => onRequestFail(currentIdx)}
@@ -191,34 +255,54 @@ const ActiveDeliveryCard = ({
                             </Button>
                         </div>
 
-                        <div className={(canSkip || primaryMapsStopCount > 1) ? 'utility-action-row' : ''}>
+                        {isMultiPackageStop && pendingInCurrentStop > 1 && onMarkStopDone && onRequestStopFail && (
+                            <div className="field-grid-2">
+                                <Button
+                                    variant="outline"
+                                    size="sm"
+                                    fullWidth
+                                    onClick={() => onMarkStopDone(currentStopInfo.itemIds)}
+                                >
+                                    <Check size={14} /> Toda parada ({currentStopInfo.packageCount})
+                                </Button>
+                                <Button
+                                    variant="outline"
+                                    size="sm"
+                                    fullWidth
+                                    className="btn-danger-soft"
+                                    onClick={() => onRequestStopFail(currentStopInfo.itemIds)}
+                                >
+                                    <X size={14} /> Falha parada
+                                </Button>
+                            </div>
+                        )}
+
+                        <div className="utility-action-row">
                             <Button
                                 variant="ghost"
                                 size="sm"
-                                fullWidth
                                 onClick={() => onCopyText(currentItem.address, 'Endereço copiado.')}
                             >
-                                <Copy size={14} /> Copiar endereço
+                                <Copy size={14} /> Copiar
                             </Button>
                             {primaryMapsStopCount > 1 && onOpenSingleStopMaps && (
                                 <Button
                                     variant="ghost"
                                     size="sm"
-                                    fullWidth
                                     onClick={onOpenSingleStopMaps}
+                                    title="Abrir apenas esta entrega no Google Maps"
                                 >
-                                    <Navigation size={14} /> Só próxima (Maps)
+                                    <Navigation size={14} /> Só próxima
                                 </Button>
                             )}
                             {canSkip && (
                                 <Button
                                     variant="ghost"
                                     size="sm"
-                                    fullWidth
                                     className="btn-skip"
                                     onClick={() => onSkipToEnd(currentIdx)}
                                 >
-                                    <SkipForward size={14} /> Pular para o fim
+                                    <SkipForward size={14} /> Pular
                                 </Button>
                             )}
                         </div>
@@ -230,22 +314,35 @@ const ActiveDeliveryCard = ({
                 <section className="card upcoming-card">
                     <div className="upcoming-head">
                         <h3 className="settings-group-label">Na sequência</h3>
-                        <span className="clean-muted tabular-nums">+{deliveryStats.pending - 1} restante(s)</span>
+                        {onOpenStopList ? (
+                            <button type="button" className="chip-btn tabular-nums" onClick={onOpenStopList}>
+                                <List size={12} style={{ marginRight: '4px', verticalAlign: '-1px' }} aria-hidden="true" />
+                                Ver lista (+{deliveryStats.pending - 1})
+                            </button>
+                        ) : (
+                            <span className="clean-muted tabular-nums">+{deliveryStats.pending - 1} restante(s)</span>
+                        )}
                     </div>
                     <ol className="upcoming-list">
-                        {nextQueue.map(({ item, idx }) => (
-                            <li key={`upcoming-${item.id}`} className="upcoming-item">
-                                <span className="upcoming-index tabular-nums">{idx + 1}</span>
-                                <div className="upcoming-copy">
-                                    <p className="upcoming-item-address">{item.displayAddress || item.address}</p>
-                                    {(item.trackingCode || item.observation) && (
-                                        <p className="upcoming-item-meta tabular-nums">
-                                            {[item.trackingCode, item.observation ? `Ref.: ${item.observation}` : ''].filter(Boolean).join(' · ')}
-                                        </p>
-                                    )}
-                                </div>
-                            </li>
-                        ))}
+                        {nextQueue.map(({ item, idx }) => {
+                            const nextParts = formatStopAddressParts(item);
+                            const metaLine = [
+                                nextParts.secondary,
+                                item.trackingCode,
+                                item.observation ? `Ref.: ${item.observation}` : ''
+                            ].filter(Boolean).join(' · ');
+                            return (
+                                <li key={`upcoming-${item.id}`} className="upcoming-item">
+                                    <span className="upcoming-index tabular-nums">{idx}</span>
+                                    <div className="upcoming-copy">
+                                        <p className="upcoming-item-address">{nextParts.primary}</p>
+                                        {metaLine && (
+                                            <p className="upcoming-item-meta tabular-nums">{metaLine}</p>
+                                        )}
+                                    </div>
+                                </li>
+                            );
+                        })}
                     </ol>
                 </section>
             )}

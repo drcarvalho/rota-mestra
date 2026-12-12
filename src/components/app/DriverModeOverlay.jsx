@@ -1,6 +1,6 @@
 import React from 'react';
-import { Check, Navigation, SkipForward, X } from 'lucide-react';
-import { pluralize } from '../../utils/navigation';
+import { Check, Copy, Navigation, SkipForward, X } from 'lucide-react';
+import { formatStopAddressParts, pluralize } from '../../utils/navigation';
 
 const DriverModeOverlay = ({
     activeFiltersLabel,
@@ -11,6 +11,8 @@ const DriverModeOverlay = ({
     currentIdx,
     canSkip,
     deliveryCountMode,
+    deliveryStats,
+    deliveryProgressPercent,
     currentStopInfo,
     currentStopProgress,
     onMarkDone,
@@ -18,12 +20,20 @@ const DriverModeOverlay = ({
     onSkipToEnd,
     onOpenNavigation,
     onMarkStopDone,
-    onRequestStopFail
+    onRequestStopFail,
+    onCopyText
 }) => {
+    const addressParts = formatStopAddressParts(currentItem);
+    const isMultiPackageStop = deliveryCountMode === 'stops' && currentStopInfo?.itemIds?.length > 1;
+
     return (
         <div className="operation-mode-overlay" role="region" aria-label="Modo motorista">
             <div className="operation-mode-head">
-                <span className="operation-mode-tag">{activeFiltersLabel}</span>
+                <span className="operation-mode-tag tabular-nums">
+                    {deliveryStats
+                        ? `${deliveryStats.done}/${deliveryStats.total} (${deliveryProgressPercent}%) · ${activeFiltersLabel}`
+                        : activeFiltersLabel}
+                </span>
                 <div className="operation-mode-head-actions">
                     <button type="button" className="chip-btn" onClick={onToggleDetailMode}>
                         {driverDetailMode === 'detailed' ? 'Compactar' : 'Detalhar'}
@@ -36,18 +46,46 @@ const DriverModeOverlay = ({
 
             {currentItem ? (
                 <>
-                    <p className="operation-label tabular-nums">
-                        Próxima entrega{currentItem.trackingCode ? ` · ${currentItem.trackingCode}` : ''}
-                    </p>
-                    {deliveryCountMode === 'stops' && currentStopInfo && (
+                    <div className="hud-head">
+                        <p className="operation-label tabular-nums">
+                            {deliveryCountMode === 'stops' && currentStopInfo
+                                ? `Parada ${currentStopInfo.stopOrder}`
+                                : `Próxima · #${currentIdx}`}
+                        </p>
+                        {currentItem.trackingCode && (
+                            <button
+                                type="button"
+                                className="code-chip tabular-nums"
+                                onClick={() => onCopyText?.(currentItem.trackingCode, 'Código copiado.')}
+                                title="Copiar código"
+                            >
+                                <span>{currentItem.trackingCode}</span>
+                                <Copy size={10} aria-hidden="true" />
+                            </button>
+                        )}
+                    </div>
+
+                    {isMultiPackageStop && (
                         <p className="operation-sublabel tabular-nums">
-                            Parada {currentStopInfo.stopOrder} · {pluralize(currentStopInfo.packageCount, 'pacote')}
+                            {pluralize(currentStopInfo.packageCount, 'pacote')}
                             {currentStopProgress ? ` · ${currentStopProgress.done}/${currentStopProgress.total} entregues` : ''}
                         </p>
                     )}
+
                     {driverDetailMode === 'detailed' && (
-                        <h2 className="operation-address">{currentItem.displayAddress || currentItem.address}</h2>
+                        <div className="hud-address-wrap">
+                            <h2 className="operation-address">{addressParts.primary}</h2>
+                            {addressParts.secondary && (
+                                <p className="operation-subaddress">{addressParts.secondary}</p>
+                            )}
+                            {currentItem.observation && (
+                                <p className="hud-ref" style={{ marginTop: '0.25rem' }}>
+                                    <strong>Ref.:</strong> {currentItem.observation}
+                                </p>
+                            )}
+                        </div>
                     )}
+
                     {currentItem.geocodeMeta?.approximate && (
                         <span className="meta-chip meta-chip-warning">Pino aproximado (CEP/bairro)</span>
                     )}
@@ -69,7 +107,7 @@ const DriverModeOverlay = ({
                         </button>
                         <button
                             type="button"
-                            className="btn btn-danger btn-lg"
+                            className="btn btn-danger-soft btn-lg"
                             onClick={() => onRequestFail(currentIdx)}
                         >
                             <X size={17} /> Falha
@@ -86,14 +124,14 @@ const DriverModeOverlay = ({
                         </button>
                     )}
 
-                    {deliveryCountMode === 'stops' && currentStopInfo?.itemIds?.length > 1 && (
+                    {isMultiPackageStop && (
                         <div className="field-grid-2">
                             <button
                                 type="button"
                                 className="btn btn-outline btn-sm btn-full"
                                 onClick={() => onMarkStopDone(currentStopInfo.itemIds)}
                             >
-                                Entregue parada
+                                Entregue parada ({currentStopInfo.packageCount})
                             </button>
                             <button
                                 type="button"

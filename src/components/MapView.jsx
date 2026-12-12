@@ -2,10 +2,11 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { MapContainer, TileLayer, Marker, Popup, Polyline, useMap } from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
+import { LocateFixed } from 'lucide-react';
 import { buildStopGroups } from '../utils/stopGrouping';
 import { hasValidCoords } from '../utils/navigation';
 
-function ChangeView({ bounds }) {
+function ChangeView({ bounds, recenterNonce }) {
     const map = useMap();
     useEffect(() => {
         if (bounds && bounds.length > 0) {
@@ -15,7 +16,7 @@ function ChangeView({ bounds }) {
                 console.warn('Map fitBounds error:', err);
             }
         }
-    }, [bounds, map]);
+    }, [bounds, recenterNonce, map]);
     return null;
 }
 
@@ -92,7 +93,7 @@ const createPinIcon = ({ label, color, size, isNext = false }) => {
         : '0 2px 6px rgba(0, 0, 0, 0.28)';
     const icon = L.divIcon({
         className: 'custom-div-icon',
-        html: `<div style="background:${safeColor};color:#fff;width:${size}px;height:${size}px;border-radius:999px;display:flex;align-items:center;justify-content:center;font-family:Manrope,system-ui,sans-serif;font-variant-numeric:tabular-nums;font-weight:800;font-size:${isNext ? 13 : 11}px;border:2.5px solid #fff;box-shadow:${ring};">${safeLabel}</div>`,
+        html: `<div class="${isNext ? 'map-pin-next' : ''}" style="background:${safeColor};color:#fff;width:${size}px;height:${size}px;border-radius:999px;display:flex;align-items:center;justify-content:center;font-family:Manrope,system-ui,sans-serif;font-variant-numeric:tabular-nums;font-weight:800;font-size:${isNext ? 13 : 11}px;border:2.5px solid #fff;box-shadow:${ring};">${safeLabel}</div>`,
         iconSize: [size, size],
         iconAnchor: [size / 2, size / 2]
     });
@@ -142,6 +143,7 @@ const MapView = ({
     const canDragMarkers = typeof onUpdateCoords === 'function';
     const [providerIdx, setProviderIdx] = useState(0);
     const [hasLoadedTile, setHasLoadedTile] = useState(false);
+    const [recenterNonce, setRecenterNonce] = useState(0);
     const tileErrorCountRef = useRef(0);
 
     const provider = TILE_PROVIDERS[providerIdx % TILE_PROVIDERS.length];
@@ -374,13 +376,26 @@ const MapView = ({
                     </>
                 )}
 
-                {coords.length > 0 && <ChangeView bounds={coords} />}
+                {coords.length > 0 && <ChangeView bounds={coords} recenterNonce={recenterNonce} />}
             </MapContainer>
 
             {items.length === 0 && (
                 <div className="map-overlay-card map-overlay-empty">
                     <p>O trajeto aparecerá aqui após importar a planilha.</p>
                 </div>
+            )}
+
+            {coords.length > 0 && hasLoadedTile && (
+                <button
+                    type="button"
+                    className="map-overlay-card map-overlay-recenter"
+                    onClick={() => setRecenterNonce((n) => n + 1)}
+                    title="Centralizar rota no mapa"
+                    aria-label="Centralizar rota no mapa"
+                >
+                    <LocateFixed size={14} aria-hidden="true" />
+                    <span>Centralizar</span>
+                </button>
             )}
 
             <button

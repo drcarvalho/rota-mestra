@@ -82,8 +82,12 @@
 
 .sheet-modal-subtitle {
   font-size: 0.8rem;
-  color: var(--text-muted);
+  color: var(--text-secondary);
   line-height: 1.4;
+  padding: 0.5rem 0.68rem;
+  border-radius: var(--radius-sm);
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
 }
 
 .reason-chip-grid {
@@ -94,9 +98,13 @@
 
 .reason-chip {
   width: 100%;
-  min-height: 42px;
-  padding: 0.5rem 0.75rem;
+  min-height: 44px;
+  padding: 0.55rem 0.8rem;
   text-align: left;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
   border-radius: 9px;
   border: 1px solid var(--border);
   background: var(--surface-subtle);
@@ -104,12 +112,22 @@
   font-size: 0.84rem;
   font-weight: 600;
   cursor: pointer;
-  transition: border-color 0.13s ease, background-color 0.13s ease;
+  touch-action: manipulation;
+  transition: border-color 0.13s ease, background-color 0.13s ease, color 0.13s ease;
+}
+
+.reason-chip-arrow {
+  color: var(--text-muted);
+  flex-shrink: 0;
 }
 
 .reason-chip:hover {
-  border-color: var(--danger);
+  border-color: var(--danger-border);
   background: var(--danger-soft);
+  color: var(--danger-text);
+}
+
+.reason-chip:hover .reason-chip-arrow {
   color: var(--danger-text);
 }
 

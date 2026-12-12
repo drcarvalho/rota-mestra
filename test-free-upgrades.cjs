@@ -2,7 +2,13 @@ const assert = require('node:assert/strict');
 const { Readable } = require('node:stream');
 
 const run = async () => {
-    const { buildGoogleMapsBlocks, buildPendingGoogleMapsBlocks, buildPinKey } = await import('./src/utils/navigation.js');
+    const {
+        buildGoogleMapsBlocks,
+        buildPendingGoogleMapsBlocks,
+        buildPinKey,
+        formatStopAddressParts,
+        formatTimeWindow
+    } = await import('./src/utils/navigation.js');
     const { processData } = await import('./src/utils/fileParser.js');
     const { isOriginAllowed, getClientIp, parseRequestBody } = await import('./api/_upstash.js');
 
@@ -131,6 +137,29 @@ const run = async () => {
         store: mockStore
     });
     assert.equal(invalidRoute.status, 400);
+
+    // 10. Clean delivery address & time window formatting
+    const formatted = formatStopAddressParts({
+        label: 'Maria Silva',
+        trackingCode: 'BR123456',
+        streetAddress: 'Rua das Flores, 120',
+        neighborhood: 'Centro',
+        city: 'Bauru'
+    });
+    assert.deepEqual(formatted, {
+        primary: 'Rua das Flores, 120',
+        secondary: 'Centro · Bauru',
+        recipient: 'Maria Silva'
+    });
+    const genericLabelFormatted = formatStopAddressParts({
+        label: 'BR123456',
+        trackingCode: 'BR123456',
+        displayAddress: 'Av. Paulista, 1000, São Paulo'
+    });
+    assert.equal(genericLabelFormatted.recipient, null);
+    assert.equal(genericLabelFormatted.primary, 'Av. Paulista, 1000, São Paulo');
+    assert.equal(formatTimeWindow({ timeWindowStartMin: 510, timeWindowEndMin: 750 }), '08:30–12:30');
+    assert.equal(formatTimeWindow({}), null);
 
     console.log('ok - free upgrades');
 };
