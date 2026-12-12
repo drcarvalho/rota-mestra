@@ -52,11 +52,13 @@ Publique o conteúdo da pasta `dist/` em qualquer hospedagem estática (Netlify,
 ## Scripts
 
 ```bash
-npm run dev         # desenvolvimento
-npm run build       # build de produção
-npm run preview     # preview da build
-npm run lint        # lint
-npm run test:logic  # teste da lógica de otimização
+npm run dev           # desenvolvimento
+npm run build         # build de produção
+npm run preview       # preview da build
+npm run lint          # lint
+npm run test:logic    # teste da lógica de otimização
+npm run test:stops    # teste de agrupamento de paradas
+npm run test:address  # teste de sanitização de endereços
 ```
 
 ## Formato da planilha
@@ -86,13 +88,17 @@ Se a planilha já vier com coordenadas válidas, a geocodificação é pulada pa
 ## Estrutura do projeto
 
 ```text
+api/
+└── geocode.js           # Vercel Serverless Function (Edge Cache + Upstash opcional)
 src/
-├── components/          # UI, mapa e painéis
+├── components/          # UI, mapa (pins arrastáveis) e painéis
 ├── hooks/               # persistência local
 ├── utils/
 │   ├── fileParser.js    # leitura e normalização de planilhas
 │   ├── geocoding.js     # geocodificação
-│   └── optimizer.js     # algoritmo e integração OSRM
+│   ├── optimizer.js     # algoritmo e integração OSRM
+│   ├── routeCleanup.js  # remoção de duplicidades e outliers
+│   └── stopGrouping.js  # agrupamento de pacotes por parada
 ├── App.jsx              # fluxo principal da aplicação
 └── main.jsx             # bootstrap React
 ```
