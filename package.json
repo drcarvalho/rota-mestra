@@ -15,19 +15,13 @@
   },
   "dependencies": {
     "canvas-confetti": "^1.9.4",
-    "classnames": "^2.5.1",
-    "clsx": "^2.1.1",
-    "date-fns": "^4.1.0",
-    "framer-motion": "^12.34.0",
     "leaflet": "^1.9.4",
-    "lodash": "^4.17.23",
     "lucide-react": "^0.564.0",
     "papaparse": "^5.5.3",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "react-leaflet": "^5.0.0",
     "redis": "^4.7.0",
-    "tailwind-merge": "^3.4.1",
     "xlsx": "^0.18.5"
   },
   "devDependencies": {

@@ -1,5 +1,5 @@
 // Haversine distance in KM
-const getDistance = (c1, c2) => {
+export const getDistance = (c1, c2) => {
     if (!c1 || !c2) return Infinity;
     const R = 6371;
     const dLat = (c2.lat - c1.lat) * Math.PI / 180;

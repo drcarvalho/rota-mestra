@@ -7,7 +7,7 @@ import {
 
 import { parseFile } from './utils/fileParser';
 import { geocodeBatch, clearGeocodeCache } from './utils/geocoding';
-import { optimizeRoute } from './utils/optimizer';
+import { optimizeRoute, getDistance } from './utils/optimizer';
 import { buildStopGroups } from './utils/stopGrouping';
 
 import FileUploader from './components/FileUploader';
@@ -43,15 +43,6 @@ const normalizeAddressKey = (value) => String(value ?? '')
   .replace(/[\u0300-\u036f]/g, '')
   .toLowerCase()
   .replace(/[^a-z0-9]/g, '');
-const distanceKm = (c1, c2) => {
-  if (!c1 || !c2) return Infinity;
-  const R = 6371;
-  const dLat = (c2.lat - c1.lat) * Math.PI / 180;
-  const dLon = (c2.lon - c1.lon) * Math.PI / 180;
-  const a = Math.sin(dLat / 2) ** 2
-    + Math.cos(c1.lat * Math.PI / 180) * Math.cos(c2.lat * Math.PI / 180) * Math.sin(dLon / 2) ** 2;
-  return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-};
 const cleanOptimizationItems = (routeItems) => {
   if (!Array.isArray(routeItems) || routeItems.length <= 2) return { items: routeItems || [], removedDuplicates: 0, removedOutliers: 0 };
 
@@ -73,10 +64,10 @@ const cleanOptimizationItems = (routeItems) => {
     lat: latList.reduce((acc, value) => acc + value, 0) / latList.length,
     lon: lonList.reduce((acc, value) => acc + value, 0) / lonList.length
   };
-  const dists = deduped.slice(1).map((item) => distanceKm(center, item.coords)).filter(Number.isFinite).sort((a, b) => a - b);
+  const dists = deduped.slice(1).map((item) => getDistance(center, item.coords)).filter(Number.isFinite).sort((a, b) => a - b);
   const p90 = dists[Math.floor(dists.length * 0.9)] || 0;
   const maxAllowed = Math.max(45, p90 * 3);
-  const filtered = [deduped[0], ...deduped.slice(1).filter((item) => distanceKm(center, item.coords) <= maxAllowed)];
+  const filtered = [deduped[0], ...deduped.slice(1).filter((item) => getDistance(center, item.coords) <= maxAllowed)];
   const removedOutliers = Math.max(0, deduped.length - filtered.length);
   if (filtered.length < 3) return { items: deduped, removedDuplicates, removedOutliers: 0 };
   return { items: filtered, removedDuplicates, removedOutliers };
@@ -197,7 +188,7 @@ function App() {
   useEffect(() => {
     if (!isOnline || pendingActions.length === 0) return;
     setPendingActions([]);
-    showToast('Ações sem internet enviadas.', 'success');
+    showToast('Conexão restaurada. Alterações salvas localmente.', 'success');
   }, [isOnline, pendingActions.length]);
 
   useWorkspacePersistence({

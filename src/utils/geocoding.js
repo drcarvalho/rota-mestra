@@ -2,7 +2,8 @@ const NOMINATIM_URL = 'https://nominatim.openstreetmap.org/search';
 const BACKEND_ENDPOINT = (import.meta.env.VITE_GEOCODE_API_URL || '/api/geocode').trim();
 const CACHE_KEY = 'geocode_cache_v3';
 const CACHE_LIMIT = 3000;
-const DEFAULT_LOCALITY_HINT = (import.meta.env.VITE_DEFAULT_CITY_HINT || 'Bauru, SP, Brasil').trim();
+const DEFAULT_LOCALITY_HINT = (import.meta.env.VITE_DEFAULT_CITY_HINT || '').trim();
+const DEFAULT_CITY_TOKEN = DEFAULT_LOCALITY_HINT.split(',')[0].trim().toLowerCase();
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -116,7 +117,8 @@ const buildAddressCandidates = (rawAddress, maxNumberVariants) => {
 
     const normalized = Array.from(candidates).map((item) => item.replace(/\s{2,}/g, ' ').trim());
     const hasLocalityContext = (query) =>
-        /\b(bauru|sao paulo|sp|brasil|\d{5}-?\d{3})\b/i.test(String(query || ''));
+        /\b(sp|brasil|\d{5}-?\d{3})\b/i.test(String(query || ''))
+        || (Boolean(DEFAULT_CITY_TOKEN) && String(query || '').toLowerCase().includes(DEFAULT_CITY_TOKEN));
     const withHint = new Set(normalized);
     normalized.forEach((candidate) => {
         if (!hasLocalityContext(candidate) && DEFAULT_LOCALITY_HINT) {
@@ -135,7 +137,9 @@ const scoreResult = (item, query) => {
         const rn = String(responseNumber).replace(/\D/g, '');
         if (qn === rn) score += 0.2;
     }
-    if (String(item?.display_name || '').toLowerCase().includes('bauru')) score += 0.05;
+    if (DEFAULT_CITY_TOKEN && String(item?.display_name || '').toLowerCase().includes(DEFAULT_CITY_TOKEN)) {
+        score += 0.05;
+    }
     return score;
 };
 
