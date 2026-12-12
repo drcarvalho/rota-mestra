@@ -332,16 +332,39 @@ select {
 }
 
 .workflow-step {
-  display: inline-flex;
+  display: flex;
   align-items: center;
   justify-content: center;
-  gap: 0.35rem;
-  padding: 0.32rem 0.4rem;
   border-radius: var(--radius-sm);
   font-size: 0.72rem;
   font-weight: 700;
   color: var(--text-muted);
   border: 1px solid transparent;
+}
+
+.workflow-step-static,
+.workflow-step-btn {
+  width: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  padding: 0.32rem 0.4rem;
+  border-radius: inherit;
+  font: inherit;
+  color: inherit;
+}
+
+.workflow-step-btn {
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: background-color 0.14s ease;
+}
+
+.workflow-step-btn:hover {
+  background: var(--surface-subtle);
 }
 
 .workflow-step-num {
@@ -991,6 +1014,20 @@ select {
   color: var(--text);
 }
 
+.disclosure-summary-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.12rem;
+  text-align: left;
+}
+
+.disclosure-summary-hint {
+  font-size: 0.72rem;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
 .disclosure-card-btn {
   min-height: 44px;
   padding: 0.55rem 0.9rem;
@@ -1174,6 +1211,14 @@ select {
   color: var(--success-text);
   display: grid;
   place-items: center;
+}
+
+.finished-actions {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  margin-top: 0.35rem;
 }
 
 /* Upcoming Queue */

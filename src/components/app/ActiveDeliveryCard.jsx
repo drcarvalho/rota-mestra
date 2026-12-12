@@ -1,5 +1,5 @@
 import React from 'react';
-import { Check, CheckCircle2, Copy, Maximize2, Navigation, SkipForward, X } from 'lucide-react';
+import { Bookmark, Check, CheckCircle2, Copy, Download, Maximize2, Navigation, RotateCcw, SkipForward, X } from 'lucide-react';
 import Button from '../ui/Button';
 
 const ActiveDeliveryCard = ({
@@ -18,7 +18,10 @@ const ActiveDeliveryCard = ({
     onCopyText,
     onOpenDriverMode,
     onOpenNavigation,
-    onOpenWaze
+    onOpenWaze,
+    onExportExcel,
+    onSaveHistory,
+    onResetWorkspace
 }) => {
     const canSkip = deliveryStats.pending > 1 && currentIdx > 0;
     const resolvedCount = deliveryStats.done + deliveryStats.failed;
@@ -65,6 +68,19 @@ const ActiveDeliveryCard = ({
                             <span className="metric-value metric-value-danger tabular-nums">{deliveryStats.failed}</span>
                             <span className="metric-label">Não entregues</span>
                         </div>
+                    </div>
+                    <div className="finished-actions">
+                        <div className="field-grid-2">
+                            <Button variant="primary" size="sm" fullWidth onClick={onExportExcel}>
+                                <Download size={14} /> Exportar Excel
+                            </Button>
+                            <Button variant="outline" size="sm" fullWidth onClick={onSaveHistory}>
+                                <Bookmark size={14} /> Salvar histórico
+                            </Button>
+                        </div>
+                        <Button variant="ghost" size="sm" fullWidth onClick={onResetWorkspace}>
+                            <RotateCcw size={14} /> Iniciar nova rota
+                        </Button>
                     </div>
                 </section>
             ) : (

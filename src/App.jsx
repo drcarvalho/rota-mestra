@@ -583,7 +583,7 @@ function App() {
     }
   };
 
-  const applyGeocodeIssueEdits = () => {
+  const applyGeocodeIssueEdits = (shouldReoptimize = false) => {
     if (!geocodeIssues.length) return;
     const updates = new Map();
     geocodeIssues.forEach((issue) => {
@@ -593,10 +593,14 @@ function App() {
       }
     });
     if (updates.size === 0) {
-      showToast('Edite ao menos um endereço para atualizar.', 'info');
+      if (shouldReoptimize) {
+        void startOptimization();
+      } else {
+        showToast('Edite ao menos um endereço para atualizar.', 'info');
+      }
       return;
     }
-    setItems((prev) => prev.map((item) => (
+    const nextItems = items.map((item) => (
       updates.has(String(item.id))
         ? {
             ...item,
@@ -614,13 +618,18 @@ function App() {
             status: 'pending'
           }
         : item
-    )));
+    ));
+    setItems(nextItems);
     setGeocodeIssues((prev) => prev.map((issue) => (
       updates.has(String(issue.id))
         ? { ...issue, address: updates.get(String(issue.id)) }
         : issue
     )));
-    showToast(`${updates.size} endereço(s) atualizado(s). Otimize novamente.`, 'success');
+    if (shouldReoptimize) {
+      void startOptimization(nextItems);
+    } else {
+      showToast(`${updates.size} endereço(s) atualizado(s). Otimize novamente.`, 'success');
+    }
   };
 
   const handleExportDiagnosticExcel = async () => {
@@ -632,17 +641,18 @@ function App() {
     }
   };
 
-  const startOptimization = async () => {
-    if (!items.length) return;
+  const startOptimization = async (itemsOverride = null) => {
+    const sourceItems = Array.isArray(itemsOverride) ? itemsOverride : items;
+    if (!sourceItems.length) return;
     if (status === 'geocoding' || status === 'optimizing' || status === 'uploading') return;
     reoptSeqRef.current += 1;
     undoSnapshotRef.current = null;
     setProgress(0);
     setStatus('geocoding');
-    setGeocodeMetrics({ ...EMPTY_GEOCODE_METRICS, mode: geocodeMode, total: items.length });
+    setGeocodeMetrics({ ...EMPTY_GEOCODE_METRICS, mode: geocodeMode, total: sourceItems.length });
     let optimizeProgressTimer = null;
     try {
-      const geo = await geocodeBatch(items, (c, t) => {
+      const geo = await geocodeBatch(sourceItems, (c, t) => {
         const geocodeProgress = t > 0 ? Math.round((c / t) * 80) : 0;
         setProgress(Math.max(0, Math.min(80, geocodeProgress)));
       }, {
@@ -1125,37 +1135,43 @@ function App() {
                 <ol className="workflow-steps no-print" aria-label="Etapas do processo">
                   {WORKFLOW_STEPS.map(({ step, label }) => {
                     const state = step < currentStep ? 'done' : step === currentStep ? 'active' : 'todo';
+                    const canReturnToStep1 = step === 1 && items.length > 0 && !isProcessing;
+                    const canReturnToStep2 = step === 2 && status === 'ready' && !isProcessing;
+                    const isInteractive = canReturnToStep1 || canReturnToStep2;
                     return (
                       <li key={step} className={`workflow-step workflow-step-${state}`}>
-                        <span className="workflow-step-num tabular-nums">
-                          {state === 'done' ? <Check size={11} /> : step}
-                        </span>
-                        <span>{label}</span>
+                        {isInteractive ? (
+                          <button
+                            type="button"
+                            className="workflow-step-btn"
+                            onClick={() => (canReturnToStep1 ? resetWorkspace() : setStatus('idle'))}
+                            title={canReturnToStep1 ? 'Trocar planilha' : 'Voltar para configurar rota'}
+                          >
+                            <span className="workflow-step-num tabular-nums">
+                              {state === 'done' ? <Check size={11} /> : step}
+                            </span>
+                            <span>{label}</span>
+                          </button>
+                        ) : (
+                          <div className="workflow-step-static">
+                            <span className="workflow-step-num tabular-nums">
+                              {state === 'done' ? <Check size={11} /> : step}
+                            </span>
+                            <span>{label}</span>
+                          </div>
+                        )}
                       </li>
                     );
                   })}
                 </ol>
 
-                {items.length > 1 && !isProcessing && (
-                  <div className="counter-mode-bar no-print">
-                    <span className="counter-mode-label">Agrupamento</span>
-                    <select
-                      aria-label="Modo de contagem"
-                      value={deliveryCountMode}
-                      onChange={(e) => setDeliveryCountMode(e.target.value === 'stops' ? 'stops' : 'packages')}
-                    >
-                      <option value="stops">Por paradas (quadra)</option>
-                      <option value="packages">Por pacotes individuais</option>
-                    </select>
-                  </div>
-                )}
-
                 {status === 'idle' && items.length === 0 && (
                   <section className="animate-fade-in onboarding-stack">
                     <div className="onboarding-head">
-                      <h1 className="onboarding-title">Organize suas entregas em segundos</h1>
+                      <span className="eyebrow-tag">Passo 1 de 3</span>
+                      <h1 className="onboarding-title">Envie sua planilha de entregas</h1>
                       <p className="onboarding-subtitle">
-                        Suba sua planilha para ordenar o trajeto no mapa e abrir direto no Google Maps ou Waze.
+                        Organizamos as paradas no menor trajeto e abrimos direto no Google Maps ou Waze.
                       </p>
                     </div>
 
@@ -1165,23 +1181,8 @@ function App() {
                     />
 
                     <p className="compat-line">
-                      Compatível com <strong>Shopee (SPX)</strong>, <strong>Mercado Livre</strong> e planilhas personalizadas.
+                      Compatível com <strong>Shopee (SPX)</strong>, <strong>Mercado Livre</strong> e planilhas CSV/Excel.
                     </p>
-
-                    <ol className="guide-list">
-                      <li>
-                        <span className="guide-num tabular-nums">1</span>
-                        <span>Envie a lista com endereços, bairros ou coordenadas.</span>
-                      </li>
-                      <li>
-                        <span className="guide-num tabular-nums">2</span>
-                        <span>Defina partida (ou use seu GPS) e priorize distância ou tempo.</span>
-                      </li>
-                      <li>
-                        <span className="guide-num tabular-nums">3</span>
-                        <span>Acompanhe cada entrega e exporte o Excel atualizado ao final.</span>
-                      </li>
-                    </ol>
 
                     {routeHistory.length > 0 && (
                       <button
@@ -1261,11 +1262,13 @@ function App() {
                     onChangeRouteProfile={setRouteProfile}
                     autoReoptimize={autoReoptimize}
                     onChangeAutoReoptimize={setAutoReoptimize}
-                    onStartOptimization={startOptimization}
+                    deliveryCountMode={deliveryCountMode}
+                    onChangeDeliveryCountMode={(val) => setDeliveryCountMode(val === 'stops' ? 'stops' : 'packages')}
+                    onStartOptimization={() => startOptimization()}
                     geocodeIssues={geocodeIssues}
                     geocodeIssueEdits={geocodeIssueEdits}
                     onChangeIssueEdit={(id, value) => setGeocodeIssueEdits((prev) => ({ ...prev, [id]: value }))}
-                    onApplyGeocodeIssueEdits={applyGeocodeIssueEdits}
+                    onApplyGeocodeIssueEdits={() => applyGeocodeIssueEdits(true)}
                     onClearGeocodeIssues={() => { setGeocodeIssues([]); setGeocodeIssueEdits({}); }}
                     onExportDiagnosticExcel={handleExportDiagnosticExcel}
                   />
@@ -1291,6 +1294,9 @@ function App() {
                         onOpenDriverMode={() => { setOperationMode(true); setMobileView('map'); }}
                         onOpenNavigation={openCurrentNavigation}
                         onOpenWaze={openCurrentWaze}
+                        onExportExcel={handleExportDiagnosticExcel}
+                        onSaveHistory={saveCurrentRoute}
+                        onResetWorkspace={resetWorkspace}
                       />
 
                       <button
@@ -1307,9 +1313,20 @@ function App() {
                     {showMoreTools && (
                       <div className="panel-stack">
                         <div className="card tools-card no-print">
+                          <div className="counter-mode-bar">
+                            <span className="counter-mode-label">Agrupamento</span>
+                            <select
+                              aria-label="Modo de contagem"
+                              value={deliveryCountMode}
+                              onChange={(e) => setDeliveryCountMode(e.target.value === 'stops' ? 'stops' : 'packages')}
+                            >
+                              <option value="stops">Por paradas (quadra)</option>
+                              <option value="packages">Por pacotes individuais</option>
+                            </select>
+                          </div>
                           <div className="field-grid-2">
                             <Button variant="outline" size="sm" fullWidth onClick={() => setStatus('idle')}>
-                              <RefreshCw size={14} /> Editar rota
+                              <RefreshCw size={14} /> Ajustar rota
                             </Button>
                             <Button variant="outline" size="sm" fullWidth onClick={saveCurrentRoute}>
                               <Bookmark size={14} /> Salvar histórico
