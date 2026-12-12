@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const { Readable } = require('node:stream');
 
 const run = async () => {
-    const { buildGoogleMapsBlocks, buildPinKey } = await import('./src/utils/navigation.js');
+    const { buildGoogleMapsBlocks, buildPendingGoogleMapsBlocks, buildPinKey } = await import('./src/utils/navigation.js');
     const { processData } = await import('./src/utils/fileParser.js');
     const { isOriginAllowed, getClientIp, parseRequestBody } = await import('./api/_upstash.js');
 
@@ -84,6 +84,53 @@ const run = async () => {
     ];
     assert.deepEqual(heldKarp(matrix, 0, false), [0, 2, 3, 1], 'heldKarp deve encontrar caminho ótimo 0->2->3->1');
     assert.deepEqual(heldKarp(matrix, 0, true), [0, 2, 3, 1], 'heldKarp roundtrip deve manter ciclo ótimo');
+
+    // 8. Pending multi-stop Google Maps route blocks (with point deduplication)
+    const routeWithDups = [
+        { id: '0', address: 'Base', coords: { lat: -22.31, lon: -49.06 } },
+        { id: '1', address: 'Rua A, 10', coords: { lat: -22.311, lon: -49.061 } },
+        { id: '2', address: 'Rua A, 10 apto 2', coords: { lat: -22.311, lon: -49.061 } },
+        { id: '3', address: 'Rua B, 20', coords: { lat: -22.312, lon: -49.062 } },
+        { id: '4', address: 'Rua C, 30', coords: { lat: -22.313, lon: -49.063 } }
+    ];
+    const multiBlocks = buildPendingGoogleMapsBlocks(routeWithDups, {
+        stopStatuses: { '1': 'done' },
+        dedupeByPoint: true
+    });
+    assert.equal(multiBlocks.length, 1);
+    assert.equal(multiBlocks[0].stopCount, 3, 'deve incluir os 3 pontos pendentes distintos');
+    assert.ok(multiBlocks[0].url.includes('waypoints='), 'URL do Maps deve incluir waypoints para rota multi-paradas');
+    assert.ok(multiBlocks[0].url.includes(encodeURIComponent('-22.311,-49.061')), 'origem deve continuar do último ponto concluído');
+
+    // 9. Shared backend handlers (Vercel + prod-server parity)
+    const { processPinsRequest, processRouteRequest } = await import('./api/_handlers.js');
+    const memMap = new Map();
+    const mockStore = {
+        isConfigured: () => true,
+        getJson: async (k) => memMap.get(k) ?? null,
+        setJson: async (k, v) => { memMap.set(k, v); },
+        mGetJson: async (keys) => keys.map((k) => memMap.get(k) ?? null),
+        incrRateLimit: async () => 1
+    };
+    const pinSave = await processPinsRequest({
+        req: { method: 'POST', headers: {} },
+        body: { action: 'save', key: 'rua_teste|bauru|17010130', lat: -22.315, lon: -49.061, address: 'Rua Teste' },
+        store: mockStore
+    });
+    assert.equal(pinSave.status, 200);
+    assert.equal(pinSave.body.ok, true);
+    const pinLookup = await processPinsRequest({
+        req: { method: 'POST', headers: {} },
+        body: { action: 'lookup', keys: ['rua_teste|bauru|17010130'] },
+        store: mockStore
+    });
+    assert.equal(pinLookup.body.pins['rua_teste|bauru|17010130'].lat, -22.315);
+    const invalidRoute = await processRouteRequest({
+        req: { method: 'GET', headers: {} },
+        input: { service: 'invalid', coords: '0,0;1,1' },
+        store: mockStore
+    });
+    assert.equal(invalidRoute.status, 400);
 
     console.log('ok - free upgrades');
 };

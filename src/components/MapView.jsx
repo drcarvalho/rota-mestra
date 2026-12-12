@@ -1,7 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { MapContainer, TileLayer, Marker, Popup, Polyline, useMap } from 'react-leaflet';
 import L from 'leaflet';
+import 'leaflet/dist/leaflet.css';
 import { buildStopGroups } from '../utils/stopGrouping';
+import { hasValidCoords } from '../utils/navigation';
 
 function ChangeView({ bounds }) {
     const map = useMap();
@@ -74,9 +76,6 @@ const TILE_PROVIDERS = [
         attribution: 'Tiles &copy; Esri'
     }
 ];
-
-const hasValidCoords = (item) =>
-    Boolean(item?.coords && Number.isFinite(item.coords.lat) && Number.isFinite(item.coords.lon));
 
 const PIN_ICON_CACHE = new Map();
 const PIN_ICON_CACHE_LIMIT = 500;

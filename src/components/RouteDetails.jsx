@@ -19,11 +19,10 @@ import { exportEnrichedExcel, formatPrecisionLabel } from '../utils/cacheExport'
 import {
     buildGoogleMapsBlocks,
     buildSingleStopGoogleMapsUrl,
-    buildSingleStopWazeUrl
+    buildSingleStopWazeUrl,
+    pluralize
 } from '../utils/navigation';
 import { handleTabListKeyDown } from '../utils/a11y';
-
-const pluralize = (count, singular, plural = `${singular}s`) => `${count} ${count === 1 ? singular : plural}`;
 
 const RouteDetails = ({
     items,

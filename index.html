@@ -17,14 +17,28 @@
     content="Importe sua planilha de entregas, organize a sequência mais eficiente e navegue pelo Google Maps ou Waze." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link
-    href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Space+Grotesk:wght@600;700&display=swap"
-    rel="stylesheet"
-  />
+  <style>
+    html, body, #root { min-height: 100dvh; margin: 0; }
+    body { background: #f6f6f3; color: #111827; font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; }
+    .boot-shell { min-height: 100dvh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 24px; text-align: center; }
+    .boot-logo { width: 44px; height: 44px; border-radius: 12px; background: #1d4ed8; color: #fff; display: grid; place-items: center; font-weight: 800; font-size: 18px; }
+    .boot-title { font-size: 16px; font-weight: 700; margin: 0; }
+    .boot-sub { font-size: 13px; color: #6b7280; margin: 0; }
+    @media (prefers-color-scheme: dark) {
+      body { background: #0c0f14; color: #f3f4f6; }
+      .boot-sub { color: #94a3b8; }
+    }
+  </style>
 </head>
 
 <body>
-  <div id="root"></div>
+  <div id="root">
+    <div class="boot-shell" aria-live="polite">
+      <div class="boot-logo" aria-hidden="true">RB</div>
+      <p class="boot-title">RotaBoa</p>
+      <p class="boot-sub">Preparando suas rotas...</p>
+    </div>
+  </div>
   <script type="module" src="/src/main.jsx"></script>
 </body>
 

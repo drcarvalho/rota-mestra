@@ -1,7 +1,6 @@
 import React from 'react';
 import { Check, Navigation, SkipForward, X } from 'lucide-react';
-
-const pluralize = (count, singular, plural = `${singular}s`) => `${count} ${count === 1 ? singular : plural}`;
+import { pluralize } from '../../utils/navigation';
 
 const DriverModeOverlay = ({
     activeFiltersLabel,

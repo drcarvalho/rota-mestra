@@ -1,5 +1,5 @@
 const NOMINATIM_URL = 'https://nominatim.openstreetmap.org/search';
-import { buildPinKey } from './navigation.js';
+import { buildPinKey, hasValidCoords } from './navigation.js';
 
 const BACKEND_ENDPOINT = (import.meta?.env?.VITE_GEOCODE_API_URL || '/api/geocode').trim();
 const PINS_ENDPOINT = (import.meta?.env?.VITE_PINS_API_URL || '/api/pins').trim();
@@ -550,8 +550,6 @@ export const geocodeBatch = async (items, onProgress, options = {}) => {
     const onMetrics = typeof options.onMetrics === 'function' ? options.onMetrics : null;
     const runtime = { networkRequests: 0, lastNominatimAt: 0 };
     const startedAt = Date.now();
-    const hasValidCoords = (item) =>
-        Boolean(item?.coords && Number.isFinite(item.coords.lat) && Number.isFinite(item.coords.lon));
     const runCache = loadPersistentCache();
     const localManualPins = loadLocalManualPins();
     let newCacheEntries = 0;

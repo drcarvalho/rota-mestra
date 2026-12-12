@@ -1,14 +1,15 @@
 import http from 'node:http';
 import { createClient } from 'redis';
+import { parseRequestBody } from '../api/_upstash.js';
+import { processGeocodeRequest } from '../api/_handlers.js';
 
 const PORT = Number(process.env.GEOCODE_PORT || process.env.PORT || 8787);
 const HOST = process.env.GEOCODE_HOST || '0.0.0.0';
-const USER_AGENT = process.env.GEOCODE_USER_AGENT || 'RotaBoa-Geocode-Server/1.0';
+const USER_AGENT = process.env.GEOCODE_USER_AGENT || 'RotaBoa-Geocode-Server/1.1';
 const REDIS_URL = process.env.REDIS_URL || 'redis://localhost:6379';
 
-// Initialize Redis
 const redisClient = createClient({ url: REDIS_URL });
-redisClient.on('error', err => console.error('Redis Client Error', err));
+redisClient.on('error', (err) => console.error('Redis Client Error', err));
 
 try {
     await redisClient.connect();
@@ -17,20 +18,45 @@ try {
     console.error('Could not connect to Redis, caching disabled:', error.message);
 }
 
-const sendJson = (res, statusCode, body) => {
-    res.statusCode = statusCode;
-    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+const redisStore = {
+    isConfigured: () => redisClient.isOpen,
+    getJson: async (key) => {
+        if (!redisClient.isOpen) return null;
+        try {
+            const raw = await redisClient.get(key);
+            return raw ? JSON.parse(raw) : null;
+        } catch {
+            return null;
+        }
+    },
+    setJson: async (key, value, ttlSeconds) => {
+        if (!redisClient.isOpen) return;
+        try {
+            await redisClient.set(key, JSON.stringify(value), { EX: Math.floor(ttlSeconds || 86400) });
+        } catch (err) {
+            console.warn('Redis write error:', err.message);
+        }
+    },
+    mGetJson: async (keys) => {
+        if (!redisClient.isOpen || !keys?.length) return [];
+        const values = await redisClient.mGet(keys).catch(() => []);
+        return values.map((raw) => {
+            try { return raw ? JSON.parse(raw) : null; } catch { return null; }
+        });
+    }
+};
+
+const sendJson = (res, statusCode, body, extraHeaders = {}) => {
+    res.writeHead(statusCode, { 'Content-Type': 'application/json; charset=utf-8', ...extraHeaders });
     res.end(JSON.stringify(body));
 };
 
 const server = http.createServer(async (req, res) => {
     try {
-        const baseUrl = `http://${req.headers.host || 'localhost'}`;
-        const requestUrl = new URL(req.url || '/', baseUrl);
+        const requestUrl = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
 
         if (requestUrl.pathname === '/health') {
-            const redisStatus = redisClient.isOpen ? 'connected' : 'disconnected';
-            sendJson(res, 200, { ok: true, service: 'geocode-server', redis: redisStatus });
+            sendJson(res, 200, { ok: true, service: 'geocode-server', redis: redisClient.isOpen ? 'connected' : 'disconnected' });
             return;
         }
 
@@ -39,70 +65,18 @@ const server = http.createServer(async (req, res) => {
             return;
         }
 
-        const q = String(requestUrl.searchParams.get('q') || '').trim();
-        const limit = String(requestUrl.searchParams.get('limit') || '3').trim();
-        const countrycodes = String(requestUrl.searchParams.get('countrycodes') || 'br').trim();
-
-        if (!q) {
-            sendJson(res, 400, { ok: false, error: 'missing_q' });
-            return;
-        }
-
-        // Cache Key
-        const cacheKey = `geocode:${countrycodes}:${q}:${limit}`;
-
-        // Try Redis Cache first
-        if (redisClient.isOpen) {
-            try {
-                const cachedData = await redisClient.get(cacheKey);
-                if (cachedData) {
-                    sendJson(res, 200, {
-                        ok: true,
-                        source: 'redis-cache',
-                        data: JSON.parse(cachedData)
-                    });
-                    return;
-                }
-            } catch (cacheErr) {
-                console.warn('Redis read error:', cacheErr.message);
-            }
-        }
-
-        const upstream = new URL('https://nominatim.openstreetmap.org/search');
-        upstream.searchParams.set('format', 'json');
-        upstream.searchParams.set('addressdetails', '1');
-        upstream.searchParams.set('accept-language', 'pt-BR');
-        upstream.searchParams.set('q', q);
-        upstream.searchParams.set('limit', limit || '3');
-        upstream.searchParams.set('countrycodes', countrycodes || 'br');
-
-        const upstreamRes = await fetch(upstream, {
-            headers: {
-                'User-Agent': USER_AGENT
-            },
-            signal: AbortSignal.timeout(8000)
+        const body = req.method === 'POST' ? await parseRequestBody(req) : {};
+        const result = await processGeocodeRequest({
+            req,
+            query: Object.fromEntries(requestUrl.searchParams.entries()),
+            body,
+            store: redisStore,
+            userAgent: USER_AGENT
         });
-        const data = await upstreamRes.json().catch(() => []);
-
-        // Store in Redis if successful (TTL 24 hours)
-        if (upstreamRes.ok && redisClient.isOpen && Array.isArray(data) && data.length > 0) {
-            try {
-                await redisClient.set(cacheKey, JSON.stringify(data), {
-                    EX: 86400 // 24 hours
-                });
-            } catch (cacheErr) {
-                console.warn('Redis write error:', cacheErr.message);
-            }
-        }
-
-        sendJson(res, upstreamRes.ok ? 200 : upstreamRes.status, {
-            ok: upstreamRes.ok,
-            source: 'nominatim-api',
-            data: Array.isArray(data) ? data : [],
-            status: upstreamRes.status
-        });
+        sendJson(res, result.status, result.body, result.headers);
     } catch (error) {
-        sendJson(res, 500, { ok: false, error: 'internal_error', detail: String(error?.message || error) });
+        console.error('Geocode server error:', error);
+        sendJson(res, 500, { ok: false, error: 'internal_error' });
     }
 });
 

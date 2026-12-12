@@ -40,19 +40,24 @@ self.addEventListener('fetch', (event) => {
   if (requestUrl.origin !== self.location.origin) return;
   if (requestUrl.pathname.startsWith('/api/') || requestUrl.pathname === '/health') return;
 
-  // Network-first for HTML navigation so app updates are picked up immediately
+  // Network-first with fast timeout for HTML navigation so slow networks never stall on a white screen
   if (event.request.mode === 'navigate') {
-    event.respondWith(
-      fetch(event.request)
-        .then((response) => {
-          if (response.ok) {
-            const responseClone = response.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, responseClone));
-          }
-          return response;
-        })
-        .catch(() => caches.match(event.request))
-    );
+    event.respondWith((async () => {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 3500);
+      try {
+        const response = await fetch(event.request, { signal: controller.signal });
+        clearTimeout(timeoutId);
+        if (response.ok) {
+          const responseClone = response.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, responseClone));
+        }
+        return response;
+      } catch {
+        clearTimeout(timeoutId);
+        return (await caches.match(event.request)) || (await caches.match('/'));
+      }
+    })());
     return;
   }
 

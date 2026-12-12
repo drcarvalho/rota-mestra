@@ -18,7 +18,10 @@ const ActiveDeliveryCard = ({
     onCopyText,
     onOpenDriverMode,
     onOpenNavigation,
+    onOpenSingleStopMaps,
     onOpenWaze,
+    pendingMapsBlocks = [],
+    onOpenMapBlock,
     onExportExcel,
     onSaveHistory,
     onResetWorkspace
@@ -26,6 +29,7 @@ const ActiveDeliveryCard = ({
     const canSkip = deliveryStats.pending > 1 && currentIdx > 0;
     const resolvedCount = deliveryStats.done + deliveryStats.failed;
     const nextQueue = upcomingStops.filter(({ idx }) => idx !== currentIdx).slice(0, 3);
+    const primaryMapsStopCount = pendingMapsBlocks[0]?.stopCount || 1;
 
     return (
         <>
@@ -131,14 +135,37 @@ const ActiveDeliveryCard = ({
                     <div className="active-stop-actions">
                         <div className="field-grid-2">
                             <Button variant="primary" size="lg" fullWidth onClick={onOpenNavigation}>
-                                <Navigation size={16} /> Google Maps
+                                <Navigation size={16} />
+                                {primaryMapsStopCount > 1 ? `Rota Maps (${primaryMapsStopCount})` : 'Google Maps'}
                             </Button>
                             {onOpenWaze && (
-                                <Button variant="outline" size="lg" fullWidth onClick={onOpenWaze}>
-                                    <Navigation size={16} /> Waze
+                                <Button
+                                    variant="outline"
+                                    size="lg"
+                                    fullWidth
+                                    onClick={onOpenWaze}
+                                    title="Waze abre apenas a próxima parada (limite do aplicativo Waze)"
+                                >
+                                    <Navigation size={16} />
+                                    {primaryMapsStopCount > 1 ? 'Waze (1ª)' : 'Waze'}
                                 </Button>
                             )}
                         </div>
+                        {pendingMapsBlocks.length > 1 && (
+                            <div className="maps-blocks-grid" aria-label="Blocos de rota no Google Maps">
+                                {pendingMapsBlocks.map((block) => (
+                                    <Button
+                                        key={`active-maps-block-${block.index}`}
+                                        variant="outline"
+                                        size="sm"
+                                        className="maps-block-btn tabular-nums"
+                                        onClick={() => onOpenMapBlock?.(block.url)}
+                                    >
+                                        Maps {block.fromOrder}–{block.toOrder}
+                                    </Button>
+                                ))}
+                            </div>
+                        )}
                         {isMobile && (
                             <Button variant="outline" size="md" fullWidth onClick={onOpenDriverMode}>
                                 <Maximize2 size={15} /> Modo mapa
@@ -164,7 +191,7 @@ const ActiveDeliveryCard = ({
                             </Button>
                         </div>
 
-                        <div className={canSkip ? 'utility-action-row' : ''}>
+                        <div className={(canSkip || primaryMapsStopCount > 1) ? 'utility-action-row' : ''}>
                             <Button
                                 variant="ghost"
                                 size="sm"
@@ -173,6 +200,16 @@ const ActiveDeliveryCard = ({
                             >
                                 <Copy size={14} /> Copiar endereço
                             </Button>
+                            {primaryMapsStopCount > 1 && onOpenSingleStopMaps && (
+                                <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    fullWidth
+                                    onClick={onOpenSingleStopMaps}
+                                >
+                                    <Navigation size={14} /> Só próxima (Maps)
+                                </Button>
+                            )}
                             {canSkip && (
                                 <Button
                                     variant="ghost"

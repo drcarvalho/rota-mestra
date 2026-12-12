@@ -11,6 +11,8 @@ export const FAILURE_REASONS = [
 export const hasValidCoords = (item) =>
     Boolean(item?.coords && Number.isFinite(item.coords.lat) && Number.isFinite(item.coords.lon));
 
+export const pluralize = (count, singular, plural = `${singular}s`) => `${count} ${count === 1 ? singular : plural}`;
+
 export const formatMapsPoint = (item) =>
     (hasValidCoords(item) ? `${item.coords.lat},${item.coords.lon}` : String(item?.address || ''));
 
@@ -63,6 +65,75 @@ export const buildGoogleMapsBlocks = (routeItems, {
         });
 
         cursor = end;
+    }
+
+    return blocks;
+};
+
+export const buildPendingGoogleMapsBlocks = (routeItems, {
+    stopStatuses = {},
+    dedupeByPoint = true,
+    maxWaypoints = MAX_GOOGLE_MAPS_WAYPOINTS
+} = {}) => {
+    const safeItems = Array.isArray(routeItems) ? routeItems : [];
+    if (safeItems.length < 2) return [];
+
+    let lastResolvedIdx = 0;
+    const pendingEntries = [];
+    const seenPoints = new Set();
+
+    safeItems.forEach((item, idx) => {
+        if (idx === 0) return;
+        const st = stopStatuses[String(item.id)] || 'pending';
+        if (st !== 'pending') {
+            lastResolvedIdx = idx;
+            return;
+        }
+        const pointKey = formatMapsPoint(item).trim().toLowerCase();
+        if (!pointKey) return;
+        if (dedupeByPoint && seenPoints.has(pointKey)) return;
+        seenPoints.add(pointKey);
+        pendingEntries.push({
+            item,
+            order: pendingEntries.length + 1
+        });
+    });
+
+    if (pendingEntries.length === 0) return [];
+    if (pendingEntries.length === 1) {
+        return [{
+            index: 1,
+            fromOrder: 1,
+            toOrder: 1,
+            stopCount: 1,
+            url: buildSingleStopGoogleMapsUrl(pendingEntries[0].item)
+        }];
+    }
+
+    const originItem = safeItems[lastResolvedIdx] || safeItems[0];
+    const maxStopsPerBlock = Math.max(2, maxWaypoints + 1); // up to 9 waypoints + 1 destination = 10 pending stops
+    const blocks = [];
+    let cursor = 0;
+    let currentOrigin = originItem;
+
+    while (cursor < pendingEntries.length) {
+        const slice = pendingEntries.slice(cursor, cursor + maxStopsPerBlock);
+        const origin = formatMapsPoint(currentOrigin);
+        const destination = formatMapsPoint(slice[slice.length - 1].item);
+        const waypointsList = slice.slice(0, -1).map(({ item }) => formatMapsPoint(item));
+        const waypointsParam = waypointsList.length > 0 ? `&waypoints=${encodeURIComponent(waypointsList.join('|'))}` : '';
+        const url = `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(origin)}&destination=${encodeURIComponent(destination)}${waypointsParam}&travelmode=driving`;
+
+        blocks.push({
+            index: blocks.length + 1,
+            fromOrder: slice[0].order,
+            toOrder: slice[slice.length - 1].order,
+            stopCount: slice.length,
+            url
+        });
+
+        currentOrigin = slice[slice.length - 1].item;
+        cursor += maxStopsPerBlock;
     }
 
     return blocks;

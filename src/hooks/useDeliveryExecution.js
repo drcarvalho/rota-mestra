@@ -1,0 +1,290 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { optimizeRoute } from '../utils/optimizer';
+import { hasValidCoords } from '../utils/navigation';
+
+const ACTION_QUEUE_KEY = 'rota_mestra_action_queue_v1';
+
+export const isStopResolved = (statusValue) => statusValue === 'done' || statusValue === 'failed';
+
+export const buildInitialStopStatuses = (routeItems) =>
+    (Array.isArray(routeItems) ? routeItems : []).reduce((acc, item, idx) => {
+        acc[String(item.id)] = idx === 0 ? 'done' : 'pending';
+        return acc;
+    }, {});
+
+export const useDeliveryExecution = ({
+    items,
+    setItems,
+    routeInfo,
+    setRouteInfo,
+    status,
+    isOnline,
+    autoReoptimize,
+    optimizeBy,
+    routeProfile,
+    reoptSeqRef,
+    showToast
+}) => {
+    const undoSnapshotRef = useRef(null);
+    const [stopStatuses, setStopStatuses] = useState({});
+    const [failureReasons, setFailureReasons] = useState({});
+    const [failureTarget, setFailureTarget] = useState(null);
+    const [pendingActions, setPendingActions] = useState(() => {
+        if (typeof window === 'undefined') return [];
+        try {
+            const raw = localStorage.getItem(ACTION_QUEUE_KEY);
+            const parsed = raw ? JSON.parse(raw) : [];
+            return Array.isArray(parsed) ? parsed : [];
+        } catch {
+            return [];
+        }
+    });
+
+    useEffect(() => {
+        try {
+            localStorage.setItem(ACTION_QUEUE_KEY, JSON.stringify(pendingActions));
+        } catch {
+            // noop
+        }
+    }, [pendingActions]);
+
+    useEffect(() => {
+        if (!isOnline || pendingActions.length === 0) return;
+        setPendingActions([]);
+        showToast('Conexão restaurada. Alterações mantidas localmente.', 'success');
+    }, [isOnline, pendingActions.length, showToast]);
+
+    const clearUndoSnapshot = () => {
+        undoSnapshotRef.current = null;
+    };
+
+    const captureUndoSnapshot = () => {
+        undoSnapshotRef.current = {
+            items,
+            stopStatuses,
+            failureReasons,
+            routeInfo
+        };
+    };
+
+    const handleUndoLastAction = () => {
+        const snap = undoSnapshotRef.current;
+        if (!snap) return;
+        reoptSeqRef.current += 1;
+        undoSnapshotRef.current = null;
+        setItems(snap.items);
+        setStopStatuses(snap.stopStatuses);
+        setFailureReasons(snap.failureReasons);
+        setRouteInfo(snap.routeInfo);
+        showToast('Alteração desfeita.', 'info');
+    };
+
+    const resetExecutionState = (nextStatuses = {}, nextFailureReasons = {}) => {
+        undoSnapshotRef.current = null;
+        setStopStatuses(nextStatuses);
+        setFailureReasons(nextFailureReasons);
+        setFailureTarget(null);
+        setPendingActions([]);
+        try {
+            localStorage.removeItem(ACTION_QUEUE_KEY);
+        } catch {
+            // noop
+        }
+    };
+
+    const triggerLiveReoptimize = (anchorIdx, nextStatuses) => {
+        if (!autoReoptimize || status !== 'ready' || anchorIdx < 1 || !isOnline) return;
+        const currentAnchor = items[anchorIdx];
+        if (!hasValidCoords(currentAnchor)) return;
+        const anchorId = String(currentAnchor.id);
+        const fixedPart = items.filter((item, itemIdx) => (
+            itemIdx === 0
+            || String(item.id) === anchorId
+            || (nextStatuses[String(item.id)] || 'pending') !== 'pending'
+        ));
+        const pendingTail = items.filter((item, itemIdx) => (
+            itemIdx > 0
+            && String(item.id) !== anchorId
+            && (nextStatuses[String(item.id)] || 'pending') === 'pending'
+            && hasValidCoords(item)
+        ));
+        if (pendingTail.length < 2) return;
+
+        const seq = ++reoptSeqRef.current;
+        setTimeout(async () => {
+            try {
+                const optimizedTail = await optimizeRoute([currentAnchor, ...pendingTail], {
+                    roundTrip: false,
+                    startIndex: 0,
+                    optimizeBy,
+                    routeProfile
+                });
+                if (seq !== reoptSeqRef.current) return;
+                setItems([...fixedPart, ...optimizedTail.orderedItems.slice(1)]);
+                setRouteInfo((prev) => ({
+                    ...prev,
+                    geometry: optimizedTail.geometry || prev?.geometry || null,
+                    distance: Number.isFinite(optimizedTail.distance) ? optimizedTail.distance : prev?.distance,
+                    duration: Number.isFinite(optimizedTail.duration) ? optimizedTail.duration : prev?.duration,
+                    meta: { ...(prev?.meta || {}), liveReoptimized: true }
+                }));
+            } catch {
+                // noop
+            }
+        }, 150);
+    };
+
+    const markStatus = (idx, nextStatus, reason = '') => {
+        if (!items[idx]) return;
+        captureUndoSnapshot();
+        const stopId = String(items[idx].id);
+        const nextStatuses = { ...stopStatuses, [stopId]: nextStatus };
+        setStopStatuses(nextStatuses);
+        setFailureReasons((prev) => {
+            const next = { ...prev };
+            if (nextStatus === 'failed' && reason) next[stopId] = reason;
+            else delete next[stopId];
+            return next;
+        });
+        if (!isOnline) {
+            reoptSeqRef.current += 1;
+            setPendingActions((current) => [...current, { stopId, status: nextStatus, reason, timestamp: Date.now() }]);
+            showToast('Salvo offline.', 'info', { canUndo: true });
+            return;
+        }
+        showToast(
+            nextStatus === 'done' ? 'Entrega concluída.' : (reason ? `Falha: ${reason}` : 'Marcado como não entregue.'),
+            nextStatus === 'done' ? 'success' : 'error',
+            { canUndo: true }
+        );
+        triggerLiveReoptimize(idx, nextStatuses);
+    };
+
+    const markStopByItemIds = (itemIds, nextStatus, reason = '') => {
+        if (!Array.isArray(itemIds) || itemIds.length === 0) return;
+        captureUndoSnapshot();
+        const nextStatuses = { ...stopStatuses };
+        itemIds.forEach((id) => { nextStatuses[String(id)] = nextStatus; });
+        setStopStatuses(nextStatuses);
+        setFailureReasons((prev) => {
+            const next = { ...prev };
+            itemIds.forEach((id) => {
+                if (nextStatus === 'failed' && reason) next[String(id)] = reason;
+                else delete next[String(id)];
+            });
+            return next;
+        });
+        if (!isOnline) {
+            reoptSeqRef.current += 1;
+            setPendingActions((current) => [...current, ...itemIds.map((id) => ({ stopId: String(id), status: nextStatus, reason, timestamp: Date.now() }))]);
+            showToast('Parada salva offline.', 'info', { canUndo: true });
+            return;
+        }
+        showToast(
+            nextStatus === 'done' ? 'Parada concluída.' : 'Parada marcada como falha.',
+            nextStatus === 'done' ? 'success' : 'error',
+            { canUndo: true }
+        );
+        const lastId = String(itemIds[itemIds.length - 1]);
+        const anchorIdx = items.findIndex((item) => String(item.id) === lastId);
+        if (anchorIdx > 0) {
+            triggerLiveReoptimize(anchorIdx, nextStatuses);
+        }
+    };
+
+    const requestFailItem = (idx) => {
+        const target = items[idx];
+        if (!target) return;
+        setFailureTarget({
+            key: `item-${target.id}-${Date.now()}`,
+            type: 'item',
+            idx,
+            address: target.displayAddress || target.address
+        });
+    };
+
+    const requestFailStop = (itemIds) => {
+        if (!Array.isArray(itemIds) || itemIds.length === 0) return;
+        const first = items.find((item) => String(item.id) === String(itemIds[0]));
+        setFailureTarget({
+            key: `stop-${itemIds.join(',')}-${Date.now()}`,
+            type: 'stop',
+            itemIds,
+            address: `${itemIds.length} pacote(s) · ${first?.displayAddress || first?.address || ''}`
+        });
+    };
+
+    const confirmFailureReason = (reason) => {
+        if (!failureTarget) return;
+        const target = failureTarget;
+        setFailureTarget(null);
+        if (target.type === 'stop') markStopByItemIds(target.itemIds, 'failed', reason);
+        else markStatus(target.idx, 'failed', reason);
+    };
+
+    const handleSkipToEnd = (idx) => {
+        if (idx <= 0 || idx >= items.length - 1) return;
+        captureUndoSnapshot();
+        reoptSeqRef.current += 1;
+        setItems((prev) => {
+            if (idx <= 0 || idx >= prev.length - 1) return prev;
+            const next = [...prev];
+            const [skipped] = next.splice(idx, 1);
+            next.push(skipped);
+            return next;
+        });
+        showToast('Movida para o final da rota.', 'info', { canUndo: true });
+    };
+
+    const currentIdx = useMemo(
+        () => items.findIndex((it, i) => i > 0 && !isStopResolved(stopStatuses[String(it.id)])),
+        [items, stopStatuses]
+    );
+    const currentItem = currentIdx > 0 ? items[currentIdx] : null;
+    const upcomingStops = useMemo(() => (
+        items
+            .map((item, idx) => ({ item, idx }))
+            .filter(({ item, idx }) => idx > 0 && (stopStatuses[String(item.id)] || 'pending') === 'pending')
+            .slice(0, 5)
+    ), [items, stopStatuses]);
+
+    const deliveryStats = useMemo(() => items.reduce((acc, item, idx) => {
+        if (idx === 0) return acc;
+        acc.total += 1;
+        const statusValue = stopStatuses[String(item.id)] || 'pending';
+        if (statusValue === 'done') acc.done += 1;
+        else if (statusValue === 'failed') acc.failed += 1;
+        else acc.pending += 1;
+        return acc;
+    }, { total: 0, done: 0, failed: 0, pending: 0 }), [items, stopStatuses]);
+
+    const deliveryProgressPercent = deliveryStats.total > 0
+        ? Math.round((deliveryStats.done / deliveryStats.total) * 100)
+        : 0;
+    const canSkipCurrent = deliveryStats.pending > 1 && currentIdx > 0 && currentIdx < items.length - 1;
+
+    return {
+        stopStatuses,
+        setStopStatuses,
+        failureReasons,
+        setFailureReasons,
+        failureTarget,
+        setFailureTarget,
+        pendingActions,
+        clearUndoSnapshot,
+        handleUndoLastAction,
+        resetExecutionState,
+        markStatus,
+        markStopByItemIds,
+        requestFailItem,
+        requestFailStop,
+        confirmFailureReason,
+        handleSkipToEnd,
+        currentIdx,
+        currentItem,
+        upcomingStops,
+        deliveryStats,
+        deliveryProgressPercent,
+        canSkipCurrent
+    };
+};

@@ -159,3 +159,31 @@ export const parsePositiveIntEnv = (value, fallback) => {
     const parsed = Number.parseInt(String(value ?? ''), 10);
     return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
 };
+
+export const upstashStore = {
+    isConfigured: isUpstashConfigured,
+    getJson: readJsonCache,
+    setJson: writeJsonCache,
+    mGetJson: async (keys) => {
+        if (!isUpstashConfigured() || !Array.isArray(keys) || keys.length === 0) return [];
+        const rawList = await upstashCommand(['MGET', ...keys]);
+        if (!Array.isArray(rawList)) return [];
+        return rawList.map((raw) => {
+            if (!raw) return null;
+            try {
+                return typeof raw === 'string' ? JSON.parse(raw) : raw;
+            } catch {
+                return null;
+            }
+        });
+    },
+    incrRateLimit: async (key, ttlSeconds = 70) => {
+        if (!isUpstashConfigured()) return null;
+        const count = await upstashCommand(['INCR', key], 1500);
+        if (typeof count !== 'number') return null;
+        if (count === 1) {
+            await upstashCommand(['EXPIRE', key, ttlSeconds], 1500);
+        }
+        return count;
+    }
+};
