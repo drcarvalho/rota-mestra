@@ -1,5 +1,4 @@
 // Teste automatizado da lógica principal de otimização.
-const { optimizeRoute } = require('./src/utils/optimizer.js');
 
 // Mock data: Points in Bauru
 const mockItems = [
@@ -12,6 +11,7 @@ async function testOptimizer() {
     console.log('Iniciando teste de lógica do otimizador...');
 
     try {
+        const { optimizeRoute } = await import('./src/utils/optimizer.js');
         // We Mock the fetch for OSRM
         global.fetch = async (url) => {
             if (url.includes('/route/')) {

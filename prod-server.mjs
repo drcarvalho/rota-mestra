@@ -55,15 +55,19 @@ const server = http.createServer(async (req, res) => {
 
         if (url.pathname === '/api/geocode') {
             const q = String(url.searchParams.get('q') || '').trim();
-            const limit = String(url.searchParams.get('limit') || '3').trim();
-            const countrycodes = String(url.searchParams.get('countrycodes') || 'br').trim();
+            const limitRaw = Number.parseInt(String(url.searchParams.get('limit') || '3'), 10);
+            const limit = String(Number.isFinite(limitRaw) ? Math.min(Math.max(limitRaw, 1), 10) : 3);
+            const countrycodes = String(url.searchParams.get('countrycodes') || 'br')
+                .trim()
+                .toLowerCase()
+                .replace(/[^a-z,]/g, '') || 'br';
 
-            if (!q) {
-                sendJson(res, 400, { ok: false, error: 'missing_q' });
+            if (!q || q.length > 300) {
+                sendJson(res, 400, { ok: false, error: 'invalid_or_missing_q' });
                 return;
             }
 
-            const cacheKey = `geocode:${countrycodes}:${q}:${limit}`;
+            const cacheKey = `geocode:${countrycodes}:${q.toLowerCase()}:${limit}`;
             if (redisClient?.isOpen) {
                 try {
                     const cachedData = await redisClient.get(cacheKey);

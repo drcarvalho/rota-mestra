@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, Suspense, lazy } from 'react';
+import React, { useState, useEffect, useMemo, useRef, Suspense, lazy } from 'react';
 import {
   Play, RefreshCw, Navigation, Zap, Map as MapIcon,
   Truck, LayoutGrid, Settings as SettingsIcon, History,
@@ -18,7 +18,6 @@ import HistoryPanel from './components/app/HistoryPanel';
 import SettingsPanel from './components/app/SettingsPanel';
 import { useWorkspacePersistence, useRouteHistory } from './hooks/useRoutePersistence';
 import confetti from 'canvas-confetti';
-import './App.css';
 
 const MapView = lazy(() => import('./components/MapView'));
 
@@ -41,6 +40,7 @@ const buildInitialStopStatuses = (routeItems) => routeItems.reduce((acc, item, i
 const pluralize = (count, singular, plural = `${singular}s`) => `${count} ${count === 1 ? singular : plural}`;
 
 function App() {
+  const reoptSeqRef = useRef(0);
   const fuelPrice = 5.8;
   const autonomy = 12;
   const initialTheme = (() => {
@@ -424,25 +424,33 @@ function App() {
       let res;
       let orderedItems;
       if (deliveryCountMode === 'stops') {
+        const startItem = validItems[0];
         const groups = buildStopGroups(validItems);
-        const stopItems = groups.map((group) => {
-          const markerItem = group.items.find(hasValidCoords) || group.items[0];
-          return {
-            ...markerItem,
-            id: `stop-${group.key}`,
-            label: `Parada ${group.stopOrder}`,
-            groupKey: group.key
-          };
-        });
-        const startGroupIndex = groups.findIndex((group) => group.items.some((item) => String(item.id) === String(startPointId)));
+        const stopItems = [
+          { ...startItem, id: 'stop-origin', label: 'Início', isOrigin: true },
+          ...groups.map((group) => {
+            const markerItem = group.items.find(hasValidCoords) || group.items[0];
+            return {
+              ...markerItem,
+              id: `stop-${group.key}`,
+              label: `Parada ${group.stopOrder}`,
+              groupKey: group.key
+            };
+          })
+        ];
+        const matchedGroupIdx = startPointId && String(startPointId) !== String(startItem.id)
+          ? groups.findIndex((group) => group.items.some((item) => String(item.id) === String(startPointId)))
+          : -1;
+        const startGroupIndex = matchedGroupIdx >= 0 ? matchedGroupIdx + 1 : 0;
         const stopResult = await optimizeRoute(stopItems, {
           roundTrip,
-          startIndex: startGroupIndex >= 0 ? startGroupIndex : -1,
+          startIndex: startGroupIndex,
           optimizeBy,
           routeProfile
         });
         const groupsByKey = new Map(groups.map((group) => [group.key, group]));
         orderedItems = stopResult.orderedItems.flatMap((stop, stopOrderIdx) => {
+          if (stop.isOrigin) return [startItem];
           const groupItems = [...(groupsByKey.get(stop.groupKey)?.items || [])];
           if (stopOrderIdx === 0) {
             const preferredStartIdx = groupItems.findIndex((item) => String(item.id) === String(startPointId));
@@ -506,23 +514,26 @@ function App() {
     const feedbackMessage = s === 'done' ? 'Entrega marcada.' : 'Marcado como não entregue.';
     showToast(feedbackMessage, s === 'done' ? 'success' : 'error');
     if (!autoReoptimize || status !== 'ready' || idx < 1) return;
+    const currentAnchor = items[idx];
     const nextStatuses = { ...stopStatuses, [stopId]: s };
     const fixedPart = items.filter((item, itemIdx) => itemIdx <= idx || (nextStatuses[String(item.id)] || 'pending') !== 'pending');
     const pendingTail = items.filter((item, itemIdx) => itemIdx > idx && (nextStatuses[String(item.id)] || 'pending') === 'pending');
-    if (pendingTail.length < 2) return;
+    if (pendingTail.length < 2 || !hasValidCoords(currentAnchor)) return;
+    const seq = ++reoptSeqRef.current;
     setTimeout(async () => {
       try {
-        const optimizedTail = await optimizeRoute(pendingTail, {
+        const optimizedTail = await optimizeRoute([currentAnchor, ...pendingTail], {
           roundTrip: false,
           startIndex: 0,
           optimizeBy,
           routeProfile
         });
-        const nextItems = [...fixedPart, ...optimizedTail.orderedItems];
+        if (seq !== reoptSeqRef.current) return;
+        const nextItems = [...fixedPart, ...optimizedTail.orderedItems.slice(1)];
         setItems(nextItems);
         setRouteInfo((prev) => ({
           ...prev,
-          geometry: null,
+          geometry: optimizedTail.geometry || prev?.geometry || null,
           meta: {
             ...(prev?.meta || {}),
             liveReoptimized: true
@@ -531,7 +542,7 @@ function App() {
       } catch {
         // noop
       }
-    }, 100);
+    }, 150);
   };
   const markStopByItemIds = (itemIds, s) => {
     if (!Array.isArray(itemIds) || itemIds.length === 0) return;

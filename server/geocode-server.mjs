@@ -79,7 +79,8 @@ const server = http.createServer(async (req, res) => {
         const upstreamRes = await fetch(upstream, {
             headers: {
                 'User-Agent': USER_AGENT
-            }
+            },
+            signal: AbortSignal.timeout(8000)
         });
         const data = await upstreamRes.json().catch(() => []);
 

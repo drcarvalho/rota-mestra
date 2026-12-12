@@ -180,6 +180,9 @@ const geocodeAddress = async (address, settings, runtime) => {
             let candidates = await requestBackendGeocode(query, settings.timeoutMs);
             runtime.lastRequestAt = Date.now();
             if (!candidates) {
+                const directWaitMs = Math.max(0, settings.minRequestIntervalMs - (Date.now() - runtime.lastRequestAt));
+                if (directWaitMs > 0) await sleep(directWaitMs);
+                runtime.networkRequests += 1;
                 candidates = await requestDirectGeocode(query, settings.timeoutMs);
                 runtime.lastRequestAt = Date.now();
             }
@@ -301,7 +304,10 @@ export const geocodeBatch = async (items, onProgress, options = {}) => {
             geocoded = await geocodeAddress(group.address, phaseTwoSettings, runtime);
         }
 
-        if (!fromCache && geocoded) runCache.set(group.cacheKey, geocoded);
+        if (!fromCache && geocoded) {
+            runCache.set(group.cacheKey, geocoded);
+            if (runCache.size % 5 === 0) savePersistentCache(runCache);
+        }
 
         if (geocoded) {
             const shouldNormalizeAddress = geocoded.strategy === 'exact' || geocoded.strategy === 'number-variant';

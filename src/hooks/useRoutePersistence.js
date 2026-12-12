@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 const safeStorageRead = (key) => {
     try {
@@ -37,9 +37,14 @@ export const useWorkspacePersistence = ({
     setStatus,
     setDeliveryCountMode
 }) => {
+    const hasHydratedRef = useRef(false);
+
     useEffect(() => {
         const savedWorkspace = safeStorageRead(storageKey);
-        if (!savedWorkspace) return;
+        if (!savedWorkspace) {
+            hasHydratedRef.current = true;
+            return;
+        }
 
         try {
             const parsed = JSON.parse(savedWorkspace);
@@ -57,6 +62,7 @@ export const useWorkspacePersistence = ({
         } catch (workspaceError) {
             console.error('Falha ao restaurar dados locais:', workspaceError);
         }
+        hasHydratedRef.current = true;
     }, [
         storageKey,
         setItems,
@@ -71,6 +77,7 @@ export const useWorkspacePersistence = ({
     ]);
 
     useEffect(() => {
+        if (!hasHydratedRef.current) return;
         if (status === 'uploading' || status === 'geocoding' || status === 'optimizing') return;
 
         const payload = {

@@ -26,9 +26,15 @@ const RouteDetails = ({ items, stopStatuses = {}, deliveryCountMode = 'packages'
             onActionFeedback?.('Adicione pelo menos duas entregas para abrir a rota no Google Maps.', 'info');
             return;
         }
-        const origin = routeItems[0].address;
-        const waypoints = routeItems.slice(1, -1).map((i) => i.address).join('|');
-        const destination = routeItems[routeItems.length - 1].address;
+        const MAX_WAYPOINTS = 9;
+        const formatPoint = (item) => (item.coords ? `${item.coords.lat},${item.coords.lon}` : item.address);
+        const sliced = routeItems.slice(0, MAX_WAYPOINTS + 2);
+        if (routeItems.length > sliced.length) {
+            onActionFeedback?.(`O Google Maps aceita até ${MAX_WAYPOINTS} paradas intermediárias. Abrindo as primeiras ${sliced.length}.`, 'info');
+        }
+        const origin = formatPoint(sliced[0]);
+        const waypoints = sliced.slice(1, -1).map(formatPoint).join('|');
+        const destination = formatPoint(sliced[sliced.length - 1]);
         const waypointsParam = waypoints ? `&waypoints=${encodeURIComponent(waypoints)}` : '';
         const url = `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(origin)}&destination=${encodeURIComponent(destination)}${waypointsParam}&travelmode=driving`;
         window.open(url, '_blank', 'noopener,noreferrer');

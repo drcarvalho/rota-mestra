@@ -100,10 +100,11 @@ const routeScoreWithConstraints = (indexRoute, {
     items,
     roundTrip,
     startIndex,
-    profile
+    profile,
+    avgCost: precomputedAvgCost
 }) => {
     const travelCost = routeDistance(indexRoute, costMatrix, roundTrip);
-    const avgCost = averagePositiveCost(costMatrix);
+    const avgCost = Number.isFinite(precomputedAvgCost) ? precomputedAvgCost : averagePositiveCost(costMatrix);
     let penalty = 0;
     let cumulativeDurationSec = 0;
 
@@ -228,7 +229,7 @@ const twoOptImprove = (baseRoute, matrix, roundTrip = false) => {
     return route;
 };
 
-const twoOptImproveWithConstraints = (baseRoute, costMatrix, durationMatrix, items, roundTrip, startIndex, profile) => {
+const twoOptImproveWithConstraints = (baseRoute, costMatrix, durationMatrix, items, roundTrip, startIndex, profile, avgCost = averagePositiveCost(costMatrix)) => {
     const route = [...baseRoute];
     const n = route.length;
     if (n < 4) return route;
@@ -239,7 +240,8 @@ const twoOptImproveWithConstraints = (baseRoute, costMatrix, durationMatrix, ite
         items,
         roundTrip,
         startIndex,
-        profile
+        profile,
+        avgCost
     });
 
     let maxPasses = 4;
@@ -265,7 +267,8 @@ const twoOptImproveWithConstraints = (baseRoute, costMatrix, durationMatrix, ite
                     items,
                     roundTrip,
                     startIndex,
-                    profile
+                    profile,
+                    avgCost
                 });
 
                 if (candidateScore < currentScore - 1e-9) {
@@ -291,7 +294,8 @@ const twoOptImproveWithConstraints = (baseRoute, costMatrix, durationMatrix, ite
                     items,
                     roundTrip,
                     startIndex,
-                    profile
+                    profile,
+                    avgCost
                 });
 
                 if (candidateScore < currentScore - 1e-9) {
@@ -417,8 +421,16 @@ export const optimizeRoute = async (items, options = { roundTrip: false, startIn
         ? requestedStartIdx
         : selectAdaptiveStartIndex(items, optimizeBy, roadTable);
     const baselineOrder = buildBaselineOrder(items.length, startIdx);
+    const routeCallCache = new Map();
+    const getCachedOSRMRoute = async (candidateRoute, isRoundTrip) => {
+        const key = `${isRoundTrip ? '1' : '0'}:${candidateRoute.map((item) => item.id).join(',')}`;
+        if (routeCallCache.has(key)) return routeCallCache.get(key);
+        const promise = getOSRMRoute(candidateRoute, isRoundTrip);
+        routeCallCache.set(key, promise);
+        return promise;
+    };
     const baselineRoute = baselineOrder.map((idx) => items[idx]);
-    const baselineMetrics = await getOSRMRoute(baselineRoute, options.roundTrip);
+    const baselineMetrics = await getCachedOSRMRoute(baselineRoute, options.roundTrip);
     const attachBaseline = (result) => ({
         ...result,
         optimizeBy,
@@ -434,21 +446,21 @@ export const optimizeRoute = async (items, options = { roundTrip: false, startIn
     // Exact best route on real road costs for smaller inputs.
     // With <=14 points, this is still practical and guarantees optimality.
     if (items.length <= 14 && !advancedConstraints && roadTable) {
-        const exactRoad = await getExactRoadOptimized(items, startIdx, options.roundTrip, optimizeBy, roadTable);
+        const exactRoad = await getExactRoadOptimized(items, startIdx, options.roundTrip, optimizeBy, roadTable, getCachedOSRMRoute);
         if (exactRoad) {
             candidates.push(attachBaseline(exactRoad));
         }
     }
 
     // Better road heuristic for larger inputs using OSRM matrix + 2-opt.
-    const roadHeuristic = await getRoadHeuristicOptimized(items, startIdx, options.roundTrip, optimizeBy, routeProfile, roadTable);
+    const roadHeuristic = await getRoadHeuristicOptimized(items, startIdx, options.roundTrip, optimizeBy, routeProfile, roadTable, getCachedOSRMRoute);
     if (roadHeuristic) {
         candidates.push(attachBaseline(roadHeuristic));
     }
 
     // Cluster-aware candidate for larger inputs, then select by objective.
     if (items.length >= 18) {
-        const clustered = await getClusterHybridOptimized(items, startIdx, options.roundTrip);
+        const clustered = await getClusterHybridOptimized(items, startIdx, options.roundTrip, getCachedOSRMRoute);
         if (clustered) {
             candidates.push(attachBaseline(clustered));
         }
@@ -471,7 +483,7 @@ export const optimizeRoute = async (items, options = { roundTrip: false, startIn
     // Guaranteed fallback: local optimizer + OSRM route geometry.
     const indexRoute = getBestSequence(items, startIdx, options.roundTrip);
     const route = indexRoute.map((idx) => items[idx]);
-    const pathData = await getOSRMRoute(route, options.roundTrip);
+    const pathData = await getCachedOSRMRoute(route, options.roundTrip);
     candidates.push(attachBaseline({
         orderedItems: route,
         geometry: pathData.geometry,
@@ -485,10 +497,10 @@ export const optimizeRoute = async (items, options = { roundTrip: false, startIn
         }
     }));
 
-    return chooseBestRouteCandidate(candidates, optimizeBy);
+    return chooseBestRouteCandidate(candidates, optimizeBy, advancedConstraints);
 };
 
-const getExactRoadOptimized = async (items, startIndex, roundTrip = false, optimizeBy = 'distance', table = null) => {
+const getExactRoadOptimized = async (items, startIndex, roundTrip = false, optimizeBy = 'distance', table = null, routeFetcher = getOSRMRoute) => {
     if (!table) return null;
 
     const costMatrix = selectCostMatrix(table, optimizeBy);
@@ -498,7 +510,7 @@ const getExactRoadOptimized = async (items, startIndex, roundTrip = false, optim
     if (!indexRoute || indexRoute.length !== items.length) return null;
 
     const route = indexRoute.map((idx) => items[idx]);
-    const pathData = await getOSRMRoute(route, roundTrip);
+    const pathData = await routeFetcher(route, roundTrip);
 
     const baselineRoute = buildBaselineOrder(items.length, startIndex);
 
@@ -517,12 +529,13 @@ const getExactRoadOptimized = async (items, startIndex, roundTrip = false, optim
     };
 };
 
-const getRoadHeuristicOptimized = async (items, startIndex, roundTrip = false, optimizeBy = 'distance', routeProfile = 'neutral', table = null) => {
+const getRoadHeuristicOptimized = async (items, startIndex, roundTrip = false, optimizeBy = 'distance', routeProfile = 'neutral', table = null, routeFetcher = getOSRMRoute) => {
     if (!table) return null;
 
     const costMatrix = selectCostMatrix(table, optimizeBy);
     if (!costMatrix) return null;
     const durationMatrix = table.durationMatrix || table.distanceMatrix;
+    const avgCost = averagePositiveCost(costMatrix);
 
     const n = items.length;
     const firstHopVariants = Math.min(12, n - 1);
@@ -533,7 +546,7 @@ const getRoadHeuristicOptimized = async (items, startIndex, roundTrip = false, o
     for (let variant = 0; variant < firstHopVariants; variant++) {
         const seed = nearestNeighborRoute(costMatrix, startIndex, variant);
         const improved = advancedConstraints
-            ? twoOptImproveWithConstraints(seed, costMatrix, durationMatrix, items, roundTrip, startIndex, routeProfile)
+            ? twoOptImproveWithConstraints(seed, costMatrix, durationMatrix, items, roundTrip, startIndex, routeProfile, avgCost)
             : twoOptImprove(seed, costMatrix, roundTrip);
 
         const score = routeScoreWithConstraints(improved, {
@@ -542,7 +555,8 @@ const getRoadHeuristicOptimized = async (items, startIndex, roundTrip = false, o
             items,
             roundTrip,
             startIndex,
-            profile: routeProfile
+            profile: routeProfile,
+            avgCost
         });
 
         if (score < bestScore) {
@@ -557,7 +571,7 @@ const getRoadHeuristicOptimized = async (items, startIndex, roundTrip = false, o
         for (let i = 0; i < perturbationPasses; i++) {
             const perturbed = randomRoutePerturbation(bestIndexRoute);
             const improved = advancedConstraints
-                ? twoOptImproveWithConstraints(perturbed, costMatrix, durationMatrix, items, roundTrip, startIndex, routeProfile)
+                ? twoOptImproveWithConstraints(perturbed, costMatrix, durationMatrix, items, roundTrip, startIndex, routeProfile, avgCost)
                 : twoOptImprove(perturbed, costMatrix, roundTrip);
 
             const score = routeScoreWithConstraints(improved, {
@@ -566,7 +580,8 @@ const getRoadHeuristicOptimized = async (items, startIndex, roundTrip = false, o
                 items,
                 roundTrip,
                 startIndex,
-                profile: routeProfile
+                profile: routeProfile,
+                avgCost
             });
             if (score < bestScore) {
                 bestScore = score;
@@ -578,7 +593,7 @@ const getRoadHeuristicOptimized = async (items, startIndex, roundTrip = false, o
     if (!bestIndexRoute) return null;
 
     const route = bestIndexRoute.map((idx) => items[idx]);
-    const pathData = await getOSRMRoute(route, roundTrip);
+    const pathData = await routeFetcher(route, roundTrip);
 
     const baselineRoute = buildBaselineOrder(items.length, startIndex);
 
@@ -612,7 +627,7 @@ const randomRoutePerturbation = (route) => {
     return next;
 };
 
-const getClusterHybridOptimized = async (items, startIndex, roundTrip = false) => {
+const getClusterHybridOptimized = async (items, startIndex, roundTrip = false, routeFetcher = getOSRMRoute) => {
     if (items.length < 8) return null;
     const startItem = items[startIndex];
     const nonStart = items.map((item, idx) => ({ item, idx })).filter(({ idx }) => idx !== startIndex);
@@ -734,7 +749,7 @@ const getClusterHybridOptimized = async (items, startIndex, roundTrip = false) =
     const matrix = buildDistanceMatrix(items);
     const improvedIndexRoute = twoOptImprove(orderedIndices, matrix, roundTrip);
     const route = improvedIndexRoute.map((idx) => items[idx]);
-    const pathData = await getOSRMRoute(route, roundTrip);
+    const pathData = await routeFetcher(route, roundTrip);
     return {
         orderedItems: route,
         geometry: pathData.geometry,
@@ -771,7 +786,7 @@ const selectAdaptiveStartIndex = (items, optimizeBy, table = null) => {
     return bestIdx;
 };
 
-const chooseBestRouteCandidate = (candidates, optimizeBy) => {
+const chooseBestRouteCandidate = (candidates, optimizeBy, advancedConstraints = false) => {
     const valid = (candidates || []).filter((candidate) => (
         candidate
         && Array.isArray(candidate.orderedItems)
@@ -780,6 +795,10 @@ const chooseBestRouteCandidate = (candidates, optimizeBy) => {
         && Number.isFinite(candidate.duration)
     ));
     if (!valid.length) return candidates?.[0] || null;
+    if (advancedConstraints) {
+        const constrained = valid.find((candidate) => candidate.meta?.solver === 'osrm-table-2opt');
+        if (constrained) return constrained;
+    }
     valid.sort((a, b) => {
         const primaryA = optimizeBy === 'duration' ? a.duration : a.distance;
         const primaryB = optimizeBy === 'duration' ? b.duration : b.distance;

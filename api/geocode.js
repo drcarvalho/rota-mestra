@@ -1,37 +1,41 @@
-const UPSTASH_URL = process.env.UPSTASH_REDIS_REST_URL || '';
+const UPSTASH_URL = (process.env.UPSTASH_REDIS_REST_URL || '').replace(/\/+$/, '');
 const UPSTASH_TOKEN = process.env.UPSTASH_REDIS_REST_TOKEN || '';
 const USER_AGENT = process.env.GEOCODE_USER_AGENT || 'RotaBoa-Vercel/1.0';
+const CACHE_TTL_SECONDS = 86400; // 24 hours
 
-const readUpstashCache = async (key) => {
+const upstashCommand = async (command) => {
     if (!UPSTASH_URL || !UPSTASH_TOKEN) return null;
     try {
-        const res = await fetch(`${UPSTASH_URL}/get/${encodeURIComponent(key)}`, {
-            headers: { Authorization: `Bearer ${UPSTASH_TOKEN}` },
+        const res = await fetch(UPSTASH_URL, {
+            method: 'POST',
+            headers: {
+                Authorization: `Bearer ${UPSTASH_TOKEN}`,
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify(command),
             signal: AbortSignal.timeout(2500)
         });
         if (!res.ok) return null;
         const payload = await res.json();
-        return payload?.result ? JSON.parse(payload.result) : null;
+        return payload?.result ?? null;
+    } catch {
+        return null;
+    }
+};
+
+const readUpstashCache = async (key) => {
+    const raw = await upstashCommand(['GET', key]);
+    if (!raw) return null;
+    try {
+        const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+        return Array.isArray(parsed) ? parsed : null;
     } catch {
         return null;
     }
 };
 
 const writeUpstashCache = async (key, value) => {
-    if (!UPSTASH_URL || !UPSTASH_TOKEN) return;
-    try {
-        await fetch(`${UPSTASH_URL}/set/${encodeURIComponent(key)}`, {
-            method: 'POST',
-            headers: {
-                Authorization: `Bearer ${UPSTASH_TOKEN}`,
-                'Content-Type': 'application/json'
-            },
-            body: JSON.stringify({ value: JSON.stringify(value), ex: 86400 }),
-            signal: AbortSignal.timeout(2500)
-        });
-    } catch {
-        // Cache write failure should never block geocoding response
-    }
+    await upstashCommand(['SET', key, JSON.stringify(value), 'EX', CACHE_TTL_SECONDS]);
 };
 
 export default async function handler(req, res) {
