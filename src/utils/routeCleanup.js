@@ -1,4 +1,4 @@
-import { getDistance } from './optimizer';
+import { getDistance } from './optimizer.js';
 
 export const normalizeAddressKey = (value) => String(value ?? '')
     .normalize('NFD')
