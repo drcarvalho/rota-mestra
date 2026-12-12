@@ -12,6 +12,7 @@ const MAPPER_FIELDS = [
     { key: 'zip', label: 'CEP' },
     { key: 'trackingCode', label: 'Código / SPX TN' },
     { key: 'name', label: 'Nome / Cliente' },
+    { key: 'phone', label: 'Telefone / WhatsApp' },
     { key: 'observation', label: 'Observação / Referência' },
     { key: 'lat', label: 'Latitude' },
     { key: 'lon', label: 'Longitude' }

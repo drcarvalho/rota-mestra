@@ -26,6 +26,7 @@ export const useDeliveryExecution = ({
     showToast
 }) => {
     const undoSnapshotRef = useRef(null);
+    const [canUndo, setCanUndo] = useState(false);
     const [stopStatuses, setStopStatuses] = useState({});
     const [failureReasons, setFailureReasons] = useState({});
     const [failureTarget, setFailureTarget] = useState(null);
@@ -56,6 +57,7 @@ export const useDeliveryExecution = ({
 
     const clearUndoSnapshot = () => {
         undoSnapshotRef.current = null;
+        setCanUndo(false);
     };
 
     const captureUndoSnapshot = () => {
@@ -65,6 +67,7 @@ export const useDeliveryExecution = ({
             failureReasons,
             routeInfo
         };
+        setCanUndo(true);
     };
 
     const handleUndoLastAction = () => {
@@ -72,6 +75,7 @@ export const useDeliveryExecution = ({
         if (!snap) return;
         reoptSeqRef.current += 1;
         undoSnapshotRef.current = null;
+        setCanUndo(false);
         setItems(snap.items);
         setStopStatuses(snap.stopStatuses);
         setFailureReasons(snap.failureReasons);
@@ -81,6 +85,7 @@ export const useDeliveryExecution = ({
 
     const resetExecutionState = (nextStatuses = {}, nextFailureReasons = {}) => {
         undoSnapshotRef.current = null;
+        setCanUndo(false);
         setStopStatuses(nextStatuses);
         setFailureReasons(nextFailureReasons);
         setFailureTarget(null);
@@ -236,6 +241,94 @@ export const useDeliveryExecution = ({
         showToast('Movida para o final da rota.', 'info', { canUndo: true });
     };
 
+    const handlePostponeStop = (target, stepsAhead = 2) => {
+        const targetIdSet = Array.isArray(target)
+            ? new Set(target.map((id) => String(id)))
+            : (items[target] ? new Set([String(items[target].id)]) : new Set());
+        if (targetIdSet.size === 0 || items.length < 3) return;
+
+        captureUndoSnapshot();
+        reoptSeqRef.current += 1;
+        setItems((prev) => {
+            const moving = [];
+            const remaining = [];
+            let firstRemovedIdx = -1;
+            prev.forEach((item, i) => {
+                if (i > 0 && targetIdSet.has(String(item.id))) {
+                    if (firstRemovedIdx === -1) firstRemovedIdx = i;
+                    moving.push(item);
+                } else {
+                    remaining.push(item);
+                }
+            });
+            if (moving.length === 0 || firstRemovedIdx === -1) return prev;
+
+            let skippedPending = 0;
+            let insertAt = remaining.length;
+            for (let i = Math.max(1, firstRemovedIdx); i < remaining.length; i += 1) {
+                if (!isStopResolved(stopStatuses[String(remaining[i].id)])) {
+                    skippedPending += 1;
+                    if (skippedPending >= stepsAhead) {
+                        insertAt = i + 1;
+                        break;
+                    }
+                }
+            }
+            const next = [...remaining];
+            next.splice(insertAt, 0, ...moving);
+            return next;
+        });
+        showToast('Adiada para tentar mais tarde.', 'info', { canUndo: true });
+    };
+
+    const handleMakeStopNext = (target) => {
+        const targetIdSet = Array.isArray(target)
+            ? new Set(target.map((id) => String(id)))
+            : (items[target] ? new Set([String(items[target].id)]) : new Set());
+        if (targetIdSet.size === 0 || items.length < 2) return;
+
+        captureUndoSnapshot();
+        reoptSeqRef.current += 1;
+        setItems((prev) => {
+            const moving = [];
+            const remaining = [];
+            prev.forEach((item, i) => {
+                if (i > 0 && targetIdSet.has(String(item.id))) {
+                    moving.push(item);
+                } else {
+                    remaining.push(item);
+                }
+            });
+            if (moving.length === 0) return prev;
+            const firstPendingInRemaining = remaining.findIndex(
+                (it, i) => i > 0 && !isStopResolved(stopStatuses[String(it.id)])
+            );
+            const insertAt = firstPendingInRemaining > 0 ? firstPendingInRemaining : remaining.length;
+            const next = [...remaining];
+            next.splice(insertAt, 0, ...moving);
+            return next;
+        });
+        setStopStatuses((prev) => {
+            const next = { ...prev };
+            targetIdSet.forEach((id) => { next[id] = 'pending'; });
+            return next;
+        });
+        setFailureReasons((prev) => {
+            const next = { ...prev };
+            targetIdSet.forEach((id) => { delete next[id]; });
+            return next;
+        });
+        showToast('Definida como próxima entrega.', 'success', { canUndo: true });
+    };
+
+    const postponeFailureTarget = () => {
+        if (!failureTarget) return;
+        const target = failureTarget;
+        setFailureTarget(null);
+        if (target.type === 'stop') handlePostponeStop(target.itemIds, 2);
+        else handlePostponeStop(target.idx, 2);
+    };
+
     const currentIdx = useMemo(
         () => items.findIndex((it, i) => i > 0 && !isStopResolved(stopStatuses[String(it.id)])),
         [items, stopStatuses]
@@ -271,6 +364,7 @@ export const useDeliveryExecution = ({
         failureTarget,
         setFailureTarget,
         pendingActions,
+        canUndo,
         clearUndoSnapshot,
         handleUndoLastAction,
         resetExecutionState,
@@ -279,7 +373,10 @@ export const useDeliveryExecution = ({
         requestFailItem,
         requestFailStop,
         confirmFailureReason,
+        postponeFailureTarget,
         handleSkipToEnd,
+        handlePostponeStop,
+        handleMakeStopNext,
         currentIdx,
         currentItem,
         upcomingStops,

@@ -27,6 +27,7 @@ import Button from './components/ui/Button';
 import { useWorkspacePersistence, useRouteHistory } from './hooks/useRoutePersistence';
 import { useDeliveryExecution, buildInitialStopStatuses } from './hooks/useDeliveryExecution';
 import { usePwaInstall } from './hooks/usePwaInstall';
+import { useWakeLock } from './hooks/useWakeLock';
 
 const MapView = lazy(() => import('./components/MapView'));
 const RouteDetails = lazy(() => import('./components/RouteDetails'));
@@ -47,7 +48,9 @@ const DRIVER_DETAIL_KEY = 'rota_mestra_driver_detail_mode_v1';
 const GEOCODE_MODE_KEY = 'rota_mestra_geocode_mode_v1';
 const FUEL_CONFIG_KEY = 'rota_mestra_fuel_config_v1';
 const NAV_APP_KEY = 'rota_mestra_nav_app_v1';
+const MAPS_NAV_MODE_KEY = 'rota_mestra_maps_nav_mode_v1';
 const CONFIRM_MODE_KEY = 'rota_mestra_confirm_mode_v1';
+const KEEP_SCREEN_AWAKE_KEY = 'rota_mestra_keep_screen_awake_v1';
 
 const PANEL_TABS = [
   { key: 'optimizer', label: 'Início', Icon: LayoutGrid },
@@ -183,12 +186,28 @@ function App() {
       return 'maps';
     }
   });
+  const [mapsNavMode, setMapsNavMode] = useState(() => {
+    if (typeof window === 'undefined') return 'single';
+    try {
+      return localStorage.getItem(MAPS_NAV_MODE_KEY) === 'block' ? 'block' : 'single';
+    } catch {
+      return 'single';
+    }
+  });
   const [confirmMode, setConfirmMode] = useState(() => {
     if (typeof window === 'undefined') return 'swipe';
     try {
       return localStorage.getItem(CONFIRM_MODE_KEY) === 'tap' ? 'tap' : 'swipe';
     } catch {
       return 'swipe';
+    }
+  });
+  const [keepScreenAwake, setKeepScreenAwake] = useState(() => {
+    if (typeof window === 'undefined') return true;
+    try {
+      return localStorage.getItem(KEEP_SCREEN_AWAKE_KEY) !== 'false';
+    } catch {
+      return true;
     }
   });
 
@@ -208,6 +227,7 @@ function App() {
     failureTarget,
     setFailureTarget,
     pendingActions,
+    canUndo,
     clearUndoSnapshot,
     handleUndoLastAction,
     resetExecutionState,
@@ -216,7 +236,10 @@ function App() {
     requestFailItem,
     requestFailStop,
     confirmFailureReason,
+    postponeFailureTarget,
     handleSkipToEnd,
+    handlePostponeStop,
+    handleMakeStopNext,
     currentIdx,
     currentItem,
     upcomingStops,
@@ -304,6 +327,10 @@ function App() {
     }
   }, [geocodeMode]);
 
+  const wakeLockActive = useWakeLock(
+    keepScreenAwake && status === 'ready' && (operationMode || (isMobile && mobileView === 'map'))
+  );
+
   useEffect(() => {
     try {
       localStorage.setItem(NAV_APP_KEY, navApp);
@@ -314,11 +341,27 @@ function App() {
 
   useEffect(() => {
     try {
+      localStorage.setItem(MAPS_NAV_MODE_KEY, mapsNavMode);
+    } catch {
+      // noop
+    }
+  }, [mapsNavMode]);
+
+  useEffect(() => {
+    try {
       localStorage.setItem(CONFIRM_MODE_KEY, confirmMode);
     } catch {
       // noop
     }
   }, [confirmMode]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(KEEP_SCREEN_AWAKE_KEY, String(keepScreenAwake));
+    } catch {
+      // noop
+    }
+  }, [keepScreenAwake]);
 
   const performResetWorkspace = () => {
     reoptSeqRef.current += 1;
@@ -407,8 +450,11 @@ function App() {
     setRouteProfile(entry.routeProfile === 'shopee' || entry.routeProfile === 'mercado_livre' ? entry.routeProfile : 'neutral');
     setStartPointId(entry.startPointId ?? null);
     setDeliveryCountMode(entry.deliveryCountMode === 'packages' ? 'packages' : 'stops');
+    const restoredStatuses = entry.stopStatuses && typeof entry.stopStatuses === 'object'
+      ? entry.stopStatuses
+      : buildInitialStopStatuses(entry.items || []);
     resetExecutionState(
-      buildInitialStopStatuses(entry.items || []),
+      restoredStatuses,
       entry.failureReasons && typeof entry.failureReasons === 'object' ? entry.failureReasons : {}
     );
     setStatus(entry.routeInfo ? 'ready' : 'idle');
@@ -607,6 +653,41 @@ function App() {
     }
   }, []);
 
+  const handleSnapStopToCurrentGps = useCallback(async (itemIds) => {
+    if (isLocatingGps || !Array.isArray(itemIds) || itemIds.length === 0) return;
+    setIsLocatingGps(true);
+    try {
+      const coords = await requestCurrentPosition();
+      handleUpdateStopCoords(itemIds, coords);
+    } catch (err) {
+      showToast(err.message, 'error');
+    } finally {
+      setIsLocatingGps(false);
+    }
+  }, [isLocatingGps, handleUpdateStopCoords, showToast]);
+
+  const handleRemoveGeocodeIssue = (issueId) => {
+    const idStr = String(issueId);
+    setItems((prev) => prev.filter((item) => String(item.id) !== idStr));
+    setGeocodeIssues((prev) => prev.filter((issue) => String(issue.id) !== idStr));
+    setGeocodeIssueEdits((prev) => {
+      const next = { ...prev };
+      delete next[idStr];
+      return next;
+    });
+    showToast('Entrega removida da rota.', 'info');
+  };
+
+  const handleMarkItemByIdDone = (itemId) => {
+    const idx = items.findIndex((item) => String(item.id) === String(itemId));
+    if (idx > 0) markStatus(idx, 'done');
+  };
+
+  const handleRequestItemByIdFail = (itemId) => {
+    const idx = items.findIndex((item) => String(item.id) === String(itemId));
+    if (idx > 0) requestFailItem(idx);
+  };
+
   const applyGeocodeIssueEdits = (shouldReoptimize = false) => {
     if (!geocodeIssues.length) return;
     const updates = new Map();
@@ -789,7 +870,7 @@ function App() {
   })();
 
   const pendingMapsBlocks = useMemo(
-    () => buildPendingGoogleMapsBlocks(items, { stopStatuses, dedupeByPoint: true }),
+    () => buildPendingGoogleMapsBlocks(items, { stopStatuses, dedupeByPoint: true, omitOrigin: true }),
     [items, stopStatuses]
   );
 
@@ -810,23 +891,32 @@ function App() {
     window.open(buildSingleStopGoogleMapsUrl(currentItem), '_blank', 'noopener,noreferrer');
   };
 
+  const openNavigationForItem = (item) => {
+    if (!item) return;
+    const url = navApp === 'waze'
+      ? buildSingleStopWazeUrl(item)
+      : buildSingleStopGoogleMapsUrl(item);
+    window.open(url, '_blank', 'noopener,noreferrer');
+  };
+
   const openCurrentWaze = () => {
     if (!currentItem) {
       showToast('Não há entrega pendente.', 'info');
       return;
     }
-    if ((pendingMapsBlocks[0]?.stopCount || 0) > 1) {
+    if ((pendingMapsBlocks[0]?.stopCount || 0) > 1 && mapsNavMode === 'block') {
       showToast('Waze navega 1 parada por vez. Para várias paradas, use o Google Maps.', 'info');
     }
     window.open(buildSingleStopWazeUrl(currentItem), '_blank', 'noopener,noreferrer');
   };
 
-  const openPreferredNavigation = () => (
-    navApp === 'waze' ? openCurrentWaze() : openCurrentNavigation()
-  );
+  const openPreferredNavigation = () => {
+    if (navApp === 'waze') return openCurrentWaze();
+    return mapsNavMode === 'block' ? openCurrentNavigation() : openSingleStopMaps();
+  };
 
   const openAlternativeNavigation = () => (
-    navApp === 'waze' ? openCurrentNavigation() : openCurrentWaze()
+    navApp === 'waze' ? openSingleStopMaps() : openCurrentWaze()
   );
 
   const saveCurrentRoute = () => {
@@ -843,6 +933,7 @@ function App() {
       routeProfile,
       startPointId,
       deliveryCountMode,
+      stopStatuses,
       failureReasons
     };
     persistHistory([entry, ...routeHistory].slice(0, 30));
@@ -875,6 +966,20 @@ function App() {
   }, [stopGroups]);
 
   const currentStopInfo = currentItem ? stopInfoByItemId.get(String(currentItem.id)) : null;
+  const currentStopItems = useMemo(() => {
+    if (!currentStopInfo?.itemIds) return [];
+    const idSet = new Set(currentStopInfo.itemIds);
+    return items.filter((item) => idSet.has(String(item.id)));
+  }, [currentStopInfo, items]);
+
+  const remainingRatio = deliveryStats.total > 0 ? deliveryStats.pending / deliveryStats.total : 0;
+  const isLiveTailMetric = Boolean(routeInfo?.meta?.liveReoptimized);
+  const remainingKm = optimizedKm !== null
+    ? (isLiveTailMetric ? optimizedKm : (deliveryStats.pending < deliveryStats.total ? optimizedKm * remainingRatio : null))
+    : null;
+  const remainingMin = optimizedMin !== null
+    ? (isLiveTailMetric ? optimizedMin : (deliveryStats.pending < deliveryStats.total ? Math.round(optimizedMin * remainingRatio) : null))
+    : null;
   const currentStopProgress = useMemo(() => {
     if (!currentStopInfo?.itemIds) return null;
     const total = currentStopInfo.itemIds.length;
@@ -1161,6 +1266,7 @@ function App() {
                       geocodeIssueEdits={geocodeIssueEdits}
                       onChangeIssueEdit={(id, value) => setGeocodeIssueEdits((prev) => ({ ...prev, [id]: value }))}
                       onApplyGeocodeIssueEdits={() => applyGeocodeIssueEdits(true)}
+                      onRemoveGeocodeIssue={handleRemoveGeocodeIssue}
                       onClearGeocodeIssues={() => { setGeocodeIssues([]); setGeocodeIssueEdits({}); }}
                       onExportDiagnosticExcel={handleExportDiagnosticExcel}
                     />
@@ -1172,30 +1278,45 @@ function App() {
                     <div className="no-print panel-stack">
                       <Suspense fallback={<div className="card processing-card"><div className="loading-spinner" /></div>}>
                         <ActiveDeliveryCard
+                          allItems={items}
+                          stopStatuses={stopStatuses}
                           currentItem={currentItem}
                           currentIdx={currentIdx}
                           deliveryStats={deliveryStats}
                           deliveryProgressPercent={deliveryProgressPercent}
                           optimizedKm={optimizedKm}
                           optimizedMin={optimizedMin}
+                          remainingKm={remainingKm}
+                          remainingMin={remainingMin}
                           routeObjectiveLabel={routeObjectiveLabel}
                           upcomingStops={upcomingStops}
                           isMobile={isMobile}
                           navApp={navApp}
+                          mapsNavMode={mapsNavMode}
                           confirmMode={confirmMode}
                           deliveryCountMode={deliveryCountMode}
                           currentStopInfo={currentStopInfo}
                           currentStopProgress={currentStopProgress}
+                          currentStopItems={currentStopItems}
+                          canUndo={canUndo}
+                          isLocatingGps={isLocatingGps}
+                          onUndo={handleUndoLastAction}
                           onMarkDone={(idx) => markStatus(idx, 'done')}
                           onRequestFail={requestFailItem}
+                          onMarkItemByIdDone={handleMarkItemByIdDone}
+                          onRequestItemByIdFail={handleRequestItemByIdFail}
                           onMarkStopDone={(itemIds) => markStopByItemIds(itemIds, 'done')}
                           onRequestStopFail={requestFailStop}
                           onSkipToEnd={handleSkipToEnd}
+                          onPostponeStop={handlePostponeStop}
+                          onMakeStopNext={handleMakeStopNext}
+                          onSnapStopToGps={handleSnapStopToCurrentGps}
                           onCopyText={handleCopyText}
                           onOpenDriverMode={() => { setOperationMode(true); setMobileView('map'); }}
                           onOpenNavigation={openPreferredNavigation}
                           onOpenAlternativeNav={openAlternativeNavigation}
                           onOpenSingleStopMaps={openSingleStopMaps}
+                          onOpenBlockMaps={openCurrentNavigation}
                           pendingMapsBlocks={pendingMapsBlocks}
                           onOpenMapBlock={(url) => window.open(url, '_blank', 'noopener,noreferrer')}
                           onOpenStopList={() => { setShowMoreTools(true); setShowStopList(true); }}
@@ -1295,6 +1416,8 @@ function App() {
                               onActionFeedback={showToast}
                               onMarkDone={(idx) => markStatus(idx, 'done')}
                               onMarkFailed={requestFailItem}
+                              onMakeStopNext={handleMakeStopNext}
+                              onNavigateStop={openNavigationForItem}
                               onCopyAddress={(address) => handleCopyText(address, 'Endereço copiado.')}
                             />
                           </Suspense>
@@ -1340,8 +1463,12 @@ function App() {
                   onChangeAutonomy={(value) => setFuelConfig((prev) => ({ ...prev, autonomy: value }))}
                   navApp={navApp}
                   onChangeNavApp={(val) => setNavApp(val === 'waze' ? 'waze' : 'maps')}
+                  mapsNavMode={mapsNavMode}
+                  onChangeMapsNavMode={(val) => setMapsNavMode(val === 'block' ? 'block' : 'single')}
                   confirmMode={confirmMode}
                   onChangeConfirmMode={(val) => setConfirmMode(val === 'tap' ? 'tap' : 'swipe')}
+                  keepScreenAwake={keepScreenAwake}
+                  onChangeKeepScreenAwake={(val) => setKeepScreenAwake(Boolean(val))}
                 />
               </Suspense>
             )}
@@ -1356,10 +1483,20 @@ function App() {
                 routeGeometry={routeInfo?.geometry}
                 stopStatuses={stopStatuses}
                 nextStopIndex={currentIdx}
+                focusStop={currentItem}
+                isRouteActive={status === 'ready'}
+                hasBottomOverlay={isMobile && status === 'ready' && (operationMode || mobileView === 'map')}
                 deliveryCountMode={deliveryCountMode}
                 isVisible={!(isMobile && mobileView === 'panel')}
                 isDarkMode={isDarkMode}
                 onUpdateCoords={!operationMode ? handleUpdateStopCoords : undefined}
+                onNavigateStop={openNavigationForItem}
+                onMakeStopNext={handleMakeStopNext}
+                onMarkDone={(idx) => markStatus(idx, 'done')}
+                onRequestFail={requestFailItem}
+                onMarkStopDone={(itemIds) => markStopByItemIds(itemIds, 'done')}
+                onRequestStopFail={requestFailStop}
+                onSnapStopToGps={status === 'ready' ? handleSnapStopToCurrentGps : undefined}
               />
             </Suspense>
           )}
@@ -1369,18 +1506,27 @@ function App() {
               <MobileMapHud
                 currentItem={currentItem}
                 currentIdx={currentIdx}
+                stopStatuses={stopStatuses}
                 navApp={navApp}
                 confirmMode={confirmMode}
                 deliveryCountMode={deliveryCountMode}
                 currentStopInfo={currentStopInfo}
                 currentStopProgress={currentStopProgress}
+                currentStopItems={currentStopItems}
                 canSkipCurrent={canSkipCurrent}
+                canUndo={canUndo}
+                isLocatingGps={isLocatingGps}
+                onUndo={handleUndoLastAction}
                 onOpenNavigation={openPreferredNavigation}
                 onMarkDone={(idx) => markStatus(idx, 'done')}
                 onRequestFail={requestFailItem}
+                onMarkItemByIdDone={handleMarkItemByIdDone}
+                onRequestItemByIdFail={handleRequestItemByIdFail}
+                onPostponeStop={handlePostponeStop}
                 onSkipToEnd={handleSkipToEnd}
                 onMarkStopDone={(itemIds) => markStopByItemIds(itemIds, 'done')}
                 onRequestStopFail={requestFailStop}
+                onSnapStopToGps={handleSnapStopToCurrentGps}
                 onCopyText={handleCopyText}
               />
             </Suspense>
@@ -1395,7 +1541,11 @@ function App() {
                 onClose={() => setOperationMode(false)}
                 currentItem={currentItem}
                 currentIdx={currentIdx}
+                stopStatuses={stopStatuses}
                 canSkip={canSkipCurrent}
+                canUndo={canUndo}
+                wakeLockActive={wakeLockActive}
+                isLocatingGps={isLocatingGps}
                 navApp={navApp}
                 confirmMode={confirmMode}
                 deliveryCountMode={deliveryCountMode}
@@ -1403,12 +1553,18 @@ function App() {
                 deliveryProgressPercent={deliveryProgressPercent}
                 currentStopInfo={currentStopInfo}
                 currentStopProgress={currentStopProgress}
+                currentStopItems={currentStopItems}
+                onUndo={handleUndoLastAction}
                 onMarkDone={(idx) => markStatus(idx, 'done')}
                 onRequestFail={requestFailItem}
+                onMarkItemByIdDone={handleMarkItemByIdDone}
+                onRequestItemByIdFail={handleRequestItemByIdFail}
+                onPostponeStop={handlePostponeStop}
                 onSkipToEnd={handleSkipToEnd}
                 onOpenNavigation={openPreferredNavigation}
                 onMarkStopDone={(itemIds) => markStopByItemIds(itemIds, 'done')}
                 onRequestStopFail={requestFailStop}
+                onSnapStopToGps={handleSnapStopToCurrentGps}
                 onCopyText={handleCopyText}
               />
             </Suspense>
@@ -1452,6 +1608,7 @@ function App() {
             key={failureTarget.key}
             target={failureTarget}
             onConfirm={confirmFailureReason}
+            onPostpone={postponeFailureTarget}
             onCancel={() => setFailureTarget(null)}
           />
         </Suspense>

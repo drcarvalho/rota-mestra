@@ -8,7 +8,9 @@ import {
     Copy,
     Search,
     Share2,
-    Printer
+    Printer,
+    Play,
+    ArrowUpDown
 } from 'lucide-react';
 import Card from './ui/Card';
 import Button from './ui/Button';
@@ -21,7 +23,8 @@ import {
     buildSingleStopGoogleMapsUrl,
     buildSingleStopWazeUrl,
     formatStopAddressParts,
-    pluralize
+    pluralize,
+    splitTrackingCode
 } from '../utils/navigation';
 import { handleTabListKeyDown } from '../utils/a11y';
 
@@ -34,11 +37,14 @@ const RouteDetails = ({
     deliveryCountMode = 'packages',
     onMarkDone,
     onMarkFailed,
+    onMakeStopNext,
+    onNavigateStop,
     onCopyAddress,
     onActionFeedback
 }) => {
     const [searchTerm, setSearchTerm] = useState('');
     const [statusFilter, setStatusFilter] = useState('all');
+    const [loadingOrder, setLoadingOrder] = useState(false);
     const [blocksOnlyPending, setBlocksOnlyPending] = useState(true);
     const [visibleCount, setVisibleCount] = useState(40);
     const routeItems = useMemo(() => (Array.isArray(items) ? items : []), [items]);
@@ -158,9 +164,10 @@ const RouteDetails = ({
 
     const normalizedSearch = searchTerm.trim().toLowerCase();
     const filteredItems = useMemo(() => {
-        return routeItems
+        const list = routeItems
             .map((item, idx) => ({ item, idx }))
             .filter(({ item, idx }) => {
+                if (loadingOrder && idx === 0) return false;
                 if (statusFilter !== 'all') {
                     if (idx === 0) return false;
                     const st = stopStatuses[String(item.id)] || 'pending';
@@ -179,7 +186,8 @@ const RouteDetails = ({
                     idx + 1
                 ].some((field) => String(field ?? '').toLowerCase().includes(normalizedSearch));
             });
-    }, [routeItems, statusFilter, stopStatuses, normalizedSearch, failureReasons]);
+        return loadingOrder ? [...list].reverse() : list;
+    }, [routeItems, statusFilter, stopStatuses, normalizedSearch, failureReasons, loadingOrder]);
 
     const showSearch = routeItems.length > 6;
     const hasPendingStop = filterCounts.pending > 0;
@@ -209,11 +217,22 @@ const RouteDetails = ({
         <div className="route-details-wrap">
             <Card>
                 <SectionHeader
-                    title="Lista operacional"
+                    title={loadingOrder ? 'Ordem de carregamento' : 'Lista operacional'}
+                    subtitle={loadingOrder ? 'Do último ao 1º para colocar os últimos no fundo do veículo.' : undefined}
                     actions={(
-                        <Button variant="ghost" size="sm" onClick={exportCSV} title="Baixar CSV" aria-label="Baixar CSV">
-                            <Download size={14} /> CSV
-                        </Button>
+                        <div className="route-header-actions">
+                            <Button
+                                variant={loadingOrder ? 'primary' : 'ghost'}
+                                size="sm"
+                                onClick={() => setLoadingOrder((prev) => !prev)}
+                                title="Inverter lista para carregar o veículo"
+                            >
+                                <ArrowUpDown size={14} /> {loadingOrder ? 'Carregando' : 'Carregar'}
+                            </Button>
+                            <Button variant="ghost" size="sm" onClick={exportCSV} title="Baixar CSV" aria-label="Baixar CSV">
+                                <Download size={14} /> CSV
+                            </Button>
+                        </div>
                     )}
                 />
 
@@ -320,6 +339,7 @@ const RouteDetails = ({
                                 const itemStatus = stopStatuses[String(item.id)] || 'pending';
                                 const reason = itemStatus === 'failed' ? failureReasons[String(item.id)] : '';
                                 const parts = formatStopAddressParts(item);
+                                const codeSplit = splitTrackingCode(item.trackingCode);
                                 return (
                                     <div key={item.id} className={`route-stop-item ${meta.rowClass}`}>
                                         <div className="route-stop-top">
@@ -332,7 +352,13 @@ const RouteDetails = ({
                                                 </p>
                                                 {(parts.secondary || item.trackingCode || item.zipCode) && (
                                                     <p className="route-stop-sub tabular-nums">
-                                                        {[parts.secondary, item.trackingCode, item.zipCode].filter(Boolean).join(' · ')}
+                                                        {[parts.secondary, item.zipCode].filter(Boolean).join(' · ')}
+                                                        {item.trackingCode && (
+                                                            <>
+                                                                {(parts.secondary || item.zipCode) ? ' · ' : ''}
+                                                                <span>{codeSplit.prefix}<strong>{codeSplit.highlight}</strong></span>
+                                                            </>
+                                                        )}
                                                     </p>
                                                 )}
                                                 {idx > 0 && item.observation && (
@@ -349,7 +375,27 @@ const RouteDetails = ({
                                             </div>
                                         </div>
                                         {idx > 0 && (
-                                            <div className="route-stop-actions">
+                                            <div className="route-stop-actions route-stop-actions-5">
+                                                {onNavigateStop && (
+                                                    <button
+                                                        type="button"
+                                                        className="mini-action-btn"
+                                                        onClick={() => onNavigateStop(item)}
+                                                        title="Navegar para esta entrega"
+                                                    >
+                                                        <Navigation size={13} /> Ir
+                                                    </button>
+                                                )}
+                                                {onMakeStopNext && idx !== nextStopIndex && (
+                                                    <button
+                                                        type="button"
+                                                        className="mini-action-btn"
+                                                        onClick={() => onMakeStopNext(idx)}
+                                                        title="Definir como próxima entrega"
+                                                    >
+                                                        <Play size={13} /> Próxima
+                                                    </button>
+                                                )}
                                                 <button
                                                     type="button"
                                                     className={`mini-action-btn mini-action-success ${itemStatus === 'done' ? 'mini-action-success-active' : ''}`}

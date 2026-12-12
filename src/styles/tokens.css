@@ -540,6 +540,18 @@ select {
   color: var(--text);
 }
 
+.btn-success-soft {
+  background: var(--success-soft);
+  color: var(--success-text);
+  border-color: var(--success-border);
+}
+
+.btn-success-soft:hover:not(:disabled) {
+  background: var(--success);
+  border-color: var(--success);
+  color: #ffffff;
+}
+
 .btn-danger-soft {
   background: var(--danger-soft);
   color: var(--danger-text);
@@ -586,7 +598,7 @@ select {
 .disclosure-card-btn:focus-visible,
 .upload-zone:focus-visible,
 .map-overlay-provider:focus-visible,
-.map-overlay-recenter:focus-visible,
+.map-overlay-ctrl-btn:focus-visible,
 .swipe-confirm:focus-visible,
 .segmented-btn:focus-visible,
 .field-control:focus-visible {

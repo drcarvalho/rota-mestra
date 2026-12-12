@@ -386,7 +386,8 @@ const COLUMN_SYNONYMS = {
     windowEnd: ['janela_fim', 'janela fim', 'fim_janela', 'end_time', 'hora_fim', 'fim'],
     windowRange: ['janela', 'time_window', 'horario', 'horário', 'sla'],
     platform: ['plataforma', 'marketplace', 'canal', 'origem'],
-    observation: ['observacao', 'observação', 'obs', 'referencia', 'referência', 'complemento', 'nota', 'note']
+    observation: ['observacao', 'observação', 'obs', 'referencia', 'referência', 'complemento', 'nota', 'note'],
+    phone: ['telefone', 'celular', 'whatsapp', 'fone', 'phone', 'tel', 'contato', 'mobile']
 };
 
 const matchRowKey = (row, candidates) => {
@@ -492,6 +493,7 @@ export const processData = (data, columnOverrides = null) => {
         const windowRangeKey = findKey(safeRow, maps.windowRange, 'windowRange');
         const platformKey = findKey(safeRow, maps.platform, 'platform');
         const observationKey = findKey(safeRow, maps.observation, 'observation');
+        const phoneKey = findKey(safeRow, maps.phone, 'phone');
 
         const latK = findKey(safeRow, maps.lat, 'lat');
         const lonK = findKey(safeRow, maps.lon, 'lon');
@@ -508,7 +510,7 @@ export const processData = (data, columnOverrides = null) => {
         if (!fullAddress) {
             fullAddress = extractAddressFromValues(
                 safeRow,
-                new Set([numKey, neighborhoodKey, cityKey, stateKey, zipKey, nameKey, trackingKey, taskKey, sequenceKey, externalStopKey, cacheStatusKey, latK, lonK])
+                new Set([numKey, neighborhoodKey, cityKey, stateKey, zipKey, nameKey, trackingKey, taskKey, sequenceKey, externalStopKey, cacheStatusKey, phoneKey, latK, lonK])
             );
         }
         fullAddress = normalizeAddressNumberNotation(fullAddress);
@@ -557,6 +559,12 @@ export const processData = (data, columnOverrides = null) => {
 
         const priorityWeight = priorityKey ? parsePriorityWeight(safeRow[priorityKey]) : 1;
         const observation = observationKey ? String(safeRow[observationKey] ?? '').trim() : '';
+        const phoneFromColumn = phoneKey ? String(safeRow[phoneKey] ?? '').trim() : '';
+        const phoneFromObs = !phoneFromColumn && observation
+            ? (observation.match(/(?:(?:\+?55\s*)?(?:\(?\d{2}\)?\s*)9\d{4}[-\s]?\d{4})/)?.[0] || '')
+            : '';
+        const rawPhoneDigits = (phoneFromColumn || phoneFromObs).replace(/\D/g, '');
+        const normalizedPhone = (rawPhoneDigits.length >= 10 && rawPhoneDigits.length <= 13) ? rawPhoneDigits : null;
 
         const lookupString = buildSanitizedAddress({
             fullAddress,
@@ -592,6 +600,7 @@ export const processData = (data, columnOverrides = null) => {
             priorityWeight,
             platform,
             observation: observation || null,
+            phone: normalizedPhone,
             timeWindowStartMin: Number.isFinite(timeWindowStart) ? timeWindowStart : null,
             timeWindowEndMin: Number.isFinite(timeWindowEnd) ? timeWindowEnd : null,
             originalData: safeRow

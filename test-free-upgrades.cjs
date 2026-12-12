@@ -161,6 +161,36 @@ const run = async () => {
     assert.equal(formatTimeWindow({ timeWindowStartMin: 510, timeWindowEndMin: 750 }), '08:30–12:30');
     assert.equal(formatTimeWindow({}), null);
 
+    // 11. Driver UX helpers: omitOrigin blocks, tracking code split, phone/WhatsApp parsing
+    const {
+        splitTrackingCode,
+        parsePhoneBr,
+        buildWhatsAppDeliveryUrl
+    } = await import('./src/utils/navigation.js');
+    const liveOriginBlocks = buildPendingGoogleMapsBlocks(routeWithDups, {
+        stopStatuses: { '1': 'done' },
+        dedupeByPoint: true,
+        omitOrigin: true
+    });
+    assert.equal(liveOriginBlocks.length, 1);
+    assert.equal(liveOriginBlocks[0].url.includes('origin='), false, 'bloco com omitOrigin deve deixar o Maps usar o GPS atual');
+    assert.deepEqual(splitTrackingCode('BR26BAURU10008492'), { prefix: 'BR26BAURU1000', highlight: '8492' });
+    assert.deepEqual(splitTrackingCode('12345'), { prefix: '', highlight: '12345' });
+    const parsedPhone = parsePhoneBr('(14) 99123-4567');
+    assert.equal(parsedPhone.e164, '5514991234567');
+    assert.equal(parsedPhone.display, '(14) 99123-4567');
+    assert.equal(parsePhoneBr('00000000000'), null);
+    const waUrl = buildWhatsAppDeliveryUrl({ phone: '14991234567', trackingCode: 'BR123' });
+    assert.ok(waUrl.startsWith('https://wa.me/5514991234567?text='));
+
+    const rowsWithPhone = [
+        { Endereco: 'Rua das Flores, 120', Cidade: 'Bauru', CEP: '17010-130', Telefone: '(14) 99888-7766' },
+        { Endereco: 'Rua das Palmas, 200', Cidade: 'Bauru', CEP: '17010-140', Observacao: 'Chamar no (14) 99777-6655 ao chegar' }
+    ];
+    const parsedWithPhone = processData(rowsWithPhone);
+    assert.equal(parsedWithPhone[0].phone, '14998887766');
+    assert.equal(parsedWithPhone[1].phone, '14997776655');
+
     console.log('ok - free upgrades');
 };
 

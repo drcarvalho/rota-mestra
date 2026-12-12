@@ -34,6 +34,7 @@ const PlannerPanel = ({
     geocodeIssueEdits,
     onChangeIssueEdit,
     onApplyGeocodeIssueEdits,
+    onRemoveGeocodeIssue,
     onClearGeocodeIssues,
     onExportDiagnosticExcel
 }) => {
@@ -228,9 +229,36 @@ const PlannerPanel = ({
                         <div className="geocode-issues-list">
                             {geocodeIssues.map((issue) => (
                                 <div key={`issue-${issue.id}`} className="geocode-issue-item">
-                                    {issue.trackingCode && (
-                                        <span className="code-tag tabular-nums">{issue.trackingCode}</span>
-                                    )}
+                                    <div className="geocode-issue-top">
+                                        {issue.trackingCode && (
+                                            <span className="code-tag tabular-nums">{issue.trackingCode}</span>
+                                        )}
+                                        <div className="geocode-issue-btns">
+                                            {issue.zipCode && (
+                                                <button
+                                                    type="button"
+                                                    className="chip-btn"
+                                                    onClick={() => {
+                                                        const zipOnly = [issue.zipCode, issue.city, issue.state, 'Brasil'].filter(Boolean).join(', ');
+                                                        onChangeIssueEdit(String(issue.id), zipOnly);
+                                                    }}
+                                                    title="Preencher busca apenas pelo CEP"
+                                                >
+                                                    Só CEP
+                                                </button>
+                                            )}
+                                            {onRemoveGeocodeIssue && (
+                                                <button
+                                                    type="button"
+                                                    className="chip-btn"
+                                                    onClick={() => onRemoveGeocodeIssue(issue.id)}
+                                                    title="Remover esta entrega da rota"
+                                                >
+                                                    Remover
+                                                </button>
+                                            )}
+                                        </div>
+                                    </div>
                                     <input
                                         className="field-control"
                                         value={geocodeIssueEdits[String(issue.id)] ?? issue.address}

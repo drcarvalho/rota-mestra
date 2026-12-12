@@ -113,7 +113,8 @@ export const buildGoogleMapsBlocks = (routeItems, {
 export const buildPendingGoogleMapsBlocks = (routeItems, {
     stopStatuses = {},
     dedupeByPoint = true,
-    maxWaypoints = MAX_GOOGLE_MAPS_WAYPOINTS
+    maxWaypoints = MAX_GOOGLE_MAPS_WAYPOINTS,
+    omitOrigin = false
 } = {}) => {
     const safeItems = Array.isArray(routeItems) ? routeItems : [];
     if (safeItems.length < 2) return [];
@@ -162,7 +163,9 @@ export const buildPendingGoogleMapsBlocks = (routeItems, {
         const destination = formatMapsPoint(slice[slice.length - 1].item);
         const waypointsList = slice.slice(0, -1).map(({ item }) => formatMapsPoint(item));
         const waypointsParam = waypointsList.length > 0 ? `&waypoints=${encodeURIComponent(waypointsList.join('|'))}` : '';
-        const url = `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(origin)}&destination=${encodeURIComponent(destination)}${waypointsParam}&travelmode=driving`;
+        const shouldOmitOrigin = omitOrigin && blocks.length === 0;
+        const originParam = shouldOmitOrigin ? '' : `&origin=${encodeURIComponent(origin)}`;
+        const url = `https://www.google.com/maps/dir/?api=1${originParam}&destination=${encodeURIComponent(destination)}${waypointsParam}&travelmode=driving`;
 
         blocks.push({
             index: blocks.length + 1,
@@ -177,6 +180,45 @@ export const buildPendingGoogleMapsBlocks = (routeItems, {
     }
 
     return blocks;
+};
+
+export const splitTrackingCode = (code) => {
+    const text = String(code ?? '').trim();
+    if (!text) return { prefix: '', highlight: '' };
+    if (text.length <= 5) return { prefix: '', highlight: text };
+    return {
+        prefix: text.slice(0, -4),
+        highlight: text.slice(-4)
+    };
+};
+
+export const parsePhoneBr = (value) => {
+    const raw = String(value ?? '').replace(/\D/g, '');
+    if (!raw) return null;
+    let local = raw;
+    if ((raw.length === 12 || raw.length === 13) && raw.startsWith('55')) {
+        local = raw.slice(2);
+    }
+    if (local.length !== 10 && local.length !== 11) return null;
+    if (/^(\d)\1+$/.test(local)) return null;
+    const ddd = local.slice(0, 2);
+    const num = local.slice(2);
+    const display = local.length === 11
+        ? `(${ddd}) ${num.slice(0, 5)}-${num.slice(5)}`
+        : `(${ddd}) ${num.slice(0, 4)}-${num.slice(4)}`;
+    return {
+        digits: local,
+        e164: `55${local}`,
+        display
+    };
+};
+
+export const buildWhatsAppDeliveryUrl = (item) => {
+    const phone = parsePhoneBr(item?.phone);
+    if (!phone) return null;
+    const codePart = item?.trackingCode ? ` (${item.trackingCode})` : '';
+    const message = `Olá! Sou o entregador e estou a caminho com sua encomenda${codePart}.`;
+    return `https://wa.me/${phone.e164}?text=${encodeURIComponent(message)}`;
 };
 
 const normalizePinPart = (value) =>

@@ -1,7 +1,9 @@
 import React, { useState } from 'react';
-import { Check, Copy, MoreHorizontal, Navigation, SkipForward, X } from 'lucide-react';
+import { Check, Crosshair, MessageCircle, MoreHorizontal, Navigation, RotateCcw, SkipForward, Sun, X } from 'lucide-react';
 import SwipeConfirmButton from '../ui/SwipeConfirmButton';
-import { formatStopAddressParts, pluralize } from '../../utils/navigation';
+import TrackingCodeChip from './TrackingCodeChip';
+import StopPackagesPreview from './StopPackagesPreview';
+import { buildWhatsAppDeliveryUrl, formatStopAddressParts, pluralize } from '../../utils/navigation';
 
 const DriverModeOverlay = ({
     activeFiltersLabel,
@@ -10,7 +12,11 @@ const DriverModeOverlay = ({
     onClose,
     currentItem,
     currentIdx,
+    stopStatuses = {},
     canSkip,
+    canUndo = false,
+    wakeLockActive = false,
+    isLocatingGps = false,
     navApp = 'maps',
     confirmMode = 'swipe',
     deliveryCountMode,
@@ -18,19 +24,27 @@ const DriverModeOverlay = ({
     deliveryProgressPercent,
     currentStopInfo,
     currentStopProgress,
+    currentStopItems = [],
+    onUndo,
     onMarkDone,
     onRequestFail,
+    onMarkItemByIdDone,
+    onRequestItemByIdFail,
+    onPostponeStop,
     onSkipToEnd,
     onOpenNavigation,
     onMarkStopDone,
     onRequestStopFail,
+    onSnapStopToGps,
     onCopyText
 }) => {
     const [showExtra, setShowExtra] = useState(false);
 
     const addressParts = formatStopAddressParts(currentItem);
     const isMultiPackageStop = deliveryCountMode === 'stops' && currentStopInfo?.itemIds?.length > 1;
-    const hasExtraActions = canSkip || isMultiPackageStop;
+    const pendingInStop = currentStopProgress?.pending ?? 0;
+    const whatsappUrl = buildWhatsAppDeliveryUrl(currentItem);
+    const hasExtraActions = canSkip || isMultiPackageStop || Boolean(whatsappUrl) || Boolean(onSnapStopToGps);
     const navLabel = navApp === 'waze' ? 'Navegar · Waze' : 'Navegar · Maps';
 
     return (
@@ -42,6 +56,16 @@ const DriverModeOverlay = ({
                         : activeFiltersLabel}
                 </span>
                 <div className="operation-mode-head-actions">
+                    {wakeLockActive && (
+                        <span className="wake-pill" title="Tela mantida acesa">
+                            <Sun size={10} aria-hidden="true" /> Acesa
+                        </span>
+                    )}
+                    {canUndo && onUndo && (
+                        <button type="button" className="chip-btn chip-btn-undo" onClick={onUndo}>
+                            <RotateCcw size={10} aria-hidden="true" /> Desfazer
+                        </button>
+                    )}
                     <button type="button" className="chip-btn" onClick={onToggleDetailMode}>
                         {driverDetailMode === 'detailed' ? 'Compactar' : 'Detalhar'}
                     </button>
@@ -59,17 +83,7 @@ const DriverModeOverlay = ({
                                 ? `Parada ${currentStopInfo.stopOrder}`
                                 : `Próxima · #${currentIdx}`}
                         </p>
-                        {currentItem.trackingCode && (
-                            <button
-                                type="button"
-                                className="code-chip tabular-nums"
-                                onClick={() => onCopyText?.(currentItem.trackingCode, 'Código copiado.')}
-                                title="Copiar código"
-                            >
-                                <span>{currentItem.trackingCode}</span>
-                                <Copy size={10} aria-hidden="true" />
-                            </button>
-                        )}
+                        <TrackingCodeChip code={currentItem.trackingCode} onCopy={onCopyText} compact />
                     </div>
 
                     {isMultiPackageStop && (
@@ -81,6 +95,9 @@ const DriverModeOverlay = ({
 
                     {driverDetailMode === 'detailed' && (
                         <div className="hud-address-wrap">
+                            {addressParts.recipient && (
+                                <p className="hud-recipient">{addressParts.recipient}</p>
+                            )}
                             <h2 className="operation-address">{addressParts.primary}</h2>
                             {addressParts.secondary && (
                                 <p className="operation-subaddress">{addressParts.secondary}</p>
@@ -93,8 +110,30 @@ const DriverModeOverlay = ({
                         </div>
                     )}
 
+                    {driverDetailMode === 'detailed' && isMultiPackageStop && (
+                        <StopPackagesPreview
+                            items={currentStopItems}
+                            stopStatuses={stopStatuses}
+                            onMarkItemDone={onMarkItemByIdDone}
+                            onRequestItemFail={onRequestItemByIdFail}
+                            compact
+                        />
+                    )}
+
                     {currentItem.geocodeMeta?.approximate && (
-                        <span className="meta-chip meta-chip-warning">Pino aproximado (CEP/bairro)</span>
+                        <div className="driver-approx-row">
+                            <span className="meta-chip meta-chip-warning">Pino aproximado (CEP/bairro)</span>
+                            {onSnapStopToGps && (
+                                <button
+                                    type="button"
+                                    className="chip-btn"
+                                    disabled={isLocatingGps}
+                                    onClick={() => onSnapStopToGps(isMultiPackageStop ? currentStopInfo.itemIds : [currentItem.id])}
+                                >
+                                    <Crosshair size={11} aria-hidden="true" /> Corrigir GPS
+                                </button>
+                            )}
+                        </div>
                     )}
 
                     {confirmMode === 'swipe' ? (
@@ -160,35 +199,67 @@ const DriverModeOverlay = ({
                         </div>
                     )}
 
-                    {((confirmMode === 'tap' && hasExtraActions) || (confirmMode === 'swipe' && showExtra)) && (
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
-                            {canSkip && (
-                                <button
-                                    type="button"
-                                    className="btn btn-ghost btn-sm btn-full"
-                                    onClick={() => onSkipToEnd(currentIdx)}
-                                >
-                                    <SkipForward size={15} /> Pular para o fim da rota
-                                </button>
-                            )}
+                    {isMultiPackageStop && pendingInStop > 1 && onMarkStopDone && (
+                        <button
+                            type="button"
+                            className="btn btn-outline btn-sm btn-full btn-success-soft"
+                            onClick={() => onMarkStopDone(currentStopInfo.itemIds)}
+                        >
+                            <Check size={14} /> Entregar parada ({pendingInStop} pendentes)
+                        </button>
+                    )}
 
-                            {isMultiPackageStop && (
-                                <div className="field-grid-2">
+                    {((confirmMode === 'tap' && hasExtraActions) || (confirmMode === 'swipe' && showExtra)) && (
+                        <div className="hud-extra-drawer">
+                            <div className="field-grid-2">
+                                {canSkip && onPostponeStop && (
                                     <button
                                         type="button"
                                         className="btn btn-outline btn-sm btn-full"
-                                        onClick={() => onMarkStopDone(currentStopInfo.itemIds)}
+                                        onClick={() => onPostponeStop(currentIdx, 2)}
                                     >
-                                        Entregue parada ({currentStopInfo.packageCount})
+                                        <SkipForward size={14} /> Pular depois
                                     </button>
+                                )}
+                                {canSkip && (
                                     <button
                                         type="button"
-                                        className="btn btn-outline btn-sm btn-full btn-danger-soft"
-                                        onClick={() => onRequestStopFail(currentStopInfo.itemIds)}
+                                        className="btn btn-ghost btn-sm btn-full"
+                                        onClick={() => onSkipToEnd(currentIdx)}
                                     >
-                                        Falha parada
+                                        <SkipForward size={14} /> Ir pro fim
                                     </button>
-                                </div>
+                                )}
+                                {!currentItem.geocodeMeta?.approximate && onSnapStopToGps && (
+                                    <button
+                                        type="button"
+                                        className="btn btn-outline btn-sm btn-full"
+                                        disabled={isLocatingGps}
+                                        onClick={() => onSnapStopToGps(isMultiPackageStop ? currentStopInfo.itemIds : [currentItem.id])}
+                                    >
+                                        <Crosshair size={14} /> Ajustar pino GPS
+                                    </button>
+                                )}
+                                {whatsappUrl && (
+                                    <a
+                                        href={whatsappUrl}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="btn btn-outline btn-sm btn-full"
+                                    >
+                                        <MessageCircle size={14} /> WhatsApp
+                                    </a>
+                                )}
+                            </div>
+
+                            {isMultiPackageStop && pendingInStop > 1 && (
+                                <button
+                                    type="button"
+                                    className="btn btn-outline btn-sm btn-full btn-danger-soft"
+                                    onClick={() => onRequestStopFail(currentStopInfo.itemIds)}
+                                >
+                                    Falha em toda parada ({pendingInStop})
+                                </button>
                             )}
                         </div>
                     )}

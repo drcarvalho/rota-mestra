@@ -1,10 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ChevronRight, X } from 'lucide-react';
+import { ChevronRight, SkipForward, X } from 'lucide-react';
 import Button from '../ui/Button';
 import { FAILURE_REASONS } from '../../utils/navigation';
 import { useModalAccessibility } from '../../hooks/useModalAccessibility';
 
-const FailureReasonModal = ({ target, onConfirm, onCancel }) => {
+const FailureReasonModal = ({ target, onConfirm, onPostpone, onCancel }) => {
     const [customReason, setCustomReason] = useState('');
     const modalRef = useRef(null);
 
@@ -47,6 +47,12 @@ const FailureReasonModal = ({ target, onConfirm, onCancel }) => {
                 </div>
                 {target.address && (
                     <p className="sheet-modal-subtitle">{target.address}</p>
+                )}
+
+                {onPostpone && (
+                    <Button type="button" variant="outline" size="sm" fullWidth onClick={onPostpone}>
+                        <SkipForward size={14} /> Tentar novamente depois (pular por agora)
+                    </Button>
                 )}
 
                 <div className="reason-chip-grid">

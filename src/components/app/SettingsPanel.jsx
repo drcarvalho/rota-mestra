@@ -24,8 +24,12 @@ const SettingsPanel = ({
     onChangeAutonomy,
     navApp = 'maps',
     onChangeNavApp,
+    mapsNavMode = 'single',
+    onChangeMapsNavMode,
     confirmMode = 'swipe',
-    onChangeConfirmMode
+    onChangeConfirmMode,
+    keepScreenAwake = true,
+    onChangeKeepScreenAwake
 }) => {
     return (
         <Card className="animate-fade-in settings-card">
@@ -83,6 +87,55 @@ const SettingsPanel = ({
                         <span className="field-hint">
                             No modo deslizar, arraste a barra verde para evitar toques acidentais no suporte ou bolso.
                         </span>
+                    </div>
+
+                    {navApp === 'maps' && (
+                        <div className="field-group">
+                            <span className="field-label">Abertura no Google Maps</span>
+                            <div className="segmented-control" role="group" aria-label="Modo de navegação no Google Maps">
+                                <button
+                                    type="button"
+                                    className={`segmented-btn ${mapsNavMode === 'single' ? 'segmented-btn-active' : ''}`}
+                                    onClick={() => onChangeMapsNavMode?.('single')}
+                                    aria-pressed={mapsNavMode === 'single'}
+                                >
+                                    Só próxima (direto)
+                                </button>
+                                <button
+                                    type="button"
+                                    className={`segmented-btn ${mapsNavMode === 'block' ? 'segmented-btn-active' : ''}`}
+                                    onClick={() => onChangeMapsNavMode?.('block')}
+                                    aria-pressed={mapsNavMode === 'block'}
+                                >
+                                    Bloco (até 10 paradas)
+                                </button>
+                            </div>
+                            <span className="field-hint">
+                                Só próxima inicia a navegação por voz na hora. O modo bloco envia até 10 paradas de uma vez.
+                            </span>
+                        </div>
+                    )}
+
+                    <div className="field-group">
+                        <span className="field-label">Tela no modo motorista</span>
+                        <div className="segmented-control" role="group" aria-label="Manter tela acesa no modo motorista">
+                            <button
+                                type="button"
+                                className={`segmented-btn ${keepScreenAwake ? 'segmented-btn-active' : ''}`}
+                                onClick={() => onChangeKeepScreenAwake?.(true)}
+                                aria-pressed={keepScreenAwake}
+                            >
+                                Manter tela acesa
+                            </button>
+                            <button
+                                type="button"
+                                className={`segmented-btn ${!keepScreenAwake ? 'segmented-btn-active' : ''}`}
+                                onClick={() => onChangeKeepScreenAwake?.(false)}
+                                aria-pressed={!keepScreenAwake}
+                            >
+                                Padrão do aparelho
+                            </button>
+                        </div>
                     </div>
                 </section>
 

@@ -2,21 +2,142 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { MapContainer, TileLayer, Marker, Popup, Polyline, useMap } from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { LocateFixed } from 'lucide-react';
+import { Check, Crosshair, LocateFixed, Maximize2, Navigation, Play, X } from 'lucide-react';
 import { buildStopGroups } from '../utils/stopGrouping';
 import { hasValidCoords } from '../utils/navigation';
 
-function ChangeView({ bounds, recenterNonce }) {
+function StopPopupActions({
+    navItem,
+    isNext,
+    showStatusActions,
+    onNavigateStop,
+    onMakeStopNext,
+    onMarkDone,
+    onRequestFail,
+    onSnapStopToGps
+}) {
     const map = useMap();
+    const runAndClose = (fn) => () => {
+        try {
+            map.closePopup();
+        } catch {
+            // noop
+        }
+        fn?.();
+    };
+
+    return (
+        <div className="map-popup-actions">
+            {onNavigateStop && navItem && (
+                <button
+                    type="button"
+                    className="map-popup-btn map-popup-btn-primary"
+                    onClick={runAndClose(() => onNavigateStop(navItem))}
+                >
+                    <Navigation size={12} /> Navegar
+                </button>
+            )}
+            {!isNext && onMakeStopNext && (
+                <button
+                    type="button"
+                    className="map-popup-btn"
+                    onClick={runAndClose(onMakeStopNext)}
+                >
+                    <Play size={12} /> Ir agora
+                </button>
+            )}
+            {showStatusActions && onMarkDone && (
+                <button
+                    type="button"
+                    className="map-popup-btn map-popup-btn-success"
+                    onClick={runAndClose(onMarkDone)}
+                >
+                    <Check size={12} /> Entregue
+                </button>
+            )}
+            {showStatusActions && onRequestFail && (
+                <button
+                    type="button"
+                    className="map-popup-btn map-popup-btn-danger"
+                    onClick={runAndClose(onRequestFail)}
+                >
+                    <X size={12} /> Falha
+                </button>
+            )}
+            {onSnapStopToGps && (
+                <button
+                    type="button"
+                    className="map-popup-btn map-popup-btn-full"
+                    onClick={runAndClose(onSnapStopToGps)}
+                >
+                    <Crosshair size={12} /> Corrigir pino pelo meu GPS
+                </button>
+            )}
+        </div>
+    );
+}
+
+function MapViewportController({
+    bounds,
+    focusStop,
+    followDelivery,
+    hasBottomOverlay,
+    recenterNonce,
+    focusNonce,
+    isVisible,
+    onUserDrag
+}) {
+    const map = useMap();
+    const lastBoundsKeyRef = useRef('');
+    const lastFocusKeyRef = useRef('');
+
     useEffect(() => {
-        if (bounds && bounds.length > 0) {
+        if (!onUserDrag) return undefined;
+        const handleDrag = () => onUserDrag();
+        map.on('dragstart', handleDrag);
+        return () => {
+            map.off('dragstart', handleDrag);
+        };
+    }, [map, onUserDrag]);
+
+    useEffect(() => {
+        if (!isVisible) return;
+        const hasFocus = followDelivery && hasValidCoords(focusStop);
+        if (hasFocus) {
+            const focusKey = `${focusStop.id}|${focusStop.coords.lat.toFixed(5)}|${focusStop.coords.lon.toFixed(5)}|${focusNonce}|${hasBottomOverlay ? 1 : 0}`;
+            if (focusKey === lastFocusKeyRef.current) return;
+            lastFocusKeyRef.current = focusKey;
             try {
-                map.fitBounds(bounds, { padding: [48, 48] });
+                const zoom = 17;
+                const targetLatLng = L.latLng(focusStop.coords.lat, focusStop.coords.lon);
+                if (hasBottomOverlay) {
+                    const projected = map.project(targetLatLng, zoom);
+                    const shifted = map.unproject(projected.add([0, 105]), zoom);
+                    map.flyTo(shifted, zoom, { duration: 0.55 });
+                } else {
+                    map.flyTo(targetLatLng, zoom, { duration: 0.55 });
+                }
+            } catch (err) {
+                console.warn('Map flyTo error:', err);
+            }
+            return;
+        }
+
+        if (bounds && bounds.length > 0) {
+            const boundsKey = `${bounds.length}|${bounds[0][0].toFixed(4)},${bounds[0][1].toFixed(4)}|${recenterNonce}`;
+            if (boundsKey === lastBoundsKeyRef.current && recenterNonce === 0) return;
+            lastBoundsKeyRef.current = boundsKey;
+            try {
+                map.fitBounds(bounds, {
+                    paddingTopLeft: [36, 36],
+                    paddingBottomRight: [36, hasBottomOverlay ? 210 : 36]
+                });
             } catch (err) {
                 console.warn('Map fitBounds error:', err);
             }
         }
-    }, [bounds, recenterNonce, map]);
+    }, [bounds, focusStop, followDelivery, hasBottomOverlay, recenterNonce, focusNonce, isVisible, map]);
+
     return null;
 }
 
@@ -135,16 +256,45 @@ const MapView = ({
     routeGeometry,
     stopStatuses = {},
     nextStopIndex = -1,
+    focusStop = null,
+    isRouteActive = false,
+    hasBottomOverlay = false,
     deliveryCountMode = 'packages',
     isVisible = true,
     isDarkMode = false,
-    onUpdateCoords
+    onUpdateCoords,
+    onNavigateStop,
+    onMakeStopNext,
+    onMarkDone,
+    onRequestFail,
+    onMarkStopDone,
+    onRequestStopFail,
+    onSnapStopToGps
 }) => {
     const canDragMarkers = typeof onUpdateCoords === 'function';
     const [providerIdx, setProviderIdx] = useState(0);
     const [hasLoadedTile, setHasLoadedTile] = useState(false);
     const [recenterNonce, setRecenterNonce] = useState(0);
+    const [focusNonce, setFocusNonce] = useState(0);
+    const [followDelivery, setFollowDelivery] = useState(false);
     const tileErrorCountRef = useRef(0);
+    const prevFocusIdRef = useRef(null);
+
+    const hasFocusTarget = isRouteActive && hasValidCoords(focusStop);
+
+    useEffect(() => {
+        if (!isRouteActive || !hasValidCoords(focusStop)) {
+            setFollowDelivery(false);
+            prevFocusIdRef.current = null;
+            return;
+        }
+        const focusId = String(focusStop.id);
+        if (prevFocusIdRef.current !== focusId) {
+            prevFocusIdRef.current = focusId;
+            setFollowDelivery(true);
+            setFocusNonce((n) => n + 1);
+        }
+    }, [isRouteActive, focusStop]);
 
     const provider = TILE_PROVIDERS[providerIdx % TILE_PROVIDERS.length];
     const providerDisplayName = isDarkMode ? `${provider.name} (Escuro)` : provider.name;
@@ -304,6 +454,16 @@ const MapView = ({
                                                     </div>
                                                 </details>
                                             )}
+                                            <StopPopupActions
+                                                navItem={stop.markerItem}
+                                                isNext={stop.status === 'next'}
+                                                showStatusActions={pendingPackages.length > 0}
+                                                onNavigateStop={onNavigateStop}
+                                                onMakeStopNext={onMakeStopNext ? () => onMakeStopNext(stop.packages.map((pkg) => pkg.id)) : undefined}
+                                                onMarkDone={onMarkStopDone ? () => onMarkStopDone(pendingPackages.map((pkg) => pkg.id)) : undefined}
+                                                onRequestFail={onRequestStopFail ? () => onRequestStopFail(pendingPackages.map((pkg) => pkg.id)) : undefined}
+                                                onSnapStopToGps={onSnapStopToGps ? () => onSnapStopToGps(stop.packages.map((pkg) => pkg.id)) : undefined}
+                                            />
                                         </div>
                                     </Popup>
                                 </Marker>
@@ -348,6 +508,18 @@ const MapView = ({
                                         {item.geocodeMeta?.approximate && (
                                             <p className="map-popup-approx">Pino aproximado — arraste para ajustar</p>
                                         )}
+                                        {idx > 0 && (
+                                            <StopPopupActions
+                                                navItem={item}
+                                                isNext={idx === nextStopIndex}
+                                                showStatusActions={(stopStatuses[String(item.id)] || 'pending') === 'pending'}
+                                                onNavigateStop={onNavigateStop}
+                                                onMakeStopNext={onMakeStopNext ? () => onMakeStopNext(idx) : undefined}
+                                                onMarkDone={onMarkDone ? () => onMarkDone(idx) : undefined}
+                                                onRequestFail={onRequestFail ? () => onRequestFail(idx) : undefined}
+                                                onSnapStopToGps={onSnapStopToGps ? () => onSnapStopToGps([item.id]) : undefined}
+                                            />
+                                        )}
                                     </div>
                                 </Popup>
                             </Marker>
@@ -376,7 +548,16 @@ const MapView = ({
                     </>
                 )}
 
-                {coords.length > 0 && <ChangeView bounds={coords} recenterNonce={recenterNonce} />}
+                <MapViewportController
+                    bounds={coords}
+                    focusStop={focusStop}
+                    followDelivery={followDelivery}
+                    hasBottomOverlay={hasBottomOverlay}
+                    recenterNonce={recenterNonce}
+                    focusNonce={focusNonce}
+                    isVisible={isVisible}
+                    onUserDrag={() => setFollowDelivery(false)}
+                />
             </MapContainer>
 
             {items.length === 0 && (
@@ -386,16 +567,36 @@ const MapView = ({
             )}
 
             {coords.length > 0 && hasLoadedTile && (
-                <button
-                    type="button"
-                    className="map-overlay-card map-overlay-recenter"
-                    onClick={() => setRecenterNonce((n) => n + 1)}
-                    title="Centralizar rota no mapa"
-                    aria-label="Centralizar rota no mapa"
-                >
-                    <LocateFixed size={14} aria-hidden="true" />
-                    <span>Centralizar</span>
-                </button>
+                <div className="map-overlay-controls">
+                    {hasFocusTarget && (
+                        <button
+                            type="button"
+                            className={`map-overlay-card map-overlay-ctrl-btn ${followDelivery ? 'map-overlay-ctrl-active' : ''}`}
+                            onClick={() => {
+                                setFollowDelivery(true);
+                                setFocusNonce((n) => n + 1);
+                            }}
+                            title="Dar zoom na entrega atual"
+                            aria-label="Dar zoom na entrega atual"
+                        >
+                            <Crosshair size={14} aria-hidden="true" />
+                            <span>Entrega</span>
+                        </button>
+                    )}
+                    <button
+                        type="button"
+                        className={`map-overlay-card map-overlay-ctrl-btn ${!followDelivery && hasFocusTarget ? 'map-overlay-ctrl-active' : ''}`}
+                        onClick={() => {
+                            setFollowDelivery(false);
+                            setRecenterNonce((n) => n + 1);
+                        }}
+                        title="Ver toda a rota no mapa"
+                        aria-label="Ver toda a rota no mapa"
+                    >
+                        {hasFocusTarget ? <Maximize2 size={14} aria-hidden="true" /> : <LocateFixed size={14} aria-hidden="true" />}
+                        <span>{hasFocusTarget ? 'Rota' : 'Centralizar'}</span>
+                    </button>
+                </div>
             )}
 
             <button
