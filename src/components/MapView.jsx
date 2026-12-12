@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { MapContainer, TileLayer, Marker, Popup, Polyline, useMap } from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
@@ -276,25 +276,21 @@ const MapView = ({
     const [hasLoadedTile, setHasLoadedTile] = useState(false);
     const [recenterNonce, setRecenterNonce] = useState(0);
     const [focusNonce, setFocusNonce] = useState(0);
-    const [followDelivery, setFollowDelivery] = useState(false);
+    const [manualModeState, setManualModeState] = useState({ mode: 'auto', forFocusId: null });
     const tileErrorCountRef = useRef(0);
-    const prevFocusIdRef = useRef(null);
 
-    const hasFocusTarget = isRouteActive && hasValidCoords(focusStop);
+    const currentFocusId = isRouteActive && hasValidCoords(focusStop) ? String(focusStop.id) : null;
+    const hasFocusTarget = Boolean(currentFocusId);
+    const followDelivery = Boolean(currentFocusId) && (
+        manualModeState.forFocusId === currentFocusId
+            ? manualModeState.mode === 'delivery'
+            : true
+    );
 
-    useEffect(() => {
-        if (!isRouteActive || !hasValidCoords(focusStop)) {
-            setFollowDelivery(false);
-            prevFocusIdRef.current = null;
-            return;
-        }
-        const focusId = String(focusStop.id);
-        if (prevFocusIdRef.current !== focusId) {
-            prevFocusIdRef.current = focusId;
-            setFollowDelivery(true);
-            setFocusNonce((n) => n + 1);
-        }
-    }, [isRouteActive, focusStop]);
+    const handleUserDrag = useCallback(() => {
+        if (!currentFocusId) return;
+        setManualModeState({ mode: 'route', forFocusId: currentFocusId });
+    }, [currentFocusId]);
 
     const provider = TILE_PROVIDERS[providerIdx % TILE_PROVIDERS.length];
     const providerDisplayName = isDarkMode ? `${provider.name} (Escuro)` : provider.name;
@@ -556,7 +552,7 @@ const MapView = ({
                     recenterNonce={recenterNonce}
                     focusNonce={focusNonce}
                     isVisible={isVisible}
-                    onUserDrag={() => setFollowDelivery(false)}
+                    onUserDrag={handleUserDrag}
                 />
             </MapContainer>
 
@@ -573,7 +569,7 @@ const MapView = ({
                             type="button"
                             className={`map-overlay-card map-overlay-ctrl-btn ${followDelivery ? 'map-overlay-ctrl-active' : ''}`}
                             onClick={() => {
-                                setFollowDelivery(true);
+                                setManualModeState({ mode: 'delivery', forFocusId: currentFocusId });
                                 setFocusNonce((n) => n + 1);
                             }}
                             title="Dar zoom na entrega atual"
@@ -587,7 +583,7 @@ const MapView = ({
                         type="button"
                         className={`map-overlay-card map-overlay-ctrl-btn ${!followDelivery && hasFocusTarget ? 'map-overlay-ctrl-active' : ''}`}
                         onClick={() => {
-                            setFollowDelivery(false);
+                            setManualModeState({ mode: 'route', forFocusId: currentFocusId });
                             setRecenterNonce((n) => n + 1);
                         }}
                         title="Ver toda a rota no mapa"

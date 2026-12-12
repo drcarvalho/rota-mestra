@@ -5,7 +5,6 @@ export const useWakeLock = (enabled) => {
 
     useEffect(() => {
         if (!enabled || typeof navigator === 'undefined' || !navigator.wakeLock) {
-            setIsActive(false);
             return undefined;
         }
 
@@ -44,9 +43,8 @@ export const useWakeLock = (enabled) => {
             if (sentinel) {
                 void sentinel.release().catch(() => {});
             }
-            setIsActive(false);
         };
     }, [enabled]);
 
-    return isActive;
+    return Boolean(enabled) && isActive;
 };
