@@ -7,7 +7,8 @@ import {
 
 import { parseFile } from './utils/fileParser';
 import { geocodeBatch, clearGeocodeCache } from './utils/geocoding';
-import { optimizeRoute, getDistance } from './utils/optimizer';
+import { optimizeRoute } from './utils/optimizer';
+import { cleanOptimizationItems } from './utils/routeCleanup';
 import { buildStopGroups } from './utils/stopGrouping';
 
 import FileUploader from './components/FileUploader';
@@ -38,40 +39,6 @@ const buildInitialStopStatuses = (routeItems) => routeItems.reduce((acc, item, i
   return acc;
 }, {});
 const pluralize = (count, singular, plural = `${singular}s`) => `${count} ${count === 1 ? singular : plural}`;
-const normalizeAddressKey = (value) => String(value ?? '')
-  .normalize('NFD')
-  .replace(/[\u0300-\u036f]/g, '')
-  .toLowerCase()
-  .replace(/[^a-z0-9]/g, '');
-const cleanOptimizationItems = (routeItems) => {
-  if (!Array.isArray(routeItems) || routeItems.length <= 2) return { items: routeItems || [], removedDuplicates: 0, removedOutliers: 0 };
-
-  const uniqueMap = new Map();
-  routeItems.forEach((item, idx) => {
-    const lat = Number(item?.coords?.lat);
-    const lon = Number(item?.coords?.lon);
-    const coordsKey = Number.isFinite(lat) && Number.isFinite(lon) ? `${lat.toFixed(5)}:${lon.toFixed(5)}` : 'noc';
-    const key = `${normalizeAddressKey(item?.address)}|${coordsKey}`;
-    if (!uniqueMap.has(key) || idx === 0) uniqueMap.set(key, item);
-  });
-  const deduped = [routeItems[0], ...Array.from(uniqueMap.values()).filter((item) => String(item.id) !== String(routeItems[0].id))];
-  const removedDuplicates = Math.max(0, routeItems.length - deduped.length);
-
-  const latList = deduped.slice(1).map((item) => Number(item?.coords?.lat)).filter(Number.isFinite);
-  const lonList = deduped.slice(1).map((item) => Number(item?.coords?.lon)).filter(Number.isFinite);
-  if (latList.length < 3 || lonList.length < 3) return { items: deduped, removedDuplicates, removedOutliers: 0 };
-  const center = {
-    lat: latList.reduce((acc, value) => acc + value, 0) / latList.length,
-    lon: lonList.reduce((acc, value) => acc + value, 0) / lonList.length
-  };
-  const dists = deduped.slice(1).map((item) => getDistance(center, item.coords)).filter(Number.isFinite).sort((a, b) => a - b);
-  const p90 = dists[Math.floor(dists.length * 0.9)] || 0;
-  const maxAllowed = Math.max(45, p90 * 3);
-  const filtered = [deduped[0], ...deduped.slice(1).filter((item) => getDistance(center, item.coords) <= maxAllowed)];
-  const removedOutliers = Math.max(0, deduped.length - filtered.length);
-  if (filtered.length < 3) return { items: deduped, removedDuplicates, removedOutliers: 0 };
-  return { items: filtered, removedDuplicates, removedOutliers };
-};
 
 function App() {
   const fuelPrice = 5.8;
@@ -358,6 +325,17 @@ function App() {
       setStatus('idle');
       showToast('Planilha carregada.', 'success');
     } catch (err) { showToast(err.message, 'error'); setStatus('idle'); }
+  };
+
+  const handleUpdateStopCoords = (itemIds, nextCoords) => {
+    const idSet = new Set((itemIds || []).map((id) => String(id)));
+    if (idSet.size === 0 || !nextCoords) return;
+    setItems((prev) => prev.map((item) => (
+      idSet.has(String(item.id))
+        ? { ...item, coords: { lat: nextCoords.lat, lon: nextCoords.lon }, status: 'success' }
+        : item
+    )));
+    showToast('Posição do marcador ajustada. Reotimize se desejar recalcular o trajeto.', 'info');
   };
 
   const applyGeocodeIssueEdits = () => {
@@ -1148,7 +1126,7 @@ function App() {
         {/* MAP VIEWPORT */}
         <div className="map-viewport">
           <Suspense fallback={<div className="loading-spinner"></div>}>
-            <MapView items={items} routeGeometry={routeInfo?.geometry} stopStatuses={stopStatuses} nextStopIndex={currentIdx} deliveryCountMode={deliveryCountMode} isVisible={!(isMobile && mobileView === 'panel')} isDarkMode={isDarkMode} />
+            <MapView items={items} routeGeometry={routeInfo?.geometry} stopStatuses={stopStatuses} nextStopIndex={currentIdx} deliveryCountMode={deliveryCountMode} isVisible={!(isMobile && mobileView === 'panel')} isDarkMode={isDarkMode} onUpdateCoords={!operationMode ? handleUpdateStopCoords : undefined} />
           </Suspense>
 
           {/* Floating Mobile Map HUD */}

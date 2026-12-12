@@ -791,13 +791,27 @@ const chooseBestRouteCandidate = (candidates, optimizeBy) => {
     return valid[0];
 };
 
+const OSRM_MEM_CACHE = new Map();
+const OSRM_MEM_CACHE_LIMIT = 80;
+
 const fetchOSRMJson = async (url, timeoutMs = 12000) => {
+    if (OSRM_MEM_CACHE.has(url)) {
+        return OSRM_MEM_CACHE.get(url);
+    }
     const controller = new AbortController();
     const timerId = setTimeout(() => controller.abort(), timeoutMs);
     try {
         const res = await fetch(url, { signal: controller.signal });
         if (!res.ok) return null;
-        return await res.json();
+        const data = await res.json();
+        if (data && data.code === 'Ok') {
+            if (OSRM_MEM_CACHE.size >= OSRM_MEM_CACHE_LIMIT) {
+                const oldestKey = OSRM_MEM_CACHE.keys().next().value;
+                OSRM_MEM_CACHE.delete(oldestKey);
+            }
+            OSRM_MEM_CACHE.set(url, data);
+        }
+        return data;
     } finally {
         clearTimeout(timerId);
     }

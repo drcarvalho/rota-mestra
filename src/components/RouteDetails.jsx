@@ -7,7 +7,8 @@ import {
     CheckCircle2,
     XCircle,
     Copy,
-    Search
+    Search,
+    Share2
 } from 'lucide-react';
 import Card from './ui/Card';
 import Button from './ui/Button';
@@ -44,6 +45,35 @@ const RouteDetails = ({ items, stopStatuses = {}, deliveryCountMode = 'packages'
             : next.address;
         const url = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(destination)}&travelmode=driving`;
         window.open(url, '_blank', 'noopener,noreferrer');
+    };
+
+    const openNextStopWaze = () => {
+        const next = routeItems.find((item, idx) => idx > 0 && (stopStatuses[String(item.id)] || 'pending') === 'pending');
+        if (!next) {
+            onActionFeedback?.('Nenhuma entrega pendente para navegação.', 'info');
+            return;
+        }
+        const url = next.coords
+            ? `https://waze.com/ul?ll=${next.coords.lat},${next.coords.lon}&navigate=yes`
+            : `https://waze.com/ul?q=${encodeURIComponent(next.address)}&navigate=yes`;
+        window.open(url, '_blank', 'noopener,noreferrer');
+    };
+
+    const shareWhatsApp = () => {
+        if (routeItems.length < 2) {
+            onActionFeedback?.('Adicione entregas antes de compartilhar a rota.', 'info');
+            return;
+        }
+        const lines = routeItems.slice(1, 21).map((item, i) => {
+            const st = stopStatuses[String(item.id)] || 'pending';
+            const badge = st === 'done' ? '✅' : st === 'failed' ? '❌' : '📦';
+            return `${i + 1}. ${badge} ${item.address}`;
+        });
+        if (routeItems.length > 21) {
+            lines.push(`... e mais ${routeItems.length - 21} entrega(s).`);
+        }
+        const text = `🚚 *RotaBoa - Lista de Entregas*\nPartida: ${routeItems[0].address}\n\n${lines.join('\n')}`;
+        window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener,noreferrer');
     };
 
     const exportCSV = () => {
@@ -227,10 +257,16 @@ const RouteDetails = ({ items, stopStatuses = {}, deliveryCountMode = 'packages'
                 <SectionHeader title="Navegação" subtitle="Envie a próxima etapa ou a rota completa para o Google Maps." />
                 <div className="route-external-actions">
                     <Button variant="primary" onClick={openNextStopGoogleMaps} disabled={!hasPendingStop}>
-                        <Navigation size={16} /> Navegar para próxima etapa
+                        <Navigation size={16} /> Google Maps (próxima)
+                    </Button>
+                    <Button variant="outline" onClick={openNextStopWaze} disabled={!hasPendingStop}>
+                        <Navigation size={16} /> Waze (próxima)
                     </Button>
                     <Button variant="outline" onClick={openGoogleMaps} disabled={!hasRouteToOpen}>
-                        <ExternalLink size={16} /> Abrir rota no Maps
+                        <ExternalLink size={16} /> Rota completa no Maps
+                    </Button>
+                    <Button variant="outline" onClick={shareWhatsApp} disabled={!hasRouteToOpen}>
+                        <Share2 size={16} /> Enviar no WhatsApp
                     </Button>
                     <Button variant="outline" size="sm" onClick={handlePrint} style={{ gridColumn: '1 / -1' }} disabled={items.length === 0}>
                         Imprimir lista operacional

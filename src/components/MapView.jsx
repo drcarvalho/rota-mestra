@@ -100,7 +100,8 @@ const DARK_TILE_PROVIDERS = [
     }
 ];
 
-const MapView = ({ items, routeGeometry, stopStatuses = {}, nextStopIndex = -1, deliveryCountMode = 'packages', isVisible = true, isDarkMode = false }) => {
+const MapView = ({ items, routeGeometry, stopStatuses = {}, nextStopIndex = -1, deliveryCountMode = 'packages', isVisible = true, isDarkMode = false, onUpdateCoords }) => {
+    const canDragMarkers = typeof onUpdateCoords === 'function';
     const [providerIdx, setProviderIdx] = useState(0);
     const [hasLoadedTile, setHasLoadedTile] = useState(false);
     const tileErrorCountRef = useRef(0);
@@ -200,6 +201,13 @@ const MapView = ({ items, routeGeometry, stopStatuses = {}, nextStopIndex = -1, 
                             <Marker
                                 key={`stop-start-${items[0].id}`}
                                 position={[items[0].coords.lat, items[0].coords.lon]}
+                                draggable={canDragMarkers}
+                                eventHandlers={canDragMarkers ? {
+                                    dragend: (e) => {
+                                        const pos = e.target.getLatLng();
+                                        onUpdateCoords([items[0].id], { lat: pos.lat, lon: pos.lng });
+                                    }
+                                } : undefined}
                                 icon={L.divIcon({
                                     className: 'custom-div-icon',
                                     html: '<div style="background-color:#10b981;color:white;width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:12px;border:3px solid #fff;box-shadow:0 3px 6px rgba(0,0,0,0.3);">S</div>',
@@ -226,6 +234,13 @@ const MapView = ({ items, routeGeometry, stopStatuses = {}, nextStopIndex = -1, 
                             <Marker
                                 key={stop.id}
                                 position={[stop.markerItem.coords.lat, stop.markerItem.coords.lon]}
+                                draggable={canDragMarkers}
+                                eventHandlers={canDragMarkers ? {
+                                    dragend: (e) => {
+                                        const pos = e.target.getLatLng();
+                                        onUpdateCoords(stop.packages.map((pkg) => pkg.id), { lat: pos.lat, lon: pos.lng });
+                                    }
+                                } : undefined}
                                 icon={L.divIcon({
                                     className: 'custom-div-icon',
                                     html: `<div style="background-color:${markerColor};color:white;width:${markerSize}px;height:${markerSize}px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:13px;border:3px solid #fff;box-shadow:${markerShadow};">${stop.stopOrder}</div>`,
@@ -297,6 +312,13 @@ const MapView = ({ items, routeGeometry, stopStatuses = {}, nextStopIndex = -1, 
                             <Marker
                                 key={`stop-${item.id}-${idx}`}
                                 position={[item.coords.lat, item.coords.lon]}
+                                draggable={canDragMarkers}
+                                eventHandlers={canDragMarkers ? {
+                                    dragend: (e) => {
+                                        const pos = e.target.getLatLng();
+                                        onUpdateCoords([item.id], { lat: pos.lat, lon: pos.lng });
+                                    }
+                                } : undefined}
                                 icon={L.divIcon({
                                     className: 'custom-div-icon',
                                     html: `<div style="background-color:${idx === 0 ? '#10b981' : markerColor};color:white;width:${markerSize}px;height:${markerSize}px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:13px;border:3px solid #fff;box-shadow:0 3px 6px rgba(0,0,0,0.3);">${idx + 1}</div>`,
