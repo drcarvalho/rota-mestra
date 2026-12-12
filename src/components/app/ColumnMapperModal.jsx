@@ -20,6 +20,10 @@ const ColumnMapperModal = ({ inspection, onApply, onCancel }) => {
     const [mapping, setMapping] = useState(() => ({ ...(inspection?.suggestedMapping || {}) }));
 
     useEffect(() => {
+        setMapping({ ...(inspection?.suggestedMapping || {}) });
+    }, [inspection]);
+
+    useEffect(() => {
         if (!inspection) return undefined;
         const onKeyDown = (e) => {
             if (e.key === 'Escape') onCancel();

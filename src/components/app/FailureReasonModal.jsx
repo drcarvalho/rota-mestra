@@ -7,6 +7,10 @@ const FailureReasonModal = ({ target, onConfirm, onCancel }) => {
     const [customReason, setCustomReason] = useState('');
 
     useEffect(() => {
+        setCustomReason('');
+    }, [target]);
+
+    useEffect(() => {
         if (!target) return undefined;
         const onKeyDown = (e) => {
             if (e.key === 'Escape') onCancel();
