@@ -791,15 +791,26 @@ const chooseBestRouteCandidate = (candidates, optimizeBy) => {
     return valid[0];
 };
 
+const fetchOSRMJson = async (url, timeoutMs = 12000) => {
+    const controller = new AbortController();
+    const timerId = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+        const res = await fetch(url, { signal: controller.signal });
+        if (!res.ok) return null;
+        return await res.json();
+    } finally {
+        clearTimeout(timerId);
+    }
+};
+
 const getOSRMTableMatrix = async (items) => {
     if (items.length < 2) return null;
     const coords = items.map((item) => `${item.coords.lon},${item.coords.lat}`).join(';');
     const url = `https://router.project-osrm.org/table/v1/driving/${coords}?annotations=distance,duration`;
 
     try {
-        const res = await fetch(url);
-        const data = await res.json();
-        if (data.code !== 'Ok') return null;
+        const data = await fetchOSRMJson(url);
+        if (!data || data.code !== 'Ok') return null;
 
         const distanceMatrix = sanitizeNumericMatrix(data.distances);
         const durationMatrix = sanitizeNumericMatrix(data.durations);
@@ -837,9 +848,8 @@ const getOSRMTripOptimized = async (items, startIndex, roundTrip = false) => {
     const url = `https://router.project-osrm.org/trip/v1/driving/${coords}?source=first&roundtrip=${roundTrip ? 'true' : 'false'}&overview=full&geometries=geojson`;
 
     try {
-        const res = await fetch(url);
-        const data = await res.json();
-        if (data.code !== 'Ok' || !data.trips?.[0] || !Array.isArray(data.waypoints)) {
+        const data = await fetchOSRMJson(url);
+        if (!data || data.code !== 'Ok' || !data.trips?.[0] || !Array.isArray(data.waypoints)) {
             return null;
         }
 
@@ -876,9 +886,8 @@ const getOSRMRoute = async (route, roundTrip = false) => {
     const url = `https://router.project-osrm.org/route/v1/driving/${coords}?overview=full&geometries=geojson`;
 
     try {
-        const res = await fetch(url);
-        const data = await res.json();
-        if (data.code === 'Ok') {
+        const data = await fetchOSRMJson(url);
+        if (data && data.code === 'Ok') {
             return {
                 geometry: data.routes[0].geometry,
                 distance: data.routes[0].distance,

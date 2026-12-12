@@ -2,72 +2,160 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createClient } from 'redis';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const DIST_DIR = path.resolve(__dirname, 'dist');
 const PORT = Number(process.env.PORT || 8787);
-const HOST = '0.0.0.0';
+const HOST = process.env.HOST || '0.0.0.0';
+const USER_AGENT = process.env.GEOCODE_USER_AGENT || 'RotaBoa-Prod/1.0';
+const REDIS_URL = process.env.REDIS_URL || '';
+
+let redisClient = null;
+if (REDIS_URL) {
+    redisClient = createClient({ url: REDIS_URL });
+    redisClient.on('error', (err) => console.error('Redis Client Error:', err.message));
+    try {
+        await redisClient.connect();
+        console.log('Connected to Redis for geocoding cache');
+    } catch (error) {
+        console.warn('Could not connect to Redis, caching disabled:', error.message);
+    }
+}
+
+const MIME_TYPES = {
+    '.html': 'text/html; charset=utf-8',
+    '.js': 'text/javascript; charset=utf-8',
+    '.css': 'text/css; charset=utf-8',
+    '.json': 'application/json; charset=utf-8',
+    '.webmanifest': 'application/manifest+json; charset=utf-8',
+    '.png': 'image/png',
+    '.jpg': 'image/jpeg',
+    '.jpeg': 'image/jpeg',
+    '.gif': 'image/gif',
+    '.svg': 'image/svg+xml',
+    '.ico': 'image/x-icon',
+    '.woff2': 'font/woff2'
+};
+
+const sendJson = (res, statusCode, body) => {
+    res.writeHead(statusCode, { 'Content-Type': 'application/json; charset=utf-8' });
+    res.end(JSON.stringify(body));
+};
 
 const server = http.createServer(async (req, res) => {
-    const url = new URL(req.url, `http://${req.headers.host}`);
+    try {
+        const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
 
-    // API Route
-    if (url.pathname === '/api/geocode') {
-        try {
-            const q = url.searchParams.get('q');
-            const limit = url.searchParams.get('limit') || '3';
-            const countrycodes = url.searchParams.get('countrycodes') || 'br';
+        if (url.pathname === '/health') {
+            const redisStatus = redisClient?.isOpen ? 'connected' : 'disabled';
+            sendJson(res, 200, { ok: true, service: 'rotaboa-prod', redis: redisStatus });
+            return;
+        }
+
+        if (url.pathname === '/api/geocode') {
+            const q = String(url.searchParams.get('q') || '').trim();
+            const limit = String(url.searchParams.get('limit') || '3').trim();
+            const countrycodes = String(url.searchParams.get('countrycodes') || 'br').trim();
+
+            if (!q) {
+                sendJson(res, 400, { ok: false, error: 'missing_q' });
+                return;
+            }
+
+            const cacheKey = `geocode:${countrycodes}:${q}:${limit}`;
+            if (redisClient?.isOpen) {
+                try {
+                    const cachedData = await redisClient.get(cacheKey);
+                    if (cachedData) {
+                        sendJson(res, 200, {
+                            ok: true,
+                            source: 'redis-cache',
+                            data: JSON.parse(cachedData)
+                        });
+                        return;
+                    }
+                } catch (cacheErr) {
+                    console.warn('Redis read error:', cacheErr.message);
+                }
+            }
 
             const upstream = new URL('https://nominatim.openstreetmap.org/search');
             upstream.searchParams.set('format', 'json');
             upstream.searchParams.set('addressdetails', '1');
             upstream.searchParams.set('accept-language', 'pt-BR');
             upstream.searchParams.set('q', q);
-            upstream.searchParams.set('limit', limit);
-            upstream.searchParams.set('countrycodes', countrycodes);
+            upstream.searchParams.set('limit', limit || '3');
+            upstream.searchParams.set('countrycodes', countrycodes || 'br');
 
             const upstreamRes = await fetch(upstream, {
-                headers: { 'User-Agent': 'RotaBoa-Prod/1.0' }
+                headers: { 'User-Agent': USER_AGENT },
+                signal: AbortSignal.timeout(8000)
             });
-            const data = await upstreamRes.json();
+            const data = await upstreamRes.json().catch(() => []);
 
-            res.writeHead(200, { 'Content-Type': 'application/json' });
-            res.end(JSON.stringify({ ok: true, data }));
-        } catch (e) {
-            res.writeHead(500);
-            res.end(JSON.stringify({ ok: false, error: e.message }));
+            if (upstreamRes.ok && redisClient?.isOpen && Array.isArray(data) && data.length > 0) {
+                try {
+                    await redisClient.set(cacheKey, JSON.stringify(data), { EX: 86400 });
+                } catch (cacheErr) {
+                    console.warn('Redis write error:', cacheErr.message);
+                }
+            }
+
+            sendJson(res, upstreamRes.ok ? 200 : upstreamRes.status, {
+                ok: upstreamRes.ok,
+                source: 'nominatim-api',
+                data: Array.isArray(data) ? data : [],
+                status: upstreamRes.status
+            });
+            return;
         }
-        return;
-    }
 
-    // Static Files
-    let filePath = path.join(__dirname, 'dist', url.pathname === '/' ? 'index.html' : url.pathname);
+        // Static files with strict path traversal protection
+        let decodedPath = '/';
+        try {
+            decodedPath = decodeURIComponent(url.pathname);
+        } catch {
+            res.writeHead(400);
+            res.end('Bad Request');
+            return;
+        }
 
-    // SPA fallback
-    if (!fs.existsSync(filePath)) {
-        filePath = path.join(__dirname, 'dist', 'index.html');
-    }
+        const relativePath = decodedPath === '/' ? 'index.html' : decodedPath.replace(/^\/+/, '');
+        let filePath = path.resolve(DIST_DIR, relativePath);
 
-    const ext = path.extname(filePath);
-    const mimeTypes = {
-        '.html': 'text/html',
-        '.js': 'text/javascript',
-        '.css': 'text/css',
-        '.json': 'application/json',
-        '.png': 'image/png',
-        '.jpg': 'image/jpg',
-        '.gif': 'image/gif',
-        '.svg': 'image/svg+xml',
-    };
+        if (filePath !== DIST_DIR && !filePath.startsWith(DIST_DIR + path.sep)) {
+            res.writeHead(403);
+            res.end('Forbidden');
+            return;
+        }
 
-    fs.readFile(filePath, (err, content) => {
-        if (err) {
-            res.writeHead(500);
-            res.end('Error loading file');
-        } else {
-            res.writeHead(200, { 'Content-Type': mimeTypes[ext] || 'text/plain' });
+        if (!fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
+            filePath = path.join(DIST_DIR, 'index.html');
+        }
+
+        const ext = path.extname(filePath).toLowerCase();
+        const isHtml = ext === '.html';
+        const isAsset = filePath.startsWith(path.join(DIST_DIR, 'assets') + path.sep);
+
+        fs.readFile(filePath, (err, content) => {
+            if (err) {
+                res.writeHead(500);
+                res.end('Error loading file');
+                return;
+            }
+            const headers = { 'Content-Type': MIME_TYPES[ext] || 'application/octet-stream' };
+            if (isHtml) {
+                headers['Cache-Control'] = 'no-cache';
+            } else if (isAsset) {
+                headers['Cache-Control'] = 'public, max-age=31536000, immutable';
+            }
+            res.writeHead(200, headers);
             res.end(content);
-        }
-    });
+        });
+    } catch (error) {
+        sendJson(res, 500, { ok: false, error: 'internal_error', detail: String(error?.message || error) });
+    }
 });
 
 server.listen(PORT, HOST, () => {

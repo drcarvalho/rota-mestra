@@ -1,4 +1,4 @@
-const CACHE_NAME = 'rota-mestra-cache-v1';
+const CACHE_NAME = 'rota-mestra-cache-v2';
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -6,7 +6,7 @@ self.addEventListener('install', (event) => {
       cache.addAll([
         '/',
         '/manifest.webmanifest',
-        '/vite.svg'
+        '/rotaboa-icon.svg'
       ])
     )
   );
@@ -30,13 +30,32 @@ self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
   const requestUrl = new URL(event.request.url);
   if (requestUrl.origin !== self.location.origin) return;
+  if (requestUrl.pathname.startsWith('/api/') || requestUrl.pathname === '/health') return;
+
+  // Network-first for HTML navigation so app updates are picked up immediately
+  if (event.request.mode === 'navigate') {
+    event.respondWith(
+      fetch(event.request)
+        .then((response) => {
+          if (response.ok) {
+            const responseClone = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, responseClone));
+          }
+          return response;
+        })
+        .catch(() => caches.match(event.request))
+    );
+    return;
+  }
 
   event.respondWith(
     caches.match(event.request).then((cachedResponse) => {
       const networkFetch = fetch(event.request)
         .then((response) => {
-          const responseClone = response.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, responseClone));
+          if (response.ok && response.type === 'basic') {
+            const responseClone = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, responseClone));
+          }
           return response;
         })
         .catch(() => cachedResponse);

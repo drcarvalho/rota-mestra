@@ -69,6 +69,7 @@ const RouteDetails = ({ items, stopStatuses = {}, deliveryCountMode = 'packages'
         link.setAttribute('href', url);
         link.setAttribute('download', 'rota_profissional_mestra.csv');
         link.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
         onActionFeedback?.('Arquivo CSV salvo.', 'success');
     };
 

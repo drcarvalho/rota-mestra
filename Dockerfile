@@ -4,7 +4,7 @@ FROM node:20-slim AS build
 WORKDIR /app
 
 COPY package*.json ./
-RUN npm install
+RUN npm ci
 
 COPY . .
 RUN npm run build
@@ -15,19 +15,18 @@ FROM node:20-slim
 WORKDIR /app
 
 COPY --from=build /app/dist ./dist
-COPY --from=build /app/server ./server
 COPY --from=build /app/package*.json ./
 
-RUN npm install --production
+RUN npm ci --omit=dev
 
-# Create a small server to serve static files AND the API
-# Or we can just use the geocode-server.mjs and modify it slightly to serve static files
-# But let's keep it simple: we'll use a simple express-like server or just node http
+COPY prod-server.mjs ./prod-server.mjs
+
+RUN chown -R node:node /app
+USER node
 
 EXPOSE 8787
 
-# We'll use a modified geocode-server.mjs to serve the frontend too
-# For now, let's just create a dedicated entrypoint
-COPY prod-server.mjs ./prod-server.mjs
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
+  CMD node -e "fetch('http://127.0.0.1:8787/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
 
 CMD ["node", "prod-server.mjs"]

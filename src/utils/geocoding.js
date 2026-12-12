@@ -16,7 +16,7 @@ const toSettings = (mode) => {
     if (mode === 'accurate') {
         return {
             timeoutMs: 8000,
-            minRequestIntervalMs: 800,
+            minRequestIntervalMs: 1100,
             maxNumberVariants: 5,
             maxCandidatesToTry: 8,
             allowWithoutZipFallback: true,
@@ -26,7 +26,7 @@ const toSettings = (mode) => {
 
     return {
         timeoutMs: 3000,
-        minRequestIntervalMs: 450,
+        minRequestIntervalMs: 1000,
         maxNumberVariants: 2,
         maxCandidatesToTry: 4,
         allowWithoutZipFallback: true,
@@ -156,8 +156,7 @@ const requestDirectGeocode = async (query, timeoutMs, limit = 3) => {
     const url = `${NOMINATIM_URL}?format=json&q=${encodeURIComponent(query)}&limit=${limit}&addressdetails=1&countrycodes=br`;
     const response = await fetchJsonWithTimeout(url, {
         headers: {
-            'Accept-Language': 'pt-BR',
-            'User-Agent': 'RotaBoa-App-v2'
+            'Accept-Language': 'pt-BR'
         }
     }, timeoutMs);
     if (!response.ok) return null;

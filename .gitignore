@@ -24,3 +24,11 @@ dist-ssr
 *.sw?
 *.xlsx
 *.csv
+.~lock.*
+
+# Terraform
+*.tfstate
+*.tfstate.*
+*.tfvars
+.terraform/
+.terraform.lock.hcl

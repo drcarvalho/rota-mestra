@@ -10,7 +10,8 @@
     "lint": "eslint .",
     "preview": "vite preview",
     "test:logic": "node test-logic.cjs",
-    "test:stops": "node test-stop-grouping.cjs"
+    "test:stops": "node test-stop-grouping.cjs",
+    "test:address": "node test-address-sanitization.cjs"
   },
   "dependencies": {
     "canvas-confetti": "^1.9.4",
