@@ -24,6 +24,11 @@ export const formatPrecisionLabel = (item) => {
     return PRECISION_LABELS.none;
 };
 
+const sanitizeSpreadsheetCell = (value) => {
+    if (typeof value !== 'string') return value;
+    return /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
+};
+
 const buildExportRow = (item, sequenceNumber, deliveryStatus, failureReason = '') => {
     const base = item?.originalData && typeof item.originalData === 'object'
         ? { ...item.originalData }
@@ -49,7 +54,13 @@ const buildExportRow = (item, sequenceNumber, deliveryStatus, failureReason = ''
     base[cacheKey] = item?.cacheStatus || (hasCoords ? 'GEOCODED' : 'NOT_FOUND');
     base['Precisão Geocoding'] = formatPrecisionLabel(item);
     base['Status Entrega'] = DELIVERY_STATUS_LABELS[deliveryStatus] || deliveryStatus || 'Pendente';
-    base['Motivo Falha'] = deliveryStatus === 'failed' ? (failureReason || '') : '';
+    base['Motivo Falha'] = sanitizeSpreadsheetCell(deliveryStatus === 'failed' ? (failureReason || '') : '');
+
+    Object.keys(base).forEach((key) => {
+        if (typeof base[key] === 'string') {
+            base[key] = sanitizeSpreadsheetCell(base[key]);
+        }
+    });
 
     return base;
 };

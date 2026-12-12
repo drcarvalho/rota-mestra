@@ -90,7 +90,7 @@ export const isOriginAllowed = (req, allowedOriginsEnv = process.env.ALLOWED_ORI
     }
 
     const refererHeader = String(req.headers?.referer || '').trim();
-    if (!refererHeader) return true;
+    if (!refererHeader) return false;
     try {
         const refOrigin = new URL(refererHeader).origin.toLowerCase().replace(/\/+$/, '');
         return allowedList.includes(refOrigin);

@@ -49,7 +49,9 @@ export default async function handler(req, res) {
     }
 
     const rate = await checkRateLimit(req, 'pins', RATE_LIMIT_PER_MIN);
+    res.setHeader('X-RateLimit-Remaining', String(rate.remaining));
     if (!rate.allowed) {
+        res.setHeader('Retry-After', '60');
         res.status(429).json({ ok: false, error: 'rate_limit_exceeded' });
         return;
     }
@@ -58,7 +60,7 @@ export default async function handler(req, res) {
     const action = String(body?.action || '').trim();
 
     if (action === 'lookup') {
-        const rawKeys = Array.isArray(body?.keys) ? body.keys : [];
+        const rawKeys = Array.isArray(body?.keys) ? body.keys.slice(0, MAX_LOOKUP_KEYS * 2) : [];
         const cleanKeys = [...new Set(rawKeys.map(sanitizePinKey).filter(Boolean))].slice(0, MAX_LOOKUP_KEYS);
         if (cleanKeys.length === 0) {
             res.status(200).json({ ok: true, configured: true, pins: {} });

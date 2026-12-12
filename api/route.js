@@ -69,7 +69,9 @@ export default async function handler(req, res) {
     }
 
     const rate = await checkRateLimit(req, 'route', RATE_LIMIT_PER_MIN);
+    res.setHeader('X-RateLimit-Remaining', String(rate.remaining));
     if (!rate.allowed) {
+        res.setHeader('Retry-After', '60');
         res.setHeader('Cache-Control', 'no-store');
         res.status(429).json({ ok: false, error: 'rate_limit_exceeded' });
         return;
@@ -89,9 +91,19 @@ export default async function handler(req, res) {
         return;
     }
 
-    const pointCount = coords.split(';').length;
-    if (pointCount < 2 || pointCount > MAX_COORDS_POINTS) {
+    const pairs = coords.split(';');
+    if (pairs.length < 2 || pairs.length > MAX_COORDS_POINTS) {
         res.status(400).json({ ok: false, error: 'coords_count_out_of_range' });
+        return;
+    }
+    const hasOutOfRange = pairs.some((pair) => {
+        const [lonStr, latStr] = pair.split(',');
+        const lon = Number(lonStr);
+        const lat = Number(latStr);
+        return !Number.isFinite(lon) || !Number.isFinite(lat) || Math.abs(lon) > 180 || Math.abs(lat) > 90;
+    });
+    if (hasOutOfRange) {
+        res.status(400).json({ ok: false, error: 'coords_out_of_bounds' });
         return;
     }
 
