@@ -10,3 +10,6 @@ docker-compose.yml
 test-*.cjs
 .agents/
 projeto-completo.txt
+e2e/
+playwright.config.mjs
+scripts/

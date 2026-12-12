@@ -14,7 +14,8 @@
     "test:address": "node test-address-sanitization.cjs",
     "test:spx": "node test-spx-parser.cjs",
     "test": "npm run test:logic && npm run test:stops && npm run test:address && npm run test:spx && npm run test:upgrades",
-    "test:upgrades": "node test-free-upgrades.cjs"
+    "test:upgrades": "node test-free-upgrades.cjs",
+    "test:e2e": "playwright test"
   },
   "dependencies": {
     "canvas-confetti": "^1.9.4",

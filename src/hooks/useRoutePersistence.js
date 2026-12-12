@@ -107,6 +107,7 @@ export const useWorkspacePersistence = ({
         routeProfile,
         stopStatuses,
         failureReasons,
+        deliveryCountMode,
         status
     ]);
 };
