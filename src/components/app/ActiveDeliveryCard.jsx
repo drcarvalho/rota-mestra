@@ -17,7 +17,8 @@ const ActiveDeliveryCard = ({
     onSkipToEnd,
     onCopyText,
     onOpenDriverMode,
-    onOpenNavigation
+    onOpenNavigation,
+    onOpenWaze
 }) => {
     const canSkip = deliveryStats.pending > 1 && currentIdx > 0;
     const resolvedCount = deliveryStats.done + deliveryStats.failed;
@@ -112,16 +113,21 @@ const ActiveDeliveryCard = ({
                     )}
 
                     <div className="active-stop-actions">
-                        <div className={isMobile ? 'field-grid-2' : ''}>
+                        <div className="field-grid-2">
                             <Button variant="primary" size="lg" fullWidth onClick={onOpenNavigation}>
                                 <Navigation size={16} /> Google Maps
                             </Button>
-                            {isMobile && (
-                                <Button variant="outline" size="lg" fullWidth onClick={onOpenDriverMode}>
-                                    <Maximize2 size={15} /> Modo mapa
+                            {onOpenWaze && (
+                                <Button variant="outline" size="lg" fullWidth onClick={onOpenWaze}>
+                                    <Navigation size={16} /> Waze
                                 </Button>
                             )}
                         </div>
+                        {isMobile && (
+                            <Button variant="outline" size="md" fullWidth onClick={onOpenDriverMode}>
+                                <Maximize2 size={15} /> Modo mapa
+                            </Button>
+                        )}
 
                         <div className="field-grid-2">
                             <Button

@@ -13,7 +13,7 @@ import { optimizeRoute } from './utils/optimizer';
 import { cleanOptimizationItems } from './utils/routeCleanup';
 import { buildStopGroups } from './utils/stopGrouping';
 import { exportEnrichedExcel } from './utils/cacheExport';
-import { hasValidCoords, buildSingleStopGoogleMapsUrl } from './utils/navigation';
+import { hasValidCoords, buildSingleStopGoogleMapsUrl, buildSingleStopWazeUrl } from './utils/navigation';
 
 import FileUploader from './components/FileUploader';
 import RouteDetails from './components/RouteDetails';
@@ -844,6 +844,14 @@ function App() {
     window.open(buildSingleStopGoogleMapsUrl(currentItem), '_blank', 'noopener,noreferrer');
   };
 
+  const openCurrentWaze = () => {
+    if (!currentItem) {
+      showToast('Não há entrega pendente.', 'info');
+      return;
+    }
+    window.open(buildSingleStopWazeUrl(currentItem), '_blank', 'noopener,noreferrer');
+  };
+
   const saveCurrentRoute = () => {
     if (!items.length || !routeInfo) return;
     const now = new Date();
@@ -1196,6 +1204,7 @@ function App() {
                         onCopyText={handleCopyText}
                         onOpenDriverMode={() => { setOperationMode(true); setMobileView('map'); }}
                         onOpenNavigation={openCurrentNavigation}
+                        onOpenWaze={openCurrentWaze}
                       />
 
                       <button
