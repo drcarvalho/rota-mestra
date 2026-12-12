@@ -2669,3 +2669,41 @@ header {
 [data-theme='dark'] .status-badge-info {
   color: #60a5fa;
 }
+
+/* v4.2 — Map tiles without API key (dark mode filter + clickable switcher) */
+[data-theme='dark'] .map-canvas-wrap,
+[data-theme='dark'] .map-viewport {
+  background: #0f172a;
+}
+
+[data-theme='dark'] .leaflet-tile-pane {
+  filter: invert(100%) hue-rotate(180deg) brightness(95%) contrast(90%);
+}
+
+.map-overlay-provider {
+  color: var(--text-main);
+  font-family: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.map-overlay-provider:hover {
+  border-color: rgba(var(--primary-rgb), 0.45);
+}
+
+.map-overlay-provider:focus-visible {
+  outline: 3px solid rgba(var(--primary-rgb), 0.35);
+  outline-offset: 2px;
+}
+
+[data-theme='dark'] .map-overlay-warning p {
+  color: var(--text-main);
+}
+
+[data-theme='dark'] .map-overlay-button {
+  background: var(--bg);
+  color: var(--text-main);
+  border-color: var(--border);
+}

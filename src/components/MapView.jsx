@@ -60,43 +60,19 @@ function EnsureMapResize({ isVisible }) {
     return null;
 }
 
-const LIGHT_TILE_PROVIDERS = [
-    {
-        key: 'carto-light',
-        name: 'Carto Light',
-        url: 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',
-        attribution: '&copy; OpenStreetMap &copy; CARTO',
-        subdomains: 'abcd'
-    },
+const TILE_PROVIDERS = [
     {
         key: 'osm',
         name: 'OpenStreetMap',
         url: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
-        attribution: '&copy; OpenStreetMap',
+        attribution: '&copy; OpenStreetMap contributors',
         subdomains: 'abc'
     },
     {
         key: 'esri',
-        name: 'Esri',
+        name: 'Esri Street',
         url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
         attribution: 'Tiles &copy; Esri'
-    }
-];
-
-const DARK_TILE_PROVIDERS = [
-    {
-        key: 'carto-dark',
-        name: 'Carto Dark Matter',
-        url: 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
-        attribution: '&copy; OpenStreetMap &copy; CARTO',
-        subdomains: 'abcd'
-    },
-    {
-        key: 'osm-dark',
-        name: 'OpenStreetMap Dark',
-        url: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
-        attribution: '&copy; OpenStreetMap',
-        subdomains: 'abc'
     }
 ];
 
@@ -106,9 +82,10 @@ const MapView = ({ items, routeGeometry, stopStatuses = {}, nextStopIndex = -1, 
     const [hasLoadedTile, setHasLoadedTile] = useState(false);
     const tileErrorCountRef = useRef(0);
 
-    const providers = isDarkMode ? DARK_TILE_PROVIDERS : LIGHT_TILE_PROVIDERS;
-    const activeIdx = Math.min(providerIdx, providers.length - 1);
+    const providers = TILE_PROVIDERS;
+    const activeIdx = providerIdx % providers.length;
     const provider = providers[activeIdx];
+    const providerDisplayName = isDarkMode ? `${provider.name} (Escuro)` : provider.name;
 
     const hasValidCoords = (item) =>
         Boolean(item?.coords && Number.isFinite(item.coords.lat) && Number.isFinite(item.coords.lon));
@@ -167,12 +144,16 @@ const MapView = ({ items, routeGeometry, stopStatuses = {}, nextStopIndex = -1, 
         return routeGeometry.coordinates.map((c) => [c[1], c[0]]);
     }, [routeGeometry]);
 
-    const handleTileError = () => {
-        tileErrorCountRef.current += 1;
-        if (tileErrorCountRef.current < 8) return;
+    const handleCycleProvider = () => {
         tileErrorCountRef.current = 0;
         setHasLoadedTile(false);
         setProviderIdx((idx) => (idx + 1) % providers.length);
+    };
+
+    const handleTileError = () => {
+        tileErrorCountRef.current += 1;
+        if (tileErrorCountRef.current < 8) return;
+        handleCycleProvider();
     };
 
     return (
@@ -187,7 +168,7 @@ const MapView = ({ items, routeGeometry, stopStatuses = {}, nextStopIndex = -1, 
                     key={provider.key}
                     attribution={provider.attribution}
                     url={provider.url}
-                    subdomains={provider.subdomains}
+                    {...(provider.subdomains ? { subdomains: provider.subdomains } : {})}
                     eventHandlers={{
                         tileerror: handleTileError,
                         tileload: () => setHasLoadedTile(true)
@@ -384,21 +365,23 @@ const MapView = ({ items, routeGeometry, stopStatuses = {}, nextStopIndex = -1, 
                 </div>
             )}
 
-            <div className="map-overlay-card map-overlay-provider">
-                Mapa base: {provider.name}
-            </div>
+            <button
+                type="button"
+                className="map-overlay-card map-overlay-provider"
+                onClick={handleCycleProvider}
+                title="Clique para trocar o mapa base"
+                aria-label={`Mapa base atual: ${providerDisplayName}. Clique para trocar.`}
+            >
+                Mapa: {providerDisplayName} ↻
+            </button>
 
             {!hasLoadedTile && (
                 <div className="map-overlay-card map-overlay-warning">
-                    <p>Carregando mapa. Se travar, toque em "Trocar mapa".</p>
+                    <p>Carregando mapa. Se travar, toque em &quot;Trocar mapa&quot;.</p>
                     <button
                         type="button"
                         className="map-overlay-button"
-                        onClick={() => {
-                            setHasLoadedTile(false);
-                            tileErrorCountRef.current = 0;
-                            setProviderIdx((idx) => (idx + 1) % providers.length);
-                        }}
+                        onClick={handleCycleProvider}
                     >
                         Trocar mapa
                     </button>

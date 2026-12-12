@@ -1,4 +1,4 @@
-const CACHE_NAME = 'rota-mestra-cache-v2';
+const CACHE_NAME = 'rota-mestra-cache-v3';
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
