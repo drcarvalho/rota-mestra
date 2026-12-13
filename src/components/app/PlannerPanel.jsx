@@ -51,13 +51,13 @@ const PlannerPanel = ({
                 <div className="card-head-row">
                     <div>
                         <span className="eyebrow-tag eyebrow-tag-success">
-                            {importStats.isSpx ? 'Shopee (SPX) · Passo 2 de 3' : 'Planilha pronta · Passo 2 de 3'}
+                            {importStats.isSpx ? 'Planilha Shopee (SPX)' : 'Planilha carregada'}
                         </span>
-                        <h2 className="panel-heading">Pronto para otimizar</h2>
+                        <h2 className="panel-heading">Tudo pronto</h2>
                         <p className="clean-muted">
                             {detectedCity
-                                ? `Região: ${detectedCity}. Confirme a partida e toque em Otimizar.`
-                                : 'Se quiser, use seu GPS como partida e toque em Otimizar rota.'}
+                                ? `Região: ${detectedCity}. Toque em Otimizar rota para começar.`
+                                : 'Toque em Otimizar rota ou defina sua partida pelo GPS.'}
                         </p>
                     </div>
                     <Button variant="ghost" size="sm" onClick={onResetWorkspace} title="Trocar planilha">
@@ -91,6 +91,12 @@ const PlannerPanel = ({
                 )}
 
                 <div className="planner-form-grid">
+                    <div className="sticky-cta-bar">
+                        <Button variant="primary" fullWidth size="lg" onClick={onStartOptimization}>
+                            <Zap size={17} /> Otimizar rota
+                        </Button>
+                    </div>
+
                     <Button
                         variant="outline"
                         size="md"
@@ -106,12 +112,6 @@ const PlannerPanel = ({
                                 ? 'Partida GPS ativa (atualizar)'
                                 : 'Usar GPS como partida'}
                     </Button>
-
-                    <div className="sticky-cta-bar">
-                        <Button variant="primary" fullWidth size="lg" onClick={onStartOptimization}>
-                            <Zap size={17} /> Otimizar rota
-                        </Button>
-                    </div>
 
                     <button
                         type="button"
