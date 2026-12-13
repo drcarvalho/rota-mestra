@@ -496,6 +496,7 @@ select {
 .btn-primary {
   background: var(--primary);
   color: #ffffff;
+  box-shadow: 0 6px 16px rgba(29, 78, 216, 0.24);
 }
 
 .btn-primary:hover:not(:disabled) {
@@ -505,6 +506,7 @@ select {
 .btn-success {
   background: var(--success);
   color: #ffffff;
+  box-shadow: 0 6px 16px rgba(4, 120, 87, 0.22);
 }
 
 .btn-success:hover:not(:disabled) {
@@ -580,9 +582,10 @@ select {
 }
 
 .btn-lg {
-  min-height: 48px;
-  padding: 0.65rem 1rem;
-  font-size: 0.9rem;
+  min-height: 52px;
+  padding: 0.72rem 1.15rem;
+  font-size: 0.96rem;
+  font-weight: 800;
 }
 
 .btn-full {
