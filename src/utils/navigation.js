@@ -253,6 +253,46 @@ export const buildDaySummaryWhatsAppUrl = ({
     return `https://wa.me/?text=${encodeURIComponent(lines.join('\n'))}`;
 };
 
+export const buildDailyReminderIcs = ({ hour = 8, minute = 0, appUrl = '' } = {}) => {
+    const now = new Date();
+    const start = new Date(now.getFullYear(), now.getMonth(), now.getDate(), hour, minute, 0);
+    if (start.getTime() <= now.getTime()) {
+        start.setDate(start.getDate() + 1);
+    }
+    const pad = (n) => String(n).padStart(2, '0');
+    const formatLocal = (d) => (
+        `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}T${pad(d.getHours())}${pad(d.getMinutes())}00`
+    );
+    const end = new Date(start.getTime() + 15 * 60 * 1000);
+    const uid = `rotaboa-reminder-${now.getTime()}@rotaboa.app`;
+    const safeUrl = String(appUrl || '').replace(/[\r\n]/g, '');
+    const description = safeUrl
+        ? `Hora de importar sua planilha e organizar suas entregas no RotaBoa: ${safeUrl}`
+        : 'Hora de importar sua planilha e organizar suas entregas no RotaBoa.';
+
+    return [
+        'BEGIN:VCALENDAR',
+        'VERSION:2.0',
+        'PRODID:-//RotaBoa//Daily Reminder//PT-BR',
+        'BEGIN:VEVENT',
+        `UID:${uid}`,
+        `DTSTAMP:${formatLocal(now)}`,
+        `DTSTART:${formatLocal(start)}`,
+        `DTEND:${formatLocal(end)}`,
+        'RRULE:FREQ=DAILY',
+        'SUMMARY:RotaBoa — Montar rota de entregas',
+        `DESCRIPTION:${description}`,
+        ...(safeUrl ? [`URL:${safeUrl}`] : []),
+        'BEGIN:VALARM',
+        'TRIGGER:-PT0M',
+        'ACTION:DISPLAY',
+        'DESCRIPTION:Hora de montar sua rota no RotaBoa',
+        'END:VALARM',
+        'END:VEVENT',
+        'END:VCALENDAR'
+    ].join('\r\n');
+};
+
 const normalizePinPart = (value) =>
     String(value ?? '')
         .normalize('NFD')

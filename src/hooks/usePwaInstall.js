@@ -1,12 +1,32 @@
 import { useEffect, useState } from 'react';
 
+const INSTALL_DISMISS_KEY = 'rota_mestra_install_dismissed_v1';
+const DISMISS_COOLDOWN_MS = 7 * 24 * 60 * 60 * 1000;
+
+const readInstallDismissed = () => {
+    if (typeof window === 'undefined') return false;
+    try {
+        const raw = localStorage.getItem(INSTALL_DISMISS_KEY);
+        if (!raw) return false;
+        const ts = Number(raw);
+        if (!Number.isFinite(ts)) return false;
+        return Date.now() - ts < DISMISS_COOLDOWN_MS;
+    } catch {
+        return false;
+    }
+};
+
 export const usePwaInstall = (onFeedback) => {
     const [installPromptEvent, setInstallPromptEvent] = useState(null);
+    const [isInstallBannerDismissed, setIsInstallBannerDismissed] = useState(readInstallDismissed);
     const [isAppInstalled, setIsAppInstalled] = useState(() => {
         if (typeof window === 'undefined') return false;
         if (window.matchMedia('(display-mode: standalone)').matches) return true;
         return Boolean(window.navigator.standalone);
     });
+
+    const isIos = typeof window !== 'undefined'
+        && /iphone|ipad|ipod/.test(String(window.navigator.userAgent || '').toLowerCase());
 
     useEffect(() => {
         if (typeof window === 'undefined') return undefined;
@@ -19,7 +39,7 @@ export const usePwaInstall = (onFeedback) => {
         const onAppInstalled = () => {
             setIsAppInstalled(true);
             setInstallPromptEvent(null);
-            onFeedback?.('App instalado com sucesso.', 'success');
+            onFeedback?.('Atalho do RotaBoa instalado!', 'success');
         };
 
         const mediaQuery = window.matchMedia('(display-mode: standalone)');
@@ -43,6 +63,15 @@ export const usePwaInstall = (onFeedback) => {
         };
     }, [onFeedback]);
 
+    const dismissInstallBanner = () => {
+        setIsInstallBannerDismissed(true);
+        try {
+            localStorage.setItem(INSTALL_DISMISS_KEY, String(Date.now()));
+        } catch {
+            // noop
+        }
+    };
+
     const handleInstallApp = async () => {
         if (isAppInstalled) {
             onFeedback?.('Este app já está instalado.', 'info');
@@ -53,17 +82,25 @@ export const usePwaInstall = (onFeedback) => {
             const choice = await installPromptEvent.userChoice;
             setInstallPromptEvent(null);
             onFeedback?.(
-                choice?.outcome === 'accepted' ? 'Instalação iniciada.' : 'Instalação cancelada.',
+                choice?.outcome === 'accepted' ? 'Instalação iniciada!' : 'Instalação cancelada.',
                 choice?.outcome === 'accepted' ? 'success' : 'info'
             );
             return;
         }
-        const isIos = /iphone|ipad|ipod/.test(String(window.navigator.userAgent || '').toLowerCase());
         onFeedback?.(
-            isIos ? 'No Safari: Compartilhar → Adicionar à Tela de Início.' : 'No Chrome/Edge: menu do navegador → Instalar app.',
+            isIos
+                ? 'No Safari: toque em Compartilhar → Adicionar à Tela de Início.'
+                : 'No menu do navegador (⋮), toque em Instalar app ou Adicionar à tela inicial.',
             'info'
         );
     };
 
-    return { isAppInstalled, handleInstallApp };
+    return {
+        isAppInstalled,
+        canNativeInstall: Boolean(installPromptEvent),
+        isIos,
+        isInstallBannerDismissed,
+        dismissInstallBanner,
+        handleInstallApp
+    };
 };

@@ -660,6 +660,8 @@ select {
 .mobile-map-callout-trigger:focus-visible,
 .mobile-map-callout-dismiss:focus-visible,
 .map-guide-alert-close:focus-visible,
+.install-shortcut-close:focus-visible,
+.toast-close-btn:focus-visible,
 .mini-action-btn:focus-visible,
 .stop-pkg-btn:focus-visible,
 .history-item-btn:focus-visible,

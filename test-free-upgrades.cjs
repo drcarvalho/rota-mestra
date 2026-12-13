@@ -166,7 +166,8 @@ const run = async () => {
         splitTrackingCode,
         parsePhoneBr,
         buildWhatsAppDeliveryUrl,
-        buildDaySummaryWhatsAppUrl
+        buildDaySummaryWhatsAppUrl,
+        buildDailyReminderIcs
     } = await import('./src/utils/navigation.js');
     const liveOriginBlocks = buildPendingGoogleMapsBlocks(routeWithDups, {
         stopStatuses: { '1': 'done' },
@@ -197,6 +198,10 @@ const run = async () => {
     assert.ok(summaryUrl.startsWith('https://wa.me/?text='));
     assert.ok(decodeURIComponent(summaryUrl).includes('Entregues: 2/3'));
     assert.ok(decodeURIComponent(summaryUrl).includes('BR03 - Rua C, 30 (Ausente)'));
+    const ics = buildDailyReminderIcs({ hour: 8, minute: 0, appUrl: 'https://rotaboa.app' });
+    assert.ok(ics.includes('BEGIN:VCALENDAR'));
+    assert.ok(ics.includes('RRULE:FREQ=DAILY'));
+    assert.ok(ics.includes('https://rotaboa.app'));
 
     const rowsWithPhone = [
         { Endereco: 'Rua das Flores, 120', Cidade: 'Bauru', CEP: '17010-130', Telefone: '(14) 99888-7766' },

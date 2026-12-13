@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import {
-    Trash2, History, Moon, Sun, Download, CheckCircle2, ArrowLeft, Navigation, Hand, ChevronDown, ChevronUp
+    Trash2, History, Moon, Sun, Download, CheckCircle2, ArrowLeft, Navigation, Hand, ChevronDown, ChevronUp, Bell
 } from 'lucide-react';
 import Card from '../ui/Card';
 import SectionHeader from '../ui/SectionHeader';
@@ -14,6 +14,7 @@ const SettingsPanel = ({
     isDarkMode,
     onInstallApp,
     isAppInstalled,
+    onCreateDailyReminder,
     onClearGeocodeCache,
     fuelPrice,
     autonomy,
@@ -123,7 +124,7 @@ const SettingsPanel = ({
                         </Button>
                         {!isAppInstalled ? (
                             <Button variant="outline" size="sm" fullWidth onClick={onInstallApp}>
-                                <Download size={14} /> Instalar app
+                                <Download size={14} /> Criar atalho
                             </Button>
                         ) : (
                             <Button variant="outline" size="sm" fullWidth disabled>
@@ -131,6 +132,11 @@ const SettingsPanel = ({
                             </Button>
                         )}
                     </div>
+                    {onCreateDailyReminder && (
+                        <Button variant="outline" size="sm" fullWidth onClick={onCreateDailyReminder}>
+                            <Bell size={14} /> Lembrete diário no calendário (08:00)
+                        </Button>
+                    )}
                 </section>
 
                 <button

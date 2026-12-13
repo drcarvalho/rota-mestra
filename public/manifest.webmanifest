@@ -1,19 +1,59 @@
 {
   "name": "RotaBoa",
   "short_name": "RotaBoa",
-  "description": "Otimizador de rotas para entregas de Shopee e Mercado Livre.",
+  "description": "Otimizador de rotas para entregas de Shopee, Mercado Livre e autônomos.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#f8fafc",
-  "theme_color": "#2563eb",
+  "background_color": "#f3f5f9",
+  "theme_color": "#1d4ed8",
   "orientation": "portrait-primary",
   "icons": [
+    {
+      "src": "/rotaboa-icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/rotaboa-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
     {
       "src": "/rotaboa-icon.svg",
       "sizes": "any",
       "type": "image/svg+xml",
-      "purpose": "any maskable"
+      "purpose": "any"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Nova rota",
+      "short_name": "Nova rota",
+      "description": "Enviar planilha e montar uma nova rota",
+      "url": "/?tab=optimizer",
+      "icons": [
+        {
+          "src": "/rotaboa-icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Histórico de rotas",
+      "short_name": "Histórico",
+      "description": "Reabrir uma rota salva anteriormente",
+      "url": "/?tab=history",
+      "icons": [
+        {
+          "src": "/rotaboa-icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
     }
   ]
 }

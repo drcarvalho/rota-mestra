@@ -19,7 +19,8 @@ import {
   buildSingleStopGoogleMapsUrl,
   buildSingleStopWazeUrl,
   buildPendingGoogleMapsBlocks,
-  buildDaySummaryWhatsAppUrl
+  buildDaySummaryWhatsAppUrl,
+  buildDailyReminderIcs
 } from './utils/navigation';
 import { removeIdbItem } from './utils/idbStorage';
 import { handleTabListKeyDown } from './utils/a11y';
@@ -44,6 +45,7 @@ const ConfirmDialog = lazy(() => import('./components/app/ConfirmDialog'));
 const MobileMapHud = lazy(() => import('./components/app/MobileMapHud'));
 const PackageFinderModal = lazy(() => import('./components/app/PackageFinderModal'));
 const AddStopModal = lazy(() => import('./components/app/AddStopModal'));
+const InstallShortcutBanner = lazy(() => import('./components/app/InstallShortcutBanner'));
 
 const WORKSPACE_KEY = 'rota_mestra_v4_elite';
 const HISTORY_KEY = 'rota_mestra_v4_history';
@@ -148,7 +150,15 @@ function App() {
   const [mobileView, setMobileView] = useState('panel');
   const [showMapGuideAlert, setShowMapGuideAlert] = useState(false);
   const [toast, setToast] = useState(null);
-  const [activeTab, setActiveTab] = useState('optimizer');
+  const [activeTab, setActiveTab] = useState(() => {
+    if (typeof window === 'undefined') return 'optimizer';
+    try {
+      const tabParam = new URLSearchParams(window.location.search).get('tab');
+      return tabParam === 'history' || tabParam === 'settings' ? tabParam : 'optimizer';
+    } catch {
+      return 'optimizer';
+    }
+  });
   const [showStopList, setShowStopList] = useState(false);
   const [showPackageFinder, setShowPackageFinder] = useState(false);
   const [showAddStopModal, setShowAddStopModal] = useState(false);
@@ -204,7 +214,14 @@ function App() {
   const showToast = useCallback((message, type = 'info', options = {}) => {
     setToast({ message, type, canUndo: Boolean(options.canUndo), id: Date.now() });
   }, []);
-  const { isAppInstalled, handleInstallApp } = usePwaInstall((msg, type) => {
+  const {
+    isAppInstalled,
+    canNativeInstall,
+    isIos,
+    isInstallBannerDismissed,
+    dismissInstallBanner,
+    handleInstallApp
+  } = usePwaInstall((msg, type) => {
     setToast({ message: msg, type, canUndo: false, id: Date.now() });
   });
 
@@ -915,6 +932,23 @@ function App() {
     window.open(url, '_blank', 'noopener,noreferrer');
   };
 
+  const handleCreateDailyReminder = () => {
+    try {
+      const appUrl = typeof window !== 'undefined' ? window.location.origin : '';
+      const icsContent = buildDailyReminderIcs({ hour: 8, minute: 0, appUrl });
+      const blob = new Blob([icsContent], { type: 'text/calendar;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'rotaboa-lembrete-diario.ics';
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      showToast('Lembrete baixado. Abra o arquivo para salvar no calendário.', 'success');
+    } catch {
+      showToast('Não foi possível criar o lembrete.', 'error');
+    }
+  };
+
   const handleAddManualStop = async ({ address, observation, trackingCode }) => {
     if (!address || isAddingStop) return false;
     setIsAddingStop(true);
@@ -1211,6 +1245,20 @@ function App() {
                         <ChevronRight size={15} aria-hidden="true" style={{ flexShrink: 0 }} />
                       </button>
                     )}
+
+                    {!isAppInstalled && !isInstallBannerDismissed && (
+                      <Suspense fallback={null}>
+                        <InstallShortcutBanner
+                          isAppInstalled={isAppInstalled}
+                          canNativeInstall={canNativeInstall}
+                          isIos={isIos}
+                          isDismissed={isInstallBannerDismissed}
+                          onInstall={handleInstallApp}
+                          onDismiss={dismissInstallBanner}
+                          onCreateReminder={handleCreateDailyReminder}
+                        />
+                      </Suspense>
+                    )}
                   </section>
                 )}
 
@@ -1382,6 +1430,19 @@ function App() {
                       >
                         <RefreshCw size={13} /> Ajustar partida ou opções
                       </Button>
+
+                      {!isAppInstalled && !isInstallBannerDismissed && !showMapGuideAlert && (
+                        <Suspense fallback={null}>
+                          <InstallShortcutBanner
+                            isAppInstalled={isAppInstalled}
+                            canNativeInstall={canNativeInstall}
+                            isIos={isIos}
+                            isDismissed={isInstallBannerDismissed}
+                            onInstall={handleInstallApp}
+                            onDismiss={dismissInstallBanner}
+                          />
+                        </Suspense>
+                      )}
                     </div>
 
                     {showStopList && (
@@ -1426,6 +1487,7 @@ function App() {
                   isDarkMode={isDarkMode}
                   onInstallApp={handleInstallApp}
                   isAppInstalled={isAppInstalled}
+                  onCreateDailyReminder={handleCreateDailyReminder}
                   onClearGeocodeCache={() => {
                     clearGeocodeCache();
                     showToast('Cache local de endereços limpo.', 'success');

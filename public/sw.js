@@ -16,7 +16,9 @@ self.addEventListener('install', (event) => {
       cache.addAll([
         '/',
         '/manifest.webmanifest',
-        '/rotaboa-icon.svg'
+        '/rotaboa-icon.svg',
+        '/rotaboa-icon-192.png',
+        '/rotaboa-icon-512.png'
       ])
     )
   );
