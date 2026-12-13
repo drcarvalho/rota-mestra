@@ -24,7 +24,7 @@ const SettingsPanel = ({
     onChangeNavApp,
     mapsNavMode = 'single',
     onChangeMapsNavMode,
-    confirmMode = 'swipe',
+    confirmMode = 'tap',
     onChangeConfirmMode,
     keepScreenAwake = true,
     onChangeKeepScreenAwake
@@ -35,7 +35,7 @@ const SettingsPanel = ({
         <Card className="animate-fade-in settings-card">
             <SectionHeader
                 title="Configurações"
-                subtitle="Ajustes rápidos para suas entregas."
+                subtitle="Personalize do seu jeito."
             />
 
             <div className="settings-body">
@@ -73,7 +73,7 @@ const SettingsPanel = ({
                                 onClick={() => onChangeConfirmMode?.('tap')}
                                 aria-pressed={confirmMode === 'tap'}
                             >
-                                <Hand size={14} aria-hidden="true" /> Botão
+                                <Hand size={14} aria-hidden="true" /> Botão (padrão)
                             </button>
                             <button
                                 type="button"

@@ -51,7 +51,7 @@ const FailureReasonModal = ({ target, onConfirm, onPostpone, onCancel }) => {
 
                 {onPostpone && (
                     <Button type="button" variant="outline" size="sm" fullWidth onClick={onPostpone}>
-                        <SkipForward size={14} /> Tentar novamente depois (pular por agora)
+                        <SkipForward size={14} /> Pular e tentar mais tarde
                     </Button>
                 )}
 
@@ -80,10 +80,10 @@ const FailureReasonModal = ({ target, onConfirm, onPostpone, onCancel }) => {
                     />
                     <div className="field-grid-2">
                         <Button type="button" variant="outline" size="sm" fullWidth onClick={() => handleQuickPick('')}>
-                            Sem motivo
+                            Pular motivo
                         </Button>
                         <Button type="submit" variant="danger" size="sm" fullWidth>
-                            Confirmar falha
+                            Confirmar não entrega
                         </Button>
                     </div>
                 </form>

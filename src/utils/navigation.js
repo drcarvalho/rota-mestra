@@ -1,5 +1,7 @@
 export const MAX_GOOGLE_MAPS_WAYPOINTS = 9;
 
+export const CARGO_ZONES = ['Banco', 'Frente', 'Meio', 'Fundo'];
+
 export const FAILURE_REASONS = [
     'Ausente / Ninguém atendeu',
     'Endereço não encontrado',
@@ -291,6 +293,27 @@ export const buildDailyReminderIcs = ({ hour = 8, minute = 0, appUrl = '' } = {}
         'END:VEVENT',
         'END:VCALENDAR'
     ].join('\r\n');
+};
+
+export const parsePastedAddressLines = (rawText) => {
+    const lines = String(rawText ?? '')
+        .split(/\r?\n/)
+        .map((line) => line.replace(/^\s*(?:[-*•]+|\d+[.)-])\s*/, '').trim())
+        .filter((line) => line.length >= 4);
+
+    return lines.slice(0, 150).map((line, index) => {
+        const zipMatch = line.match(/\b(\d{5})-?(\d{3})\b/);
+        const zipCode = zipMatch ? `${zipMatch[1]}-${zipMatch[2]}` : null;
+        return {
+            id: `paste-${Date.now()}-${index + 1}`,
+            label: `Entrega ${index + 1}`,
+            address: line,
+            displayAddress: line,
+            zipCode,
+            status: 'pending',
+            priorityWeight: 1
+        };
+    });
 };
 
 const normalizePinPart = (value) =>

@@ -41,16 +41,30 @@ const PlannerPanel = ({
             <section className="card planner-card">
                 <div className="card-head-row">
                     <div>
-                        <span className="step-pill">Passo 2 de 3</span>
                         <h2 className="panel-heading tabular-nums">{routeCountLabel}</h2>
                         <p className="clean-muted">
-                            {subtitleParts.length > 0 ? subtitleParts.join(' · ') : 'Toque abaixo para calcular a rota'}
+                            {subtitleParts.length > 0 ? subtitleParts.join(' · ') : 'Pronta para calcular o trajeto'}
                         </p>
                     </div>
                     <Button variant="outline" size="sm" onClick={onResetWorkspace} title="Trocar planilha">
                         <Upload size={14} /> Trocar
                     </Button>
                 </div>
+
+                {hasGpsOrigin ? (
+                    <div className="planner-origin-hint planner-origin-hint-ok">
+                        Saída definida pelo seu GPS atual ✓
+                    </div>
+                ) : !startPointId ? (
+                    <button
+                        type="button"
+                        className="planner-origin-hint"
+                        onClick={onUseGpsStart}
+                        disabled={isLocatingGps}
+                    >
+                        Quer sair de onde você está? Toque para usar <strong>Partida GPS</strong>
+                    </button>
+                ) : null}
 
                 <div className="planner-form-grid">
                     <div className="sticky-cta-bar">
@@ -85,8 +99,8 @@ const PlannerPanel = ({
                 {geocodeIssues.length > 0 && (
                     <div className="geocode-issues-card">
                         <div className="geocode-issues-head">
-                            <p className="field-label">Não localizados ({geocodeIssues.length})</p>
-                            <p className="field-hint">Corrija e toque em Salvar.</p>
+                            <p className="field-label">Endereços não encontrados ({geocodeIssues.length})</p>
+                            <p className="field-hint">Ajuste o endereço ou toque em Só CEP para tentar novamente.</p>
                         </div>
                         <div className="geocode-issues-list">
                             {geocodeIssues.map((issue) => (

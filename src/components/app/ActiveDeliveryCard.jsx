@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
     Check, CheckCircle2, ChevronDown, ChevronUp,
-    Copy, Crosshair, Download, MoreHorizontal, Navigation,
+    Copy, Crosshair, Download, MoreHorizontal, Navigation, Package,
     RotateCcw, Share2, SkipForward, X
 } from 'lucide-react';
 import Button from '../ui/Button';
@@ -128,7 +128,14 @@ const ActiveDeliveryCard = ({
                     {remainingKm !== null ? ` · ${remainingKm.toFixed(1)} km` : ''}
                     {remainingMin !== null ? ` · ${remainingMin} min` : ''}
                 </span>
-                <span className="active-stop-pct tabular-nums">{deliveryProgressPercent}%</span>
+                <div className="active-stop-head-right">
+                    {canUndo && onUndo && (
+                        <button type="button" className="chip-btn chip-btn-undo" onClick={onUndo}>
+                            <RotateCcw size={10} aria-hidden="true" /> Desfazer
+                        </button>
+                    )}
+                    <span className="active-stop-pct tabular-nums">{deliveryProgressPercent}%</span>
+                </div>
             </div>
 
             <div className="progress-track" role="progressbar" aria-valuenow={deliveryProgressPercent} aria-valuemin={0} aria-valuemax={100}>
@@ -141,7 +148,7 @@ const ActiveDeliveryCard = ({
                 </p>
             )}
 
-            {(currentItem.trackingCode || currentItem.geocodeMeta?.approximate) && (
+            {(currentItem.trackingCode || currentItem.cargoZone || currentItem.geocodeMeta?.approximate) && (
                 <div className="meta-chip-row">
                     {currentItem.trackingCode && (
                         <button
@@ -152,6 +159,11 @@ const ActiveDeliveryCard = ({
                             <span>{currentItem.trackingCode}</span>
                             <Copy size={11} aria-hidden="true" />
                         </button>
+                    )}
+                    {currentItem.cargoZone && (
+                        <span className="meta-chip meta-chip-info">
+                            <Package size={11} aria-hidden="true" /> {currentItem.cargoZone}
+                        </span>
                     )}
                     {currentItem.geocodeMeta?.approximate && (
                         <span className="meta-chip meta-chip-warning">Pino aproximado</span>
@@ -196,7 +208,7 @@ const ActiveDeliveryCard = ({
 
             <div className="active-stop-actions">
                 <p className="delivery-step-hint">
-                    <span>Passo 3 ·</span> 1. Abra o GPS → 2. Marque a parada
+                    <span>1º</span> Abra o GPS → <span>2º</span> Marque o resultado
                 </p>
                 <Button variant="primary" size="lg" fullWidth onClick={onOpenNavigation}>
                     <Navigation size={17} /> {primaryNavLabel}

@@ -167,6 +167,13 @@
   margin-top: 0.85rem;
 }
 
+.paste-textarea {
+  resize: vertical;
+  min-height: 150px;
+  line-height: 1.45;
+  font-family: inherit;
+}
+
 .finder-search-row {
   display: flex;
   align-items: center;

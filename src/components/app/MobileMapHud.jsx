@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
     Check, ChevronDown, ChevronUp, Crosshair, MessageCircle,
-    MoreHorizontal, Navigation, RotateCcw, Search, Share2, SkipForward, X
+    MoreHorizontal, Navigation, Package, RotateCcw, Search, Share2, SkipForward, X
 } from 'lucide-react';
 import Button from '../ui/Button';
 import SwipeConfirmButton from '../ui/SwipeConfirmButton';
@@ -110,6 +110,11 @@ const MobileMapHud = ({
                             : `Entrega #${currentIdx}`}
                     </span>
                     <TrackingCodeChip code={currentItem.trackingCode} onCopy={onCopyText} compact />
+                    {currentItem.cargoZone && (
+                        <span className="meta-chip meta-chip-info">
+                            <Package size={10} aria-hidden="true" /> {currentItem.cargoZone}
+                        </span>
+                    )}
                 </div>
                 <div className="hud-head-right">
                     {canUndo && onUndo && (

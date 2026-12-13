@@ -17,6 +17,7 @@ import StatusBadge from './ui/StatusBadge';
 import { buildStopGroups } from '../utils/stopGrouping';
 import { exportEnrichedExcel, formatPrecisionLabel } from '../utils/cacheExport';
 import {
+    CARGO_ZONES,
     buildGoogleMapsBlocks,
     buildSingleStopGoogleMapsUrl,
     buildSingleStopWazeUrl,
@@ -36,6 +37,7 @@ const RouteDetails = ({
     onMarkDone,
     onMakeStopNext,
     onNavigateStop,
+    onSetCargoZone,
     onActionFeedback
 }) => {
     const [searchTerm, setSearchTerm] = useState('');
@@ -367,9 +369,24 @@ const RouteDetails = ({
                                                 )}
                                                 <div className="badge-row">
                                                     <StatusBadge tone={meta.tone} label={meta.label} />
+                                                    {item.cargoZone && <StatusBadge tone="info" label={item.cargoZone} />}
                                                     {item.geocodeMeta?.approximate && <StatusBadge tone="warning" label="Aprox." />}
                                                     {item.geocodeMeta?.precision === 'manual' && <StatusBadge tone="info" label="Manual" />}
                                                 </div>
+                                                {loadingOrder && idx > 0 && onSetCargoZone && (
+                                                    <div className="cargo-zone-row" role="group" aria-label="Posição no veículo">
+                                                        {CARGO_ZONES.map((zone) => (
+                                                            <button
+                                                                key={zone}
+                                                                type="button"
+                                                                className={`chip-btn ${item.cargoZone === zone ? 'chip-btn-primary' : ''}`}
+                                                                onClick={() => onSetCargoZone(item.id, zone)}
+                                                            >
+                                                                {zone}
+                                                            </button>
+                                                        ))}
+                                                    </div>
+                                                )}
                                             </div>
                                         </div>
                                         {idx > 0 && (

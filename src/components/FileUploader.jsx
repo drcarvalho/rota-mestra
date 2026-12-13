@@ -65,10 +65,8 @@ const FileUploader = ({ onUpload, onValidationError }) => {
                 {isDragActive ? <FileSpreadsheet size={24} /> : <Upload size={22} />}
             </div>
 
-            <span className="step-pill">Passo 1 de 3</span>
-
             <p className="upload-title">
-                {isDragActive ? 'Solte aqui' : 'Escolha sua planilha'}
+                {isDragActive ? 'Solte a planilha aqui' : 'Envie suas entregas'}
             </p>
 
             <span className="upload-cta btn-guided-cta">
@@ -76,7 +74,7 @@ const FileUploader = ({ onUpload, onValidationError }) => {
             </span>
 
             <p className="upload-subtitle" aria-label="Formatos aceitos">
-                CSV ou Excel
+                Aceita CSV ou Excel
             </p>
 
             <input

@@ -668,16 +668,37 @@ select {
 
 .step-guide-item {
   display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.35rem;
-  min-height: 30px;
-  padding: 0.2rem 0.45rem;
+  min-width: 0;
   border-radius: 8px;
   font-size: 0.72rem;
   font-weight: 700;
   color: var(--text-muted);
   transition: background-color 0.16s ease, color 0.16s ease;
+}
+
+.step-guide-btn,
+.step-guide-static {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  min-height: 30px;
+  padding: 0.2rem 0.4rem;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+
+.step-guide-btn {
+  cursor: pointer;
+}
+
+.step-guide-btn:hover {
+  background: var(--surface-alt);
+  color: var(--text-main);
 }
 
 .step-guide-dot {
@@ -753,6 +774,8 @@ select {
 .install-shortcut-close:focus-visible,
 .toast-close-btn:focus-visible,
 .mini-action-btn:focus-visible,
+.step-guide-btn:focus-visible,
+.planner-origin-hint:focus-visible,
 .stop-pkg-btn:focus-visible,
 .history-item-btn:focus-visible,
 .history-delete-btn:focus-visible,

@@ -407,6 +407,41 @@
   gap: 0.85rem;
 }
 
+.planner-origin-hint {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.5rem 0.7rem;
+  border-radius: 10px;
+  border: 1px dashed rgba(37, 99, 235, 0.38);
+  background: rgba(37, 99, 235, 0.06);
+  color: var(--primary-hover);
+  font-size: 0.76rem;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.16s ease, border-color 0.16s ease;
+}
+
+.planner-origin-hint:hover {
+  background: rgba(37, 99, 235, 0.12);
+  border-color: rgba(37, 99, 235, 0.55);
+}
+
+.planner-origin-hint-ok {
+  display: flex;
+  align-items: center;
+  gap: 0.42rem;
+  padding: 0.45rem 0.68rem;
+  border-radius: 10px;
+  border: 1px solid rgba(22, 163, 74, 0.25);
+  background: rgba(22, 163, 74, 0.08);
+  color: var(--success);
+  font-size: 0.76rem;
+  font-weight: 700;
+}
+
 .inline-notice {
   display: flex;
   align-items: flex-start;
@@ -1130,6 +1165,10 @@
   gap: 0.45rem;
 }
 
+.ready-tools-row-3 {
+  grid-template-columns: 1.25fr 1fr 1fr;
+}
+
 .next-preview-line {
   font-size: 0.77rem;
   color: var(--text-secondary);
@@ -1427,6 +1466,19 @@
   flex-wrap: wrap;
   gap: 0.28rem;
   margin-top: 0.28rem;
+}
+
+.cargo-zone-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  margin-top: 0.4rem;
+}
+
+.cargo-zone-row .chip-btn {
+  min-height: 28px;
+  padding: 0.16rem 0.55rem;
+  font-size: 0.69rem;
 }
 
 .status-badge {
