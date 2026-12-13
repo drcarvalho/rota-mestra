@@ -221,6 +221,38 @@ export const buildWhatsAppDeliveryUrl = (item) => {
     return `https://wa.me/${phone.e164}?text=${encodeURIComponent(message)}`;
 };
 
+export const buildDaySummaryWhatsAppUrl = ({
+    deliveryStats = { total: 0, done: 0, failed: 0 },
+    items = [],
+    stopStatuses = {},
+    failureReasons = {}
+} = {}) => {
+    const failedLines = (Array.isArray(items) ? items : [])
+        .filter((item, idx) => idx > 0 && stopStatuses[String(item.id)] === 'failed')
+        .slice(0, 15)
+        .map((item) => {
+            const code = item.trackingCode ? `${item.trackingCode} - ` : '';
+            const addr = item.displayAddress || item.address || 'Endereço';
+            const reason = failureReasons[String(item.id)] ? ` (${failureReasons[String(item.id)]})` : '';
+            return `• ${code}${addr}${reason}`;
+        });
+
+    const lines = [
+        '*RotaBoa — Fechamento da Rota*',
+        `Entregues: ${deliveryStats.done}/${deliveryStats.total}`,
+        `Não entregues: ${deliveryStats.failed}`
+    ];
+
+    if (failedLines.length > 0) {
+        lines.push('', '*Ocorrências:*', ...failedLines);
+        if (deliveryStats.failed > failedLines.length) {
+            lines.push(`... e mais ${deliveryStats.failed - failedLines.length} ocorrência(s).`);
+        }
+    }
+
+    return `https://wa.me/?text=${encodeURIComponent(lines.join('\n'))}`;
+};
+
 const normalizePinPart = (value) =>
     String(value ?? '')
         .normalize('NFD')

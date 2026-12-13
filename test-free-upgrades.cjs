@@ -165,7 +165,8 @@ const run = async () => {
     const {
         splitTrackingCode,
         parsePhoneBr,
-        buildWhatsAppDeliveryUrl
+        buildWhatsAppDeliveryUrl,
+        buildDaySummaryWhatsAppUrl
     } = await import('./src/utils/navigation.js');
     const liveOriginBlocks = buildPendingGoogleMapsBlocks(routeWithDups, {
         stopStatuses: { '1': 'done' },
@@ -182,6 +183,20 @@ const run = async () => {
     assert.equal(parsePhoneBr('00000000000'), null);
     const waUrl = buildWhatsAppDeliveryUrl({ phone: '14991234567', trackingCode: 'BR123' });
     assert.ok(waUrl.startsWith('https://wa.me/5514991234567?text='));
+    const summaryUrl = buildDaySummaryWhatsAppUrl({
+        deliveryStats: { total: 3, done: 2, failed: 1 },
+        items: [
+            { id: '0', address: 'Origem' },
+            { id: '1', address: 'Rua A, 10', trackingCode: 'BR01' },
+            { id: '2', address: 'Rua B, 20', trackingCode: 'BR02' },
+            { id: '3', address: 'Rua C, 30', trackingCode: 'BR03' }
+        ],
+        stopStatuses: { '1': 'done', '2': 'done', '3': 'failed' },
+        failureReasons: { '3': 'Ausente' }
+    });
+    assert.ok(summaryUrl.startsWith('https://wa.me/?text='));
+    assert.ok(decodeURIComponent(summaryUrl).includes('Entregues: 2/3'));
+    assert.ok(decodeURIComponent(summaryUrl).includes('BR03 - Rua C, 30 (Ausente)'));
 
     const rowsWithPhone = [
         { Endereco: 'Rua das Flores, 120', Cidade: 'Bauru', CEP: '17010-130', Telefone: '(14) 99888-7766' },

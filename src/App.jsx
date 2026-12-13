@@ -3,7 +3,7 @@ import {
   RefreshCw, Crosshair, Map as MapIcon,
   Truck, LayoutGrid, Settings as SettingsIcon, History,
   Sun, Moon, RotateCcw, ArrowDown, X,
-  ChevronRight, List, Clock
+  ChevronRight, List, Clock, Search, Plus
 } from 'lucide-react';
 
 import { parseFile, inspectFileColumns } from './utils/fileParser';
@@ -15,9 +15,11 @@ import { exportEnrichedExcel } from './utils/cacheExport';
 import {
   hasValidCoords,
   pluralize,
+  formatStopAddressParts,
   buildSingleStopGoogleMapsUrl,
   buildSingleStopWazeUrl,
-  buildPendingGoogleMapsBlocks
+  buildPendingGoogleMapsBlocks,
+  buildDaySummaryWhatsAppUrl
 } from './utils/navigation';
 import { removeIdbItem } from './utils/idbStorage';
 import { handleTabListKeyDown } from './utils/a11y';
@@ -28,6 +30,7 @@ import { useWorkspacePersistence, useRouteHistory } from './hooks/useRoutePersis
 import { useDeliveryExecution, buildInitialStopStatuses } from './hooks/useDeliveryExecution';
 import { usePwaInstall } from './hooks/usePwaInstall';
 import { useWakeLock } from './hooks/useWakeLock';
+import { useLiveDriverPosition } from './hooks/useLiveDriverPosition';
 
 const MapView = lazy(() => import('./components/MapView'));
 const RouteDetails = lazy(() => import('./components/RouteDetails'));
@@ -39,6 +42,8 @@ const FailureReasonModal = lazy(() => import('./components/app/FailureReasonModa
 const ColumnMapperModal = lazy(() => import('./components/app/ColumnMapperModal'));
 const ConfirmDialog = lazy(() => import('./components/app/ConfirmDialog'));
 const MobileMapHud = lazy(() => import('./components/app/MobileMapHud'));
+const PackageFinderModal = lazy(() => import('./components/app/PackageFinderModal'));
+const AddStopModal = lazy(() => import('./components/app/AddStopModal'));
 
 const WORKSPACE_KEY = 'rota_mestra_v4_elite';
 const HISTORY_KEY = 'rota_mestra_v4_history';
@@ -145,6 +150,9 @@ function App() {
   const [toast, setToast] = useState(null);
   const [activeTab, setActiveTab] = useState('optimizer');
   const [showStopList, setShowStopList] = useState(false);
+  const [showPackageFinder, setShowPackageFinder] = useState(false);
+  const [showAddStopModal, setShowAddStopModal] = useState(false);
+  const [isAddingStop, setIsAddingStop] = useState(false);
   const [showAdvancedConfig, setShowAdvancedConfig] = useState(false);
   const [deliveryCountMode, setDeliveryCountMode] = useState('stops');
   const [autoReoptimize] = useState(true);
@@ -285,6 +293,9 @@ function App() {
   useWakeLock(
     keepScreenAwake && status === 'ready' && isMobile && mobileView === 'map'
   );
+  const driverLocation = useLiveDriverPosition(
+    status === 'ready' && (!isMobile || mobileView === 'map')
+  );
 
   useEffect(() => {
     try {
@@ -335,6 +346,8 @@ function App() {
     setGeocodeIssues([]);
     setGeocodeIssueEdits({});
     setShowStopList(false);
+    setShowPackageFinder(false);
+    setShowAddStopModal(false);
     setShowAdvancedConfig(false);
     setShowMapGuideAlert(false);
     setMobileView('panel');
@@ -412,6 +425,8 @@ function App() {
     );
     setStatus(entry.routeInfo ? 'ready' : 'idle');
     setShowStopList(false);
+    setShowPackageFinder(false);
+    setShowAddStopModal(false);
     setShowAdvancedConfig(false);
     setShowMapGuideAlert(false);
     setActiveTab('optimizer');
@@ -431,6 +446,8 @@ function App() {
     resetExecutionState();
     setRouteInfo(null);
     setShowStopList(false);
+    setShowPackageFinder(false);
+    setShowAddStopModal(false);
     setShowAdvancedConfig(false);
     setShowMapGuideAlert(false);
     setActiveTab('optimizer');
@@ -888,6 +905,77 @@ function App() {
     navApp === 'waze' ? openSingleStopMaps() : openCurrentWaze()
   );
 
+  const shareDaySummary = () => {
+    const url = buildDaySummaryWhatsAppUrl({
+      deliveryStats,
+      items,
+      stopStatuses,
+      failureReasons
+    });
+    window.open(url, '_blank', 'noopener,noreferrer');
+  };
+
+  const handleAddManualStop = async ({ address, observation, trackingCode }) => {
+    if (!address || isAddingStop) return false;
+    setIsAddingStop(true);
+    try {
+      const candidate = {
+        id: `manual-${Date.now()}`,
+        label: trackingCode || address,
+        address,
+        displayAddress: address,
+        observation: observation || '',
+        trackingCode: trackingCode || '',
+        status: 'pending',
+        priorityWeight: 1
+      };
+      const geo = await geocodeBatch([candidate], () => {}, { mode: geocodeMode });
+      const resolved = geo?.[0];
+      if (!resolved || resolved.status !== 'success' || !hasValidCoords(resolved)) {
+        return false;
+      }
+
+      if (status === 'ready' && isOnline && items.length > 0) {
+        const fixedPart = items.filter((item, idx) => (
+          idx === 0 || (stopStatuses[String(item.id)] || 'pending') !== 'pending'
+        ));
+        const pendingTail = items.filter((item, idx) => (
+          idx > 0 && (stopStatuses[String(item.id)] || 'pending') === 'pending' && hasValidCoords(item)
+        ));
+        const anchor = fixedPart[fixedPart.length - 1] || items[0];
+        if (hasValidCoords(anchor)) {
+          const optimized = await optimizeRoute([anchor, ...pendingTail, resolved], {
+            roundTrip: false,
+            startIndex: 0,
+            optimizeBy,
+            routeProfile
+          });
+          setItems([...fixedPart, ...optimized.orderedItems.slice(1)]);
+          setRouteInfo((prev) => ({
+            ...prev,
+            geometry: optimized.geometry || prev?.geometry || null,
+            distance: Number.isFinite(optimized.distance) ? optimized.distance : prev?.distance,
+            duration: Number.isFinite(optimized.duration) ? optimized.duration : prev?.duration,
+            meta: { ...(prev?.meta || {}), liveReoptimized: true }
+          }));
+        } else {
+          setItems((prev) => [...prev, resolved]);
+        }
+      } else {
+        setItems((prev) => [...prev, resolved]);
+      }
+
+      setStopStatuses((prev) => ({ ...prev, [String(resolved.id)]: 'pending' }));
+      setShowAddStopModal(false);
+      showToast('Parada adicionada na rota.', 'success');
+      return true;
+    } catch {
+      return false;
+    } finally {
+      setIsAddingStop(false);
+    }
+  };
+
   const isProcessing = status === 'geocoding' || status === 'optimizing' || status === 'uploading';
   const processingLabel = status === 'uploading'
     ? 'Lendo planilha'
@@ -918,6 +1006,24 @@ function App() {
     const idSet = new Set(currentStopInfo.itemIds);
     return items.filter((item) => idSet.has(String(item.id)));
   }, [currentStopInfo, items]);
+
+  const nextStopPreview = useMemo(() => {
+    if (!currentItem || currentIdx <= 0) return '';
+    const currentGroupIds = new Set(currentStopInfo?.itemIds || [String(currentItem.id)]);
+    const nextItem = items.find((item, idx) => (
+      idx > 0
+      && !currentGroupIds.has(String(item.id))
+      && (stopStatuses[String(item.id)] || 'pending') === 'pending'
+    ));
+    if (!nextItem) return '';
+    const parts = formatStopAddressParts(nextItem);
+    const nextInfo = stopInfoByItemId.get(String(nextItem.id));
+    const prefix = deliveryCountMode === 'stops' && nextInfo ? `Parada ${nextInfo.stopOrder}` : '';
+    const pkgSuffix = deliveryCountMode === 'stops' && nextInfo && nextInfo.packageCount > 1
+      ? ` (${nextInfo.packageCount} pct)`
+      : '';
+    return `${[prefix, parts.primary].filter(Boolean).join(' · ')}${pkgSuffix}`;
+  }, [currentItem, currentIdx, currentStopInfo, items, stopStatuses, stopInfoByItemId, deliveryCountMode]);
 
   const remainingRatio = deliveryStats.total > 0 ? deliveryStats.pending / deliveryStats.total : 0;
   const isLiveTailMetric = Boolean(routeInfo?.meta?.liveReoptimized);
@@ -1216,6 +1322,7 @@ function App() {
                           remainingKm={remainingKm}
                           remainingMin={remainingMin}
                           routeSummaryLine={routeSummaryLine}
+                          nextStopPreview={nextStopPreview}
                           navApp={navApp}
                           confirmMode={confirmMode}
                           deliveryCountMode={deliveryCountMode}
@@ -1236,6 +1343,7 @@ function App() {
                           onOpenNavigation={openPreferredNavigation}
                           onOpenAlternativeNav={openAlternativeNavigation}
                           onExportExcel={handleExportDiagnosticExcel}
+                          onShareDaySummary={shareDaySummary}
                           onResetWorkspace={resetWorkspace}
                         />
                       </Suspense>
@@ -1254,22 +1362,37 @@ function App() {
                           variant="outline"
                           size="sm"
                           fullWidth
+                          onClick={() => setShowPackageFinder(true)}
+                        >
+                          <Search size={14} /> Achar pacote
+                        </Button>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          fullWidth
+                          onClick={() => setShowAddStopModal(true)}
+                        >
+                          <Plus size={14} /> + Parada
+                        </Button>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          fullWidth
                           onClick={handleReoptimizeFromGps}
                           disabled={isLocatingGps || deliveryStats.pending < 2}
                         >
                           <Crosshair size={14} />
                           {isLocatingGps ? 'GPS...' : 'Reotimizar'}
                         </Button>
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => setStatus('idle')}
-                          title="Ajustar configurações da rota"
-                          aria-label="Ajustar configurações da rota"
-                        >
-                          <RefreshCw size={14} />
-                        </Button>
                       </div>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        fullWidth
+                        onClick={() => setStatus('idle')}
+                      >
+                        <RefreshCw size={13} /> Ajustar partida ou opções
+                      </Button>
                     </div>
 
                     {showStopList && (
@@ -1345,6 +1468,7 @@ function App() {
                 stopStatuses={stopStatuses}
                 nextStopIndex={currentIdx}
                 focusStop={currentItem}
+                driverLocation={driverLocation}
                 isRouteActive={status === 'ready'}
                 hasBottomOverlay={isMobile && status === 'ready' && mobileView === 'map'}
                 deliveryCountMode={deliveryCountMode}
@@ -1376,6 +1500,7 @@ function App() {
                 currentStopInfo={currentStopInfo}
                 currentStopProgress={currentStopProgress}
                 currentStopItems={currentStopItems}
+                nextStopPreview={nextStopPreview}
                 canSkipCurrent={canSkipCurrent}
                 canUndo={canUndo}
                 isLocatingGps={isLocatingGps}
@@ -1391,6 +1516,8 @@ function App() {
                 onRequestStopFail={requestFailStop}
                 onSnapStopToGps={handleSnapStopToCurrentGps}
                 onCopyText={handleCopyText}
+                onOpenPackageFinder={() => setShowPackageFinder(true)}
+                onShareDaySummary={shareDaySummary}
               />
             </Suspense>
           )}
@@ -1482,6 +1609,31 @@ function App() {
             confirmLabel={confirmDialog?.confirmLabel || 'Confirmar'}
             onConfirm={() => confirmDialog?.onConfirm?.()}
             onCancel={() => setConfirmDialog(null)}
+          />
+        </Suspense>
+      )}
+
+      {showPackageFinder && (
+        <Suspense fallback={null}>
+          <PackageFinderModal
+            isOpen={showPackageFinder}
+            items={items}
+            stopStatuses={stopStatuses}
+            stopInfoByItemId={stopInfoByItemId}
+            onMakeStopNext={handleMakeStopNext}
+            onMarkDone={(idx) => markStatus(idx, 'done')}
+            onClose={() => setShowPackageFinder(false)}
+          />
+        </Suspense>
+      )}
+
+      {showAddStopModal && (
+        <Suspense fallback={null}>
+          <AddStopModal
+            isOpen={showAddStopModal}
+            isSubmitting={isAddingStop}
+            onAddStop={handleAddManualStop}
+            onClose={() => setShowAddStopModal(false)}
           />
         </Suspense>
       )}

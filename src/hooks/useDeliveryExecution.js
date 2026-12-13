@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { optimizeRoute } from '../utils/optimizer';
 import { hasValidCoords } from '../utils/navigation';
 
@@ -49,11 +49,67 @@ export const useDeliveryExecution = ({
         }
     }, [pendingActions]);
 
+    const triggerLiveReoptimize = useCallback((anchorIdx, nextStatuses) => {
+        if (!autoReoptimize || status !== 'ready' || anchorIdx < 0 || !isOnline) return false;
+        const currentAnchor = items[anchorIdx];
+        if (!hasValidCoords(currentAnchor)) return false;
+        const anchorId = String(currentAnchor.id);
+        const fixedPart = items.filter((item, itemIdx) => (
+            itemIdx === 0
+            || String(item.id) === anchorId
+            || (nextStatuses[String(item.id)] || 'pending') !== 'pending'
+        ));
+        const pendingTail = items.filter((item, itemIdx) => (
+            itemIdx > 0
+            && String(item.id) !== anchorId
+            && (nextStatuses[String(item.id)] || 'pending') === 'pending'
+            && hasValidCoords(item)
+        ));
+        if (pendingTail.length < 2) return false;
+
+        const seq = ++reoptSeqRef.current;
+        setTimeout(async () => {
+            try {
+                const optimizedTail = await optimizeRoute([currentAnchor, ...pendingTail], {
+                    roundTrip: false,
+                    startIndex: 0,
+                    optimizeBy,
+                    routeProfile
+                });
+                if (seq !== reoptSeqRef.current) return;
+                setItems([...fixedPart, ...optimizedTail.orderedItems.slice(1)]);
+                setRouteInfo((prev) => ({
+                    ...prev,
+                    geometry: optimizedTail.geometry || prev?.geometry || null,
+                    distance: Number.isFinite(optimizedTail.distance) ? optimizedTail.distance : prev?.distance,
+                    duration: Number.isFinite(optimizedTail.duration) ? optimizedTail.duration : prev?.duration,
+                    meta: { ...(prev?.meta || {}), liveReoptimized: true }
+                }));
+            } catch {
+                // noop
+            }
+        }, 150);
+        return true;
+    }, [autoReoptimize, status, isOnline, items, reoptSeqRef, optimizeBy, routeProfile, setItems, setRouteInfo]);
+
     useEffect(() => {
         if (!isOnline || pendingActions.length === 0) return;
+        let anchorIdx = 0;
+        for (let i = items.length - 1; i > 0; i -= 1) {
+            if (isStopResolved(stopStatuses[String(items[i].id)]) && hasValidCoords(items[i])) {
+                anchorIdx = i;
+                break;
+            }
+        }
+        const didReoptimize = triggerLiveReoptimize(anchorIdx, stopStatuses);
         setPendingActions([]);
-        showToast('Conexão restaurada. Alterações mantidas localmente.', 'success');
-    }, [isOnline, pendingActions.length, showToast]);
+        showToast(
+            didReoptimize
+                ? 'Conexão restaurada. Rota restante reotimizada.'
+                : 'Conexão restaurada. Alterações mantidas localmente.',
+            'success'
+        );
+    }, [isOnline, pendingActions.length, items, stopStatuses, triggerLiveReoptimize, showToast]);
 
     const clearUndoSnapshot = () => {
         undoSnapshotRef.current = null;
@@ -95,48 +151,6 @@ export const useDeliveryExecution = ({
         } catch {
             // noop
         }
-    };
-
-    const triggerLiveReoptimize = (anchorIdx, nextStatuses) => {
-        if (!autoReoptimize || status !== 'ready' || anchorIdx < 1 || !isOnline) return;
-        const currentAnchor = items[anchorIdx];
-        if (!hasValidCoords(currentAnchor)) return;
-        const anchorId = String(currentAnchor.id);
-        const fixedPart = items.filter((item, itemIdx) => (
-            itemIdx === 0
-            || String(item.id) === anchorId
-            || (nextStatuses[String(item.id)] || 'pending') !== 'pending'
-        ));
-        const pendingTail = items.filter((item, itemIdx) => (
-            itemIdx > 0
-            && String(item.id) !== anchorId
-            && (nextStatuses[String(item.id)] || 'pending') === 'pending'
-            && hasValidCoords(item)
-        ));
-        if (pendingTail.length < 2) return;
-
-        const seq = ++reoptSeqRef.current;
-        setTimeout(async () => {
-            try {
-                const optimizedTail = await optimizeRoute([currentAnchor, ...pendingTail], {
-                    roundTrip: false,
-                    startIndex: 0,
-                    optimizeBy,
-                    routeProfile
-                });
-                if (seq !== reoptSeqRef.current) return;
-                setItems([...fixedPart, ...optimizedTail.orderedItems.slice(1)]);
-                setRouteInfo((prev) => ({
-                    ...prev,
-                    geometry: optimizedTail.geometry || prev?.geometry || null,
-                    distance: Number.isFinite(optimizedTail.distance) ? optimizedTail.distance : prev?.distance,
-                    duration: Number.isFinite(optimizedTail.duration) ? optimizedTail.duration : prev?.duration,
-                    meta: { ...(prev?.meta || {}), liveReoptimized: true }
-                }));
-            } catch {
-                // noop
-            }
-        }, 150);
     };
 
     const markStatus = (idx, nextStatus, reason = '') => {

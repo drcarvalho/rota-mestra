@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import {
     Check, ChevronDown, ChevronUp, Crosshair, MessageCircle,
-    MoreHorizontal, Navigation, RotateCcw, SkipForward, X
+    MoreHorizontal, Navigation, RotateCcw, Search, Share2, SkipForward, X
 } from 'lucide-react';
 import Button from '../ui/Button';
 import SwipeConfirmButton from '../ui/SwipeConfirmButton';
@@ -20,6 +20,7 @@ const MobileMapHud = ({
     currentStopInfo,
     currentStopProgress,
     currentStopItems = [],
+    nextStopPreview,
     canSkipCurrent,
     canUndo = false,
     isLocatingGps = false,
@@ -35,6 +36,8 @@ const MobileMapHud = ({
     onRequestStopFail,
     onSnapStopToGps,
     onCopyText,
+    onOpenPackageFinder,
+    onShareDaySummary,
     onResetWorkspace
 }) => {
     const [showExtra, setShowExtra] = useState(false);
@@ -51,7 +54,12 @@ const MobileMapHud = ({
                         </span>
                     )}
                 </div>
-                <div className="hud-action-grid" style={{ gridTemplateColumns: '1fr' }}>
+                <div className={onShareDaySummary ? 'field-grid-2' : 'hud-action-grid'} style={!onShareDaySummary ? { gridTemplateColumns: '1fr' } : undefined}>
+                    {onShareDaySummary && (
+                        <Button variant="success-soft" size="sm" fullWidth onClick={onShareDaySummary}>
+                            <Share2 size={15} /> Resumo WhatsApp
+                        </Button>
+                    )}
                     <Button variant="primary" size="sm" fullWidth onClick={onResetWorkspace}>
                         <RotateCcw size={15} /> Nova rota
                     </Button>
@@ -64,7 +72,7 @@ const MobileMapHud = ({
     const isMultiPackageStop = deliveryCountMode === 'stops' && currentStopInfo?.itemIds?.length > 1;
     const pendingInStop = currentStopProgress?.pending ?? 0;
     const whatsappUrl = buildWhatsAppDeliveryUrl(currentItem);
-    const hasExtraActions = canSkipCurrent || isMultiPackageStop || Boolean(whatsappUrl) || Boolean(onSnapStopToGps);
+    const hasExtraActions = canSkipCurrent || isMultiPackageStop || Boolean(whatsappUrl) || Boolean(onSnapStopToGps) || Boolean(onOpenPackageFinder);
     const navLabel = navApp === 'waze' ? 'Waze' : 'Navegar';
 
     return (
@@ -189,6 +197,12 @@ const MobileMapHud = ({
                 </div>
             )}
 
+            {!compactMode && nextStopPreview && (
+                <p className="next-preview-line">
+                    <span>Depois:</span> {nextStopPreview}
+                </p>
+            )}
+
             {!compactMode && showExtra && (
                 <div className="hud-extra-drawer">
                     {isMultiPackageStop && (
@@ -201,6 +215,18 @@ const MobileMapHud = ({
                         />
                     )}
                     <div className="field-grid-2">
+                        {onOpenPackageFinder && (
+                            <button
+                                type="button"
+                                className="btn btn-outline btn-sm btn-full"
+                                onClick={() => {
+                                    setShowExtra(false);
+                                    onOpenPackageFinder();
+                                }}
+                            >
+                                <Search size={14} /> Achar pacote
+                            </button>
+                        )}
                         {isMultiPackageStop && pendingInStop > 1 && onMarkStopDone && (
                             <button
                                 type="button"

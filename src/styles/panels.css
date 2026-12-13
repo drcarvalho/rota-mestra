@@ -982,8 +982,25 @@
 /* Tools & Summary */
 .ready-tools-row {
   display: grid;
-  grid-template-columns: 1fr 1fr auto;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.45rem;
+}
+
+.next-preview-line {
+  font-size: 0.77rem;
+  color: var(--text-secondary);
+  padding: 0.35rem 0.55rem;
+  border-radius: var(--radius-sm);
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.next-preview-line span {
+  font-weight: 800;
+  color: var(--primary);
 }
 
 .tools-card {

@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import {
     Check, CheckCircle2, ChevronDown, ChevronUp,
     Copy, Crosshair, Download, MoreHorizontal, Navigation,
-    RotateCcw, SkipForward, X
+    RotateCcw, Share2, SkipForward, X
 } from 'lucide-react';
 import Button from '../ui/Button';
 import SwipeConfirmButton from '../ui/SwipeConfirmButton';
@@ -17,6 +17,7 @@ const ActiveDeliveryCard = ({
     remainingKm,
     remainingMin,
     routeSummaryLine,
+    nextStopPreview,
     navApp = 'maps',
     confirmMode = 'swipe',
     deliveryCountMode,
@@ -37,6 +38,7 @@ const ActiveDeliveryCard = ({
     onOpenNavigation,
     onOpenAlternativeNav,
     onExportExcel,
+    onShareDaySummary,
     onResetWorkspace
 }) => {
     const [showMoreActions, setShowMoreActions] = useState(false);
@@ -65,15 +67,20 @@ const ActiveDeliveryCard = ({
                         <RotateCcw size={16} /> Nova rota
                     </Button>
                     <div className="field-grid-2">
-                        <Button variant="outline" size="sm" fullWidth onClick={onExportExcel}>
-                            <Download size={14} /> Exportar Excel
-                        </Button>
-                        {canUndo && onUndo && (
-                            <Button variant="outline" size="sm" fullWidth onClick={onUndo}>
-                                <RotateCcw size={14} /> Desfazer
+                        {onShareDaySummary && (
+                            <Button variant="success-soft" size="sm" fullWidth onClick={onShareDaySummary}>
+                                <Share2 size={14} /> WhatsApp
                             </Button>
                         )}
+                        <Button variant="outline" size="sm" fullWidth onClick={onExportExcel}>
+                            <Download size={14} /> Excel
+                        </Button>
                     </div>
+                    {canUndo && onUndo && (
+                        <Button variant="outline" size="sm" fullWidth onClick={onUndo}>
+                            <RotateCcw size={14} /> Desfazer última ação
+                        </Button>
+                    )}
                 </div>
             </section>
         );
@@ -234,6 +241,12 @@ const ActiveDeliveryCard = ({
                             )}
                         </div>
                     </div>
+                )}
+
+                {nextStopPreview && (
+                    <p className="next-preview-line">
+                        <span>Depois:</span> {nextStopPreview}
+                    </p>
                 )}
             </div>
         </section>

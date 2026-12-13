@@ -1,4 +1,6 @@
-const CACHE_NAME = 'rota-mestra-cache-v4';
+const STATIC_CACHE = 'rota-mestra-static-v5';
+const RUNTIME_CACHE = 'rota-mestra-runtime-v5';
+const ACTIVE_CACHES = new Set([STATIC_CACHE, RUNTIME_CACHE]);
 const MAX_RUNTIME_ENTRIES = 60;
 
 const trimCache = async (cacheName, maxEntries) => {
@@ -10,7 +12,7 @@ const trimCache = async (cacheName, maxEntries) => {
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) =>
+    caches.open(STATIC_CACHE).then((cache) =>
       cache.addAll([
         '/',
         '/manifest.webmanifest',
@@ -26,7 +28,7 @@ self.addEventListener('activate', (event) => {
     caches.keys().then((keys) =>
       Promise.all(
         keys
-          .filter((key) => key !== CACHE_NAME)
+          .filter((key) => !ACTIVE_CACHES.has(key))
           .map((key) => caches.delete(key))
       )
     )
@@ -50,7 +52,7 @@ self.addEventListener('fetch', (event) => {
         clearTimeout(timeoutId);
         if (response.ok) {
           const responseClone = response.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, responseClone));
+          caches.open(STATIC_CACHE).then((cache) => cache.put(event.request, responseClone));
         }
         return response;
       } catch {
@@ -61,15 +63,32 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
+  // Immutable hashed bundles (/assets/*) stay pinned in STATIC_CACHE for reliable offline reloads
+  if (requestUrl.pathname.startsWith('/assets/')) {
+    event.respondWith(
+      caches.match(event.request).then((cachedResponse) => {
+        if (cachedResponse) return cachedResponse;
+        return fetch(event.request).then((response) => {
+          if (response.ok && response.type === 'basic') {
+            const responseClone = response.clone();
+            caches.open(STATIC_CACHE).then((cache) => cache.put(event.request, responseClone));
+          }
+          return response;
+        });
+      })
+    );
+    return;
+  }
+
   event.respondWith(
     caches.match(event.request).then((cachedResponse) => {
       const networkFetch = fetch(event.request)
         .then((response) => {
           if (response.ok && response.type === 'basic') {
             const responseClone = response.clone();
-            caches.open(CACHE_NAME).then((cache) => {
+            caches.open(RUNTIME_CACHE).then((cache) => {
               cache.put(event.request, responseClone);
-              void trimCache(CACHE_NAME, MAX_RUNTIME_ENTRIES);
+              void trimCache(RUNTIME_CACHE, MAX_RUNTIME_ENTRIES);
             });
           }
           return response;

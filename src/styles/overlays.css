@@ -167,6 +167,85 @@
   margin-top: 0.85rem;
 }
 
+.finder-search-row {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.finder-camera-box {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding: 0.45rem;
+  border-radius: var(--radius-sm);
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+}
+
+.finder-camera-video {
+  width: 100%;
+  max-height: 190px;
+  border-radius: var(--radius-sm);
+  object-fit: cover;
+  background: #000000;
+}
+
+.finder-results-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  max-height: 46dvh;
+  overflow-y: auto;
+}
+
+.finder-result-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  padding: 0.65rem 0.75rem;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface-subtle);
+}
+
+.finder-result-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+}
+
+.finder-stop-tag {
+  font-size: 0.75rem;
+  font-weight: 800;
+  color: var(--primary);
+}
+
+.finder-code {
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+}
+
+.finder-code strong {
+  color: var(--text);
+  font-weight: 800;
+}
+
+.finder-address {
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: var(--text);
+  line-height: 1.3;
+}
+
+.finder-result-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.4rem;
+  margin-top: 0.25rem;
+}
+
 /* Toast */
 .app-toast {
   position: fixed;

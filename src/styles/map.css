@@ -290,6 +290,37 @@
   animation: nextPinPulse 2.2s ease-out infinite;
 }
 
+.map-driver-dot {
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  background: rgba(37, 99, 235, 0.22);
+  display: grid;
+  place-items: center;
+  animation: driverDotPulse 2s ease-out infinite;
+}
+
+.map-driver-dot-core {
+  width: 12px;
+  height: 12px;
+  border-radius: 999px;
+  background: #2563eb;
+  border: 2.5px solid #ffffff;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+}
+
+@keyframes driverDotPulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(37, 99, 235, 0.48);
+  }
+  70% {
+    box-shadow: 0 0 0 12px rgba(37, 99, 235, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(37, 99, 235, 0);
+  }
+}
+
 @keyframes nextPinPulse {
   0% {
     box-shadow: 0 0 0 0 rgba(217, 119, 6, 0.55), 0 3px 8px rgba(0, 0, 0, 0.32);

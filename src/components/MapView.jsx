@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { MapContainer, TileLayer, Marker, Popup, Polyline, useMap } from 'react-leaflet';
+import { MapContainer, TileLayer, Marker, Popup, Polyline, Circle, useMap } from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { Check, Crosshair, LocateFixed, Maximize2, Navigation, Play, X } from 'lucide-react';
@@ -80,16 +80,19 @@ function StopPopupActions({
 function MapViewportController({
     bounds,
     focusStop,
-    followDelivery,
+    driverLocation,
+    followMode,
     hasBottomOverlay,
     recenterNonce,
     focusNonce,
+    driverFocusNonce,
     isVisible,
     onUserDrag
 }) {
     const map = useMap();
     const lastBoundsKeyRef = useRef('');
     const lastFocusKeyRef = useRef('');
+    const lastDriverNonceRef = useRef(0);
 
     useEffect(() => {
         if (!onUserDrag) return undefined;
@@ -101,8 +104,27 @@ function MapViewportController({
     }, [map, onUserDrag]);
 
     useEffect(() => {
+        if (!isVisible || !driverFocusNonce || driverFocusNonce === lastDriverNonceRef.current) return;
+        if (!driverLocation || !Number.isFinite(driverLocation.lat) || !Number.isFinite(driverLocation.lon)) return;
+        lastDriverNonceRef.current = driverFocusNonce;
+        try {
+            const zoom = 17;
+            const targetLatLng = L.latLng(driverLocation.lat, driverLocation.lon);
+            if (hasBottomOverlay) {
+                const projected = map.project(targetLatLng, zoom);
+                const shifted = map.unproject(projected.add([0, 95]), zoom);
+                map.flyTo(shifted, zoom, { duration: 0.55 });
+            } else {
+                map.flyTo(targetLatLng, zoom, { duration: 0.55 });
+            }
+        } catch {
+            // noop
+        }
+    }, [driverFocusNonce, driverLocation, hasBottomOverlay, isVisible, map]);
+
+    useEffect(() => {
         if (!isVisible) return;
-        const hasFocus = followDelivery && hasValidCoords(focusStop);
+        const hasFocus = followMode === 'delivery' && hasValidCoords(focusStop);
         if (hasFocus) {
             const focusKey = `${focusStop.id}|${focusStop.coords.lat.toFixed(5)}|${focusStop.coords.lon.toFixed(5)}|${focusNonce}|${hasBottomOverlay ? 1 : 0}`;
             if (focusKey === lastFocusKeyRef.current) return;
@@ -123,7 +145,7 @@ function MapViewportController({
             return;
         }
 
-        if (bounds && bounds.length > 0) {
+        if (followMode === 'route' && bounds && bounds.length > 0) {
             const boundsKey = `${bounds.length}|${bounds[0][0].toFixed(4)},${bounds[0][1].toFixed(4)}|${recenterNonce}`;
             if (boundsKey === lastBoundsKeyRef.current && recenterNonce === 0) return;
             lastBoundsKeyRef.current = boundsKey;
@@ -136,7 +158,7 @@ function MapViewportController({
                 console.warn('Map fitBounds error:', err);
             }
         }
-    }, [bounds, focusStop, followDelivery, hasBottomOverlay, recenterNonce, focusNonce, isVisible, map]);
+    }, [bounds, focusStop, followMode, hasBottomOverlay, recenterNonce, focusNonce, isVisible, map]);
 
     return null;
 }
@@ -225,6 +247,13 @@ const createPinIcon = ({ label, color, size, isNext = false }) => {
     return icon;
 };
 
+const DRIVER_ICON = L.divIcon({
+    className: 'custom-div-icon',
+    html: '<div class="map-driver-dot"><span class="map-driver-dot-core"></span></div>',
+    iconSize: [22, 22],
+    iconAnchor: [11, 11]
+});
+
 const getMarkerColor = (status) => {
     if (status === 'start' || status === 'done') return '#059669';
     if (status === 'failed') return '#dc2626';
@@ -257,6 +286,7 @@ const MapView = ({
     stopStatuses = {},
     nextStopIndex = -1,
     focusStop = null,
+    driverLocation = null,
     isRouteActive = false,
     hasBottomOverlay = false,
     deliveryCountMode = 'packages',
@@ -286,20 +316,23 @@ const MapView = ({
     }, [hasLoadedTile, providerIdx]);
     const [recenterNonce, setRecenterNonce] = useState(0);
     const [focusNonce, setFocusNonce] = useState(0);
+    const [driverFocusNonce, setDriverFocusNonce] = useState(0);
     const [manualModeState, setManualModeState] = useState({ mode: 'auto', forFocusId: null });
     const tileErrorCountRef = useRef(0);
 
     const currentFocusId = isRouteActive && hasValidCoords(focusStop) ? String(focusStop.id) : null;
     const hasFocusTarget = Boolean(currentFocusId);
-    const followDelivery = Boolean(currentFocusId) && (
-        manualModeState.forFocusId === currentFocusId
-            ? manualModeState.mode === 'delivery'
-            : true
+    const hasDriverLocation = Boolean(
+        driverLocation && Number.isFinite(driverLocation.lat) && Number.isFinite(driverLocation.lon)
     );
+    const followMode = manualModeState.forFocusId === currentFocusId && manualModeState.mode !== 'auto'
+        ? manualModeState.mode
+        : (hasFocusTarget ? 'delivery' : 'route');
+    const followDelivery = followMode === 'delivery';
 
     const handleUserDrag = useCallback(() => {
         if (!currentFocusId) return;
-        setManualModeState({ mode: 'route', forFocusId: currentFocusId });
+        setManualModeState({ mode: 'free', forFocusId: currentFocusId });
     }, [currentFocusId]);
 
     const provider = TILE_PROVIDERS[providerIdx % TILE_PROVIDERS.length];
@@ -554,13 +587,45 @@ const MapView = ({
                     </>
                 )}
 
+                {hasDriverLocation && (
+                    <>
+                        <Circle
+                            center={[driverLocation.lat, driverLocation.lon]}
+                            radius={Math.max(15, driverLocation.accuracy || 30)}
+                            pathOptions={{
+                                color: '#2563eb',
+                                fillColor: '#3b82f6',
+                                fillOpacity: 0.12,
+                                weight: 1,
+                                opacity: 0.35
+                            }}
+                        />
+                        <Marker
+                            position={[driverLocation.lat, driverLocation.lon]}
+                            icon={DRIVER_ICON}
+                            zIndexOffset={1000}
+                        >
+                            <Popup>
+                                <div className="map-popup">
+                                    <strong className="map-popup-title" style={{ color: '#1d4ed8' }}>Sua localização</strong>
+                                    <p className="map-popup-meta tabular-nums">
+                                        Precisão ~{driverLocation.accuracy || 30} m
+                                    </p>
+                                </div>
+                            </Popup>
+                        </Marker>
+                    </>
+                )}
+
                 <MapViewportController
                     bounds={coords}
                     focusStop={focusStop}
-                    followDelivery={followDelivery}
+                    driverLocation={driverLocation}
+                    followMode={followMode}
                     hasBottomOverlay={hasBottomOverlay}
                     recenterNonce={recenterNonce}
                     focusNonce={focusNonce}
+                    driverFocusNonce={driverFocusNonce}
                     isVisible={isVisible}
                     onUserDrag={handleUserDrag}
                 />
@@ -572,8 +637,23 @@ const MapView = ({
                 </div>
             )}
 
-            {coords.length > 0 && hasLoadedTile && (
+            {(coords.length > 0 || hasDriverLocation) && hasLoadedTile && (
                 <div className="map-overlay-controls">
+                    {hasDriverLocation && (
+                        <button
+                            type="button"
+                            className={`map-overlay-card map-overlay-ctrl-btn ${followMode === 'driver' ? 'map-overlay-ctrl-active' : ''}`}
+                            onClick={() => {
+                                setManualModeState({ mode: 'driver', forFocusId: currentFocusId });
+                                setDriverFocusNonce((n) => n + 1);
+                            }}
+                            title="Centralizar na minha localização"
+                            aria-label="Centralizar na minha localização"
+                        >
+                            <LocateFixed size={14} aria-hidden="true" />
+                            <span>Eu</span>
+                        </button>
+                    )}
                     {hasFocusTarget && (
                         <button
                             type="button"
@@ -589,19 +669,21 @@ const MapView = ({
                             <span>Entrega</span>
                         </button>
                     )}
-                    <button
-                        type="button"
-                        className={`map-overlay-card map-overlay-ctrl-btn ${!followDelivery && hasFocusTarget ? 'map-overlay-ctrl-active' : ''}`}
-                        onClick={() => {
-                            setManualModeState({ mode: 'route', forFocusId: currentFocusId });
-                            setRecenterNonce((n) => n + 1);
-                        }}
-                        title="Ver toda a rota no mapa"
-                        aria-label="Ver toda a rota no mapa"
-                    >
-                        {hasFocusTarget ? <Maximize2 size={14} aria-hidden="true" /> : <LocateFixed size={14} aria-hidden="true" />}
-                        <span>{hasFocusTarget ? 'Rota' : 'Centralizar'}</span>
-                    </button>
+                    {coords.length > 0 && (
+                        <button
+                            type="button"
+                            className={`map-overlay-card map-overlay-ctrl-btn ${followMode === 'route' && hasFocusTarget ? 'map-overlay-ctrl-active' : ''}`}
+                            onClick={() => {
+                                setManualModeState({ mode: 'route', forFocusId: currentFocusId });
+                                setRecenterNonce((n) => n + 1);
+                            }}
+                            title="Ver toda a rota no mapa"
+                            aria-label="Ver toda a rota no mapa"
+                        >
+                            {hasFocusTarget ? <Maximize2 size={14} aria-hidden="true" /> : <LocateFixed size={14} aria-hidden="true" />}
+                            <span>{hasFocusTarget ? 'Rota' : 'Centralizar'}</span>
+                        </button>
+                    )}
                 </div>
             )}
 
