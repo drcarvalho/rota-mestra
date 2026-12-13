@@ -75,6 +75,12 @@ const FileUploader = ({ onUpload, onValidationError }) => {
                 CSV ou Excel (Shopee, ML e outros)
             </p>
 
+            <div className="upload-steps-row" aria-hidden="true">
+                <span>1. Envie</span>
+                <span>2. Otimize</span>
+                <span>3. Entregue</span>
+            </div>
+
             <input
                 type="file"
                 ref={fileInputRef}

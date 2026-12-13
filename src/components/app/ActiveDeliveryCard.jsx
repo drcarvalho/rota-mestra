@@ -56,12 +56,19 @@ const ActiveDeliveryCard = ({
         return (
             <section className="card finished-card">
                 <div className="finished-icon" aria-hidden="true">
-                    <CheckCircle2 size={26} />
+                    <CheckCircle2 size={28} />
                 </div>
                 <h2 className="panel-heading">Rota concluída</h2>
-                <p className="clean-muted tabular-nums">
-                    {deliveryStats.done} entregue(s) · {deliveryStats.failed} não entregue(s)
-                </p>
+                <div className="metric-strip metric-strip-2">
+                    <div className="metric-cell">
+                        <span className="metric-value metric-value-success tabular-nums">{deliveryStats.done}</span>
+                        <span className="metric-label">Entregues</span>
+                    </div>
+                    <div className="metric-cell">
+                        <span className="metric-value metric-value-danger tabular-nums">{deliveryStats.failed}</span>
+                        <span className="metric-label">Não entregues</span>
+                    </div>
+                </div>
                 <div className="finished-actions">
                     <Button variant="primary" size="lg" fullWidth onClick={onResetWorkspace}>
                         <RotateCcw size={16} /> Nova rota
