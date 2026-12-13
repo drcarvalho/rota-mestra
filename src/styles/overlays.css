@@ -247,6 +247,17 @@
 }
 
 /* Toast */
+@keyframes toastIn {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 8px);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
+
 .app-toast {
   position: fixed;
   left: 50%;
@@ -257,16 +268,17 @@
   align-items: center;
   gap: 0.65rem;
   max-width: min(92vw, 440px);
-  padding: 0.58rem 0.9rem;
-  border-radius: 10px;
-  font-size: 0.81rem;
+  padding: 0.62rem 0.95rem;
+  border-radius: 12px;
+  font-size: 0.82rem;
   font-weight: 600;
   color: #ffffff;
   box-shadow: var(--shadow-md);
+  animation: toastIn 0.18s ease forwards;
 }
 
 .app-toast-info {
-  background: #1f2937;
+  background: #1e293b;
 }
 
 .app-toast-success {
@@ -279,6 +291,24 @@
 
 .app-toast-queue {
   bottom: 124px;
+}
+
+.toast-close-btn {
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  border: none;
+  background: rgba(255, 255, 255, 0.18);
+  color: #ffffff;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  touch-action: manipulation;
+}
+
+.toast-close-btn:hover {
+  background: rgba(255, 255, 255, 0.3);
 }
 
 .toast-undo-btn {

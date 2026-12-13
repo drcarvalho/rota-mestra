@@ -83,6 +83,11 @@ const SettingsPanel = ({
                                 <Hand size={14} aria-hidden="true" /> 1 toque
                             </button>
                         </div>
+                        <span className="field-hint">
+                            {confirmMode === 'swipe'
+                                ? 'Deslizar evita cliques sem querer no bolso.'
+                                : 'Confirma a entrega imediatamente com um toque.'}
+                        </span>
                     </div>
 
                     <div className="field-group">
@@ -105,6 +110,7 @@ const SettingsPanel = ({
                                 Padrão
                             </button>
                         </div>
+                        <span className="field-hint">Impede que o celular apague enquanto você dirige.</span>
                     </div>
                 </section>
 

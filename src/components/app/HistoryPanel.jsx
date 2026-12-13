@@ -36,10 +36,12 @@ const HistoryPanel = ({ routeHistory, onClear, onDeleteEntry, onLoad }) => {
 
             {routeHistory.length === 0 ? (
                 <div className="empty-inline-state">
-                    <Clock size={26} aria-hidden="true" />
-                    <p className="empty-inline-title">Nenhuma rota salva</p>
+                    <span className="empty-inline-badge" aria-hidden="true">
+                        <Clock size={24} />
+                    </span>
+                    <p className="empty-inline-title">Nenhuma rota salva ainda</p>
                     <p className="clean-muted">
-                        Suas rotas otimizadas aparecem aqui automaticamente.
+                        Suas rotas otimizadas aparecem aqui automaticamente para você reabrir quando precisar.
                     </p>
                 </div>
             ) : (
@@ -51,9 +53,14 @@ const HistoryPanel = ({ routeHistory, onClear, onDeleteEntry, onLoad }) => {
                                 className="history-item-btn"
                                 onClick={() => onLoad(entry)}
                             >
-                                <span className="history-item-copy">
-                                    <span className="history-item-title">{entry.title}</span>
-                                    <span className="history-item-meta tabular-nums">{formatRouteMeta(entry)}</span>
+                                <span className="history-item-leading">
+                                    <span className="last-route-icon-pill" aria-hidden="true">
+                                        <Clock size={14} />
+                                    </span>
+                                    <span className="history-item-copy">
+                                        <span className="history-item-title">{entry.title}</span>
+                                        <span className="history-item-meta tabular-nums">{formatRouteMeta(entry)}</span>
+                                    </span>
                                 </span>
                                 <ChevronRight size={16} className="history-item-arrow" aria-hidden="true" />
                             </button>

@@ -39,11 +39,12 @@ const PlannerPanel = ({
             <section className="card planner-card">
                 <div className="card-head-row">
                     <div>
+                        <span className="eyebrow-tag eyebrow-tag-success">Planilha carregada</span>
                         <h2 className="panel-heading tabular-nums">{routeCountLabel}</h2>
                         <p className="clean-muted">
                             {detectedCity
                                 ? `${detectedCity}${importStats.isSpx ? ' · Shopee (SPX)' : ''}`
-                                : (importStats.isSpx ? 'Shopee (SPX)' : 'Pronto para montar a rota')}
+                                : (importStats.isSpx ? 'Shopee (SPX)' : 'Pronto para organizar sua rota')}
                         </p>
                     </div>
                     <Button variant="outline" size="sm" onClick={onResetWorkspace} title="Trocar planilha">
@@ -59,7 +60,7 @@ const PlannerPanel = ({
                     </div>
 
                     <Button
-                        variant="outline"
+                        variant={hasGpsOrigin ? 'success-soft' : 'outline'}
                         size="sm"
                         fullWidth
                         className={`gps-origin-btn ${hasGpsOrigin ? 'gps-origin-btn-active' : ''}`}
@@ -70,7 +71,7 @@ const PlannerPanel = ({
                         {isLocatingGps
                             ? 'Obtendo localização...'
                             : hasGpsOrigin
-                                ? 'Partida pelo GPS ativa (atualizar)'
+                                ? 'Saindo do seu GPS (tocar para atualizar)'
                                 : 'Usar meu GPS como partida'}
                     </Button>
 

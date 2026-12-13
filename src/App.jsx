@@ -981,8 +981,7 @@ function App() {
     ? 'Lendo planilha'
     : status === 'geocoding'
       ? 'Localizando endereços'
-      : 'Calculando melhor sequência';
-  const geocodeElapsedLabel = `${Math.round((geocodeMetrics.durationMs || 0) / 1000)}s`;
+      : 'Montando melhor trajeto';
 
   const packageCount = Math.max(0, items.length - 1);
   const stopGroups = useMemo(() => buildStopGroups(items), [items]);
@@ -1185,6 +1184,13 @@ function App() {
               <div className="panel-stack">
                 {status === 'idle' && items.length === 0 && (
                   <section className="animate-fade-in onboarding-stack">
+                    <div className="onboarding-head">
+                      <h1 className="onboarding-title">Sua rota pronta em segundos</h1>
+                      <p className="onboarding-subtitle">
+                        Envie a planilha de entregas e o RotaBoa organiza a melhor ordem para você dirigir menos.
+                      </p>
+                    </div>
+
                     <FileUploader
                       onUpload={handleUpload}
                       onValidationError={(m) => showToast(m, 'error')}
@@ -1197,8 +1203,10 @@ function App() {
                         onClick={() => loadHistoryEntry(routeHistory[0])}
                       >
                         <span className="last-route-copy">
-                          <Clock size={15} aria-hidden="true" style={{ flexShrink: 0 }} />
-                          <span>Reabrir: <strong>{routeHistory[0].title}</strong></span>
+                          <span className="last-route-icon-pill" aria-hidden="true">
+                            <Clock size={14} />
+                          </span>
+                          <span>Continuar: <strong>{routeHistory[0].title}</strong></span>
                         </span>
                         <ChevronRight size={15} aria-hidden="true" style={{ flexShrink: 0 }} />
                       </button>
@@ -1214,10 +1222,10 @@ function App() {
                         <h2 className="panel-heading">{processingLabel}</h2>
                         <p className="clean-muted">
                           {status === 'geocoding'
-                            ? 'Etapa 1 de 2 · Buscando coordenadas'
+                            ? `${geocodeMetrics.processed} de ${geocodeMetrics.total} endereços verificados`
                             : status === 'optimizing'
-                              ? 'Etapa 2 de 2 · Ordenando paradas'
-                              : 'Lendo linhas e colunas'}
+                              ? 'Calculando a sequência mais rápida'
+                              : 'Lendo seus pacotes da planilha'}
                         </p>
                       </div>
                       <span className="processing-pct tabular-nums">{progress}%</span>
@@ -1226,25 +1234,6 @@ function App() {
                     <div className="progress-track">
                       <div className="progress-fill" style={{ width: `${progress}%` }} />
                     </div>
-
-                    {status === 'geocoding' && (
-                      <div className="metric-strip metric-strip-3">
-                        <div className="metric-cell">
-                          <span className="metric-value tabular-nums">
-                            {geocodeMetrics.processed}/{geocodeMetrics.total}
-                          </span>
-                          <span className="metric-label">Processados</span>
-                        </div>
-                        <div className="metric-cell">
-                          <span className="metric-value tabular-nums">{geocodeMetrics.cacheHits || 0}</span>
-                          <span className="metric-label">Do cache</span>
-                        </div>
-                        <div className="metric-cell">
-                          <span className="metric-value tabular-nums">{geocodeElapsedLabel}</span>
-                          <span className="metric-label">Tempo</span>
-                        </div>
-                      </div>
-                    )}
                   </section>
                 )}
 
@@ -1653,6 +1642,16 @@ function App() {
           {toast.canUndo && (
             <button type="button" className="toast-undo-btn" onClick={handleUndoLastAction}>
               <RotateCcw size={12} /> Desfazer
+            </button>
+          )}
+          {toast.type === 'error' && (
+            <button
+              type="button"
+              className="toast-close-btn"
+              onClick={() => setToast(null)}
+              aria-label="Fechar aviso"
+            >
+              <X size={13} />
             </button>
           )}
         </div>
