@@ -229,9 +229,9 @@ select {
 }
 
 .icon-btn {
-  width: 38px;
-  height: 38px;
-  border-radius: var(--radius-sm);
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
   border: 1px solid var(--border);
   background: var(--surface);
   color: var(--text-secondary);
@@ -239,13 +239,19 @@ select {
   place-items: center;
   cursor: pointer;
   touch-action: manipulation;
-  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+  box-shadow: var(--shadow-sm);
+  transition: transform 0.12s cubic-bezier(0.2, 0.8, 0.2, 1), background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
 .icon-btn:hover {
   background: var(--surface-subtle);
   color: var(--text);
   border-color: var(--border-strong);
+  transform: translateY(-1px);
+}
+
+.icon-btn:active {
+  transform: translateY(0) scale(0.95);
 }
 
 /* Main Split Layout */
@@ -280,12 +286,12 @@ select {
 }
 
 .panel-tab {
-  min-height: 36px;
+  min-height: 38px;
   border: 1px solid transparent;
-  border-radius: 7px;
+  border-radius: 8px;
   background: transparent;
   color: var(--text-muted);
-  font-size: 0.77rem;
+  font-size: 0.78rem;
   font-weight: 700;
   display: inline-flex;
   align-items: center;
@@ -293,11 +299,16 @@ select {
   gap: 0.35rem;
   cursor: pointer;
   touch-action: manipulation;
-  transition: background-color 0.15s ease, color 0.15s ease;
+  transition: transform 0.12s ease, background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
 .panel-tab:hover {
   color: var(--text);
+  background: rgba(128, 128, 128, 0.08);
+}
+
+.panel-tab:active {
+  transform: scale(0.98);
 }
 
 .panel-tab-active {
@@ -466,70 +477,96 @@ select {
 
 /* Buttons */
 .btn {
-  touch-action: manipulation;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 0.45rem;
   min-height: 44px;
-  padding: 0.5rem 0.9rem;
-  border-radius: 9px;
+  padding: 0.56rem 1rem;
+  border-radius: 11px;
   border: 1px solid transparent;
   font-size: 0.86rem;
   font-weight: 700;
+  letter-spacing: -0.01em;
   line-height: 1.2;
   cursor: pointer;
   user-select: none;
   touch-action: manipulation;
-  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease, opacity 0.14s ease;
+  transition: transform 0.12s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.16s ease, background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease;
+}
+
+.btn svg {
+  flex-shrink: 0;
+}
+
+.btn:hover:not(:disabled) {
+  transform: translateY(-1px);
 }
 
 .btn:active:not(:disabled) {
-  transform: scale(0.99);
+  transform: translateY(0) scale(0.975);
 }
 
 .btn:disabled {
-  opacity: 0.5;
+  opacity: 0.48;
   cursor: not-allowed;
+  box-shadow: none;
+  transform: none;
 }
 
 .btn-primary {
-  background: var(--primary);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.1) 0%, rgba(0, 0, 0, 0.08) 100%), var(--primary);
   color: #ffffff;
-  box-shadow: 0 6px 16px rgba(29, 78, 216, 0.24);
+  border-color: rgba(255, 255, 255, 0.14);
+  box-shadow: 0 6px 16px rgba(29, 78, 216, 0.26), inset 0 1px 0 rgba(255, 255, 255, 0.18);
 }
 
 .btn-primary:hover:not(:disabled) {
-  background: var(--primary-hover);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.12) 0%, rgba(0, 0, 0, 0.06) 100%), var(--primary-hover);
+  box-shadow: 0 8px 20px rgba(29, 78, 216, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.22);
 }
 
 .btn-success {
-  background: var(--success);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.1) 0%, rgba(0, 0, 0, 0.08) 100%), var(--success);
   color: #ffffff;
-  box-shadow: 0 6px 16px rgba(4, 120, 87, 0.22);
+  border-color: rgba(255, 255, 255, 0.14);
+  box-shadow: 0 6px 16px rgba(4, 120, 87, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.18);
 }
 
 .btn-success:hover:not(:disabled) {
-  background: var(--success-hover);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.12) 0%, rgba(0, 0, 0, 0.06) 100%), var(--success-hover);
+  box-shadow: 0 8px 20px rgba(4, 120, 87, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.22);
 }
 
 .btn-danger {
-  background: var(--danger);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.08) 0%, rgba(0, 0, 0, 0.08) 100%), var(--danger);
   color: #ffffff;
+  border-color: rgba(255, 255, 255, 0.12);
+  box-shadow: 0 5px 14px rgba(185, 28, 28, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.16);
 }
 
 .btn-danger:hover:not(:disabled) {
   background: var(--danger-hover);
+  box-shadow: 0 7px 18px rgba(185, 28, 28, 0.32);
 }
 
 .btn-outline {
   background: var(--surface);
   color: var(--text);
   border-color: var(--border-strong);
+  box-shadow: var(--shadow-sm);
 }
 
 .btn-outline:hover:not(:disabled) {
   background: var(--surface-subtle);
+  border-color: var(--text-muted);
+  box-shadow: 0 2px 6px rgba(17, 24, 39, 0.08);
+}
+
+.btn-active-outline {
+  background: var(--primary-soft);
+  border-color: var(--primary-border);
+  color: var(--primary);
 }
 
 .btn-ghost {
@@ -539,6 +576,7 @@ select {
 
 .btn-ghost:hover:not(:disabled) {
   background: var(--surface-subtle);
+  border-color: var(--border);
   color: var(--text);
 }
 
@@ -552,6 +590,7 @@ select {
   background: var(--success);
   border-color: var(--success);
   color: #ffffff;
+  box-shadow: 0 4px 12px rgba(4, 120, 87, 0.22);
 }
 
 .btn-danger-soft {
@@ -564,6 +603,7 @@ select {
   background: var(--danger);
   border-color: var(--danger);
   color: #ffffff;
+  box-shadow: 0 4px 12px rgba(185, 28, 28, 0.22);
 }
 
 .btn-text-danger {
@@ -572,20 +612,23 @@ select {
 
 .btn-text-danger:hover:not(:disabled) {
   background: var(--danger-soft);
+  border-color: var(--danger-border);
   color: var(--danger-text);
 }
 
 .btn-sm {
   min-height: 38px;
-  padding: 0.38rem 0.72rem;
+  padding: 0.4rem 0.78rem;
   font-size: 0.8rem;
+  border-radius: 9px;
 }
 
 .btn-lg {
   min-height: 52px;
-  padding: 0.72rem 1.15rem;
+  padding: 0.75rem 1.2rem;
   font-size: 0.96rem;
   font-weight: 800;
+  border-radius: 12px;
 }
 
 .btn-full {
@@ -596,14 +639,27 @@ select {
 .icon-btn:focus-visible,
 .panel-tab:focus-visible,
 .chip-btn:focus-visible,
+.code-chip:focus-visible,
 .filter-pill:focus-visible,
 .disclosure-row:focus-visible,
 .disclosure-card-btn:focus-visible,
 .upload-zone:focus-visible,
 .map-overlay-provider:focus-visible,
 .map-overlay-ctrl-btn:focus-visible,
+.map-popup-btn:focus-visible,
 .swipe-confirm:focus-visible,
 .segmented-btn:focus-visible,
+.mobile-nav-btn:focus-visible,
+.mobile-nav-cta:focus-visible,
+.mobile-map-callout-trigger:focus-visible,
+.mobile-map-callout-dismiss:focus-visible,
+.map-guide-alert-close:focus-visible,
+.mini-action-btn:focus-visible,
+.stop-pkg-btn:focus-visible,
+.history-item-btn:focus-visible,
+.history-delete-btn:focus-visible,
+.reason-chip:focus-visible,
+.sheet-close-btn:focus-visible,
 .field-control:focus-visible {
   outline: 2px solid var(--primary);
   outline-offset: 2px;
@@ -621,13 +677,13 @@ select {
 }
 
 .segmented-btn {
-  min-height: 38px;
-  padding: 0.35rem 0.6rem;
+  min-height: 40px;
+  padding: 0.38rem 0.65rem;
   border: 1px solid transparent;
-  border-radius: 7px;
+  border-radius: 8px;
   background: transparent;
   color: var(--text-muted);
-  font-size: 0.79rem;
+  font-size: 0.8rem;
   font-weight: 700;
   display: inline-flex;
   align-items: center;
@@ -635,11 +691,15 @@ select {
   gap: 0.35rem;
   cursor: pointer;
   touch-action: manipulation;
-  transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+  transition: transform 0.12s ease, background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
 }
 
 .segmented-btn:hover {
   color: var(--text);
+}
+
+.segmented-btn:active {
+  transform: scale(0.98);
 }
 
 .segmented-btn-active {
@@ -653,11 +713,12 @@ select {
 .swipe-confirm {
   position: relative;
   width: 100%;
-  height: 52px;
+  height: 54px;
   padding: 4px;
   border-radius: 999px;
   background: var(--success-soft);
-  border: 1px solid var(--success-border);
+  border: 1.5px solid var(--success-border);
+  box-shadow: inset 0 1px 2px rgba(4, 120, 87, 0.08);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -665,6 +726,12 @@ select {
   user-select: none;
   touch-action: pan-y;
   cursor: pointer;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.swipe-confirm:hover:not(.swipe-confirm-disabled) {
+  border-color: var(--success);
+  box-shadow: inset 0 1px 2px rgba(4, 120, 87, 0.1), 0 3px 10px rgba(4, 120, 87, 0.14);
 }
 
 .swipe-confirm-compact {

@@ -66,13 +66,13 @@ const FileUploader = ({ onUpload, onValidationError }) => {
             </div>
 
             <p className="upload-title">
-                {isDragActive ? 'Solte a planilha aqui' : 'Arraste ou toque para enviar'}
+                {isDragActive ? 'Solte a planilha aqui' : 'Monte sua rota'}
             </p>
 
-            <span className="upload-cta">Selecionar arquivo</span>
+            <span className="upload-cta">Enviar planilha</span>
 
             <p className="upload-subtitle" aria-label="Formatos aceitos">
-                CSV · XLSX · XLS
+                CSV ou Excel (Shopee, ML e outros)
             </p>
 
             <input

@@ -69,15 +69,26 @@
 }
 
 .sheet-close-btn {
-  width: 34px;
-  height: 34px;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--border);
+  width: 36px;
+  height: 36px;
+  border-radius: 9px;
+  border: 1px solid var(--border-strong);
   background: var(--surface-subtle);
   color: var(--text-secondary);
   display: grid;
   place-items: center;
   cursor: pointer;
+  touch-action: manipulation;
+  transition: transform 0.12s ease, background-color 0.14s ease, color 0.14s ease;
+}
+
+.sheet-close-btn:hover {
+  background: var(--surface);
+  color: var(--text);
+}
+
+.sheet-close-btn:active {
+  transform: scale(0.94);
 }
 
 .sheet-modal-subtitle {
@@ -98,22 +109,27 @@
 
 .reason-chip {
   width: 100%;
-  min-height: 44px;
-  padding: 0.55rem 0.8rem;
+  min-height: 46px;
+  padding: 0.6rem 0.85rem;
   text-align: left;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 0.5rem;
-  border-radius: 9px;
-  border: 1px solid var(--border);
-  background: var(--surface-subtle);
+  border-radius: 10px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
   color: var(--text);
   font-size: 0.84rem;
-  font-weight: 600;
+  font-weight: 700;
   cursor: pointer;
   touch-action: manipulation;
-  transition: border-color 0.13s ease, background-color 0.13s ease, color 0.13s ease;
+  box-shadow: var(--shadow-sm);
+  transition: transform 0.12s ease, border-color 0.13s ease, background-color 0.13s ease, color 0.13s ease;
+}
+
+.reason-chip:active {
+  transform: scale(0.985);
 }
 
 .reason-chip-arrow {
@@ -190,19 +206,26 @@
   display: inline-flex;
   align-items: center;
   gap: 0.28rem;
-  padding: 0.22rem 0.55rem;
-  border-radius: 6px;
-  border: 1px solid rgba(255, 255, 255, 0.32);
-  background: rgba(255, 255, 255, 0.14);
+  min-height: 30px;
+  padding: 0.25rem 0.62rem;
+  border-radius: 7px;
+  border: 1px solid rgba(255, 255, 255, 0.36);
+  background: rgba(255, 255, 255, 0.16);
   color: #ffffff;
-  font-size: 0.74rem;
+  font-size: 0.75rem;
   font-weight: 700;
   cursor: pointer;
   white-space: nowrap;
+  touch-action: manipulation;
+  transition: transform 0.12s ease, background-color 0.14s ease;
 }
 
 .toast-undo-btn:hover {
-  background: rgba(255, 255, 255, 0.24);
+  background: rgba(255, 255, 255, 0.26);
+}
+
+.toast-undo-btn:active {
+  transform: scale(0.96);
 }
 
 /* Subtle animation */
@@ -268,7 +291,11 @@
   }
 
   .app-toast {
-    bottom: calc(72px + env(safe-area-inset-bottom));
+    bottom: calc(76px + env(safe-area-inset-bottom));
+  }
+
+  .app-toast-above-callout {
+    bottom: calc(140px + env(safe-area-inset-bottom));
   }
 }
 

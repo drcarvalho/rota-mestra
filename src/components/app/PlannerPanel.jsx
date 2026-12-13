@@ -17,16 +17,10 @@ const PlannerPanel = ({
     isLocatingGps,
     canMapColumns,
     onOpenColumnMapper,
-    optimizeBy,
-    onChangeOptimizeBy,
     roundTrip,
     onChangeRoundTrip,
     startPointId,
     onChangeStartPointId,
-    routeProfile,
-    onChangeRouteProfile,
-    autoReoptimize,
-    onChangeAutoReoptimize,
     deliveryCountMode,
     onChangeDeliveryCountMode,
     onStartOptimization,
@@ -52,7 +46,7 @@ const PlannerPanel = ({
                                 : (importStats.isSpx ? 'Shopee (SPX)' : 'Pronto para montar a rota')}
                         </p>
                     </div>
-                    <Button variant="ghost" size="sm" onClick={onResetWorkspace} title="Trocar planilha">
+                    <Button variant="outline" size="sm" onClick={onResetWorkspace} title="Trocar planilha">
                         <Upload size={14} /> Trocar
                     </Button>
                 </div>
@@ -64,56 +58,44 @@ const PlannerPanel = ({
                         </Button>
                     </div>
 
+                    <Button
+                        variant="outline"
+                        size="sm"
+                        fullWidth
+                        className={`gps-origin-btn ${hasGpsOrigin ? 'gps-origin-btn-active' : ''}`}
+                        onClick={onUseGpsStart}
+                        disabled={isLocatingGps}
+                    >
+                        <Crosshair size={14} />
+                        {isLocatingGps
+                            ? 'Obtendo localização...'
+                            : hasGpsOrigin
+                                ? 'Partida pelo GPS ativa (atualizar)'
+                                : 'Usar meu GPS como partida'}
+                    </Button>
+
                     <button
                         type="button"
                         className="disclosure-row"
                         onClick={onToggleAdvancedConfig}
                         aria-expanded={showAdvancedConfig}
                     >
-                        <span>{hasGpsOrigin ? 'Opções (GPS ativo)' : 'Mais opções'}</span>
+                        <span>Ajustes da rota</span>
                         {showAdvancedConfig ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
                     </button>
 
                     {showAdvancedConfig && (
                         <div className="advanced-box">
-                            <Button
-                                variant="outline"
-                                size="sm"
-                                fullWidth
-                                className={`gps-origin-btn ${hasGpsOrigin ? 'gps-origin-btn-active' : ''}`}
-                                onClick={onUseGpsStart}
-                                disabled={isLocatingGps}
-                            >
-                                <Crosshair size={14} />
-                                {isLocatingGps
-                                    ? 'Obtendo localização...'
-                                    : hasGpsOrigin
-                                        ? 'Partida pelo GPS ativa (atualizar)'
-                                        : 'Usar meu GPS como partida'}
-                            </Button>
-
-                            <label className="field-group">
-                                <span className="field-label">Agrupamento</span>
-                                <select
-                                    className="field-control"
-                                    value={deliveryCountMode}
-                                    onChange={(e) => onChangeDeliveryCountMode(e.target.value)}
-                                >
-                                    <option value="stops">Por paradas (quadra)</option>
-                                    <option value="packages">Por pacotes individuais</option>
-                                </select>
-                            </label>
-
                             <div className="field-grid-2">
                                 <label className="field-group">
-                                    <span className="field-label">Priorizar</span>
+                                    <span className="field-label">Agrupamento</span>
                                     <select
                                         className="field-control"
-                                        value={optimizeBy}
-                                        onChange={(e) => onChangeOptimizeBy(e.target.value)}
+                                        value={deliveryCountMode}
+                                        onChange={(e) => onChangeDeliveryCountMode(e.target.value)}
                                     >
-                                        <option value="distance">Menor distância</option>
-                                        <option value="duration">Menor tempo</option>
+                                        <option value="stops">Por paradas</option>
+                                        <option value="packages">Por pacotes</option>
                                     </select>
                                 </label>
 
@@ -145,33 +127,6 @@ const PlannerPanel = ({
                                     ))}
                                 </select>
                             </label>
-
-                            <div className="field-grid-2">
-                                <label className="field-group">
-                                    <span className="field-label">Perfil</span>
-                                    <select
-                                        className="field-control"
-                                        value={routeProfile}
-                                        onChange={(e) => onChangeRouteProfile(e.target.value)}
-                                    >
-                                        <option value="neutral">Padrão</option>
-                                        <option value="shopee">Shopee</option>
-                                        <option value="mercado_livre">Mercado Livre</option>
-                                    </select>
-                                </label>
-
-                                <label className="field-group">
-                                    <span className="field-label">Reotimização</span>
-                                    <select
-                                        className="field-control"
-                                        value={autoReoptimize ? 'on' : 'off'}
-                                        onChange={(e) => onChangeAutoReoptimize(e.target.value === 'on')}
-                                    >
-                                        <option value="on">Automática</option>
-                                        <option value="off">Manual</option>
-                                    </select>
-                                </label>
-                            </div>
 
                             {canMapColumns && (
                                 <Button variant="outline" size="sm" fullWidth onClick={onOpenColumnMapper}>

@@ -1,5 +1,9 @@
 import React, { useState } from 'react';
-import { Check, Crosshair, MessageCircle, MoreHorizontal, Navigation, RotateCcw, SkipForward, X } from 'lucide-react';
+import {
+    Check, ChevronDown, ChevronUp, Crosshair, MessageCircle,
+    MoreHorizontal, Navigation, RotateCcw, SkipForward, X
+} from 'lucide-react';
+import Button from '../ui/Button';
 import SwipeConfirmButton from '../ui/SwipeConfirmButton';
 import TrackingCodeChip from './TrackingCodeChip';
 import StopPackagesPreview from './StopPackagesPreview';
@@ -8,6 +12,7 @@ import { buildWhatsAppDeliveryUrl, formatStopAddressParts } from '../../utils/na
 const MobileMapHud = ({
     currentItem,
     currentIdx,
+    deliveryStats,
     stopStatuses = {},
     navApp = 'maps',
     confirmMode = 'swipe',
@@ -29,17 +34,38 @@ const MobileMapHud = ({
     onMarkStopDone,
     onRequestStopFail,
     onSnapStopToGps,
-    onCopyText
+    onCopyText,
+    onResetWorkspace
 }) => {
     const [showExtra, setShowExtra] = useState(false);
+    const [compactMode, setCompactMode] = useState(false);
 
-    if (!currentItem) return null;
+    if (!currentItem) {
+        return (
+            <div className="hud-card" role="region" aria-label="Rota concluída">
+                <div className="hud-head">
+                    <span className="hud-title">Rota concluída</span>
+                    {deliveryStats && (
+                        <span className="hud-meta tabular-nums">
+                            {deliveryStats.done} entregue(s) · {deliveryStats.failed} falha(s)
+                        </span>
+                    )}
+                </div>
+                <div className="hud-action-grid" style={{ gridTemplateColumns: '1fr' }}>
+                    <Button variant="primary" size="sm" fullWidth onClick={onResetWorkspace}>
+                        <RotateCcw size={15} /> Nova rota
+                    </Button>
+                </div>
+            </div>
+        );
+    }
+
     const addressParts = formatStopAddressParts(currentItem);
     const isMultiPackageStop = deliveryCountMode === 'stops' && currentStopInfo?.itemIds?.length > 1;
     const pendingInStop = currentStopProgress?.pending ?? 0;
     const whatsappUrl = buildWhatsAppDeliveryUrl(currentItem);
     const hasExtraActions = canSkipCurrent || isMultiPackageStop || Boolean(whatsappUrl) || Boolean(onSnapStopToGps);
-    const navLabel = navApp === 'waze' ? 'Navegar · Waze' : 'Navegar';
+    const navLabel = navApp === 'waze' ? 'Waze' : 'Navegar';
 
     return (
         <div className="hud-card" role="region" aria-label="Próxima entrega no mapa">
@@ -60,62 +86,73 @@ const MobileMapHud = ({
                     )}
                     {isMultiPackageStop && (
                         <span className="hud-meta tabular-nums">
-                            {currentStopProgress ? `${currentStopProgress.done}/${currentStopProgress.total} pct` : `${currentStopInfo.packageCount} pct`}
+                            {currentStopProgress ? `${currentStopProgress.done}/${currentStopProgress.total}` : currentStopInfo.packageCount} pct
                         </span>
                     )}
+                    <button
+                        type="button"
+                        className="chip-btn"
+                        onClick={() => {
+                            setCompactMode((v) => !v);
+                            if (!compactMode) setShowExtra(false);
+                        }}
+                        aria-label={compactMode ? 'Expandir cartão' : 'Compactar cartão'}
+                        title={compactMode ? 'Expandir cartão' : 'Compactar cartão'}
+                    >
+                        {compactMode ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
+                    </button>
                 </div>
             </div>
 
             <div className="hud-address-wrap">
-                {addressParts.recipient && (
-                    <p className="hud-recipient">{addressParts.recipient}</p>
-                )}
                 <h2 className="hud-address">{addressParts.primary}</h2>
-                {addressParts.secondary && (
+                {!compactMode && addressParts.secondary && (
                     <p className="hud-subaddress">{addressParts.secondary}</p>
                 )}
             </div>
 
-            {currentItem.observation && (
+            {!compactMode && currentItem.observation && (
                 <p className="hud-ref">
                     <strong>Ref.:</strong> {currentItem.observation}
                 </p>
             )}
 
-            {isMultiPackageStop && (
-                <StopPackagesPreview
-                    items={currentStopItems}
-                    stopStatuses={stopStatuses}
-                    onMarkItemDone={onMarkItemByIdDone}
-                    onRequestItemFail={onRequestItemByIdFail}
-                    compact
-                />
-            )}
-
-            {confirmMode === 'swipe' ? (
+            {compactMode ? (
+                <div className="hud-action-grid">
+                    <Button variant="primary" size="sm" onClick={onOpenNavigation}>
+                        <Navigation size={15} /> {navLabel}
+                    </Button>
+                    <Button variant="success" size="sm" onClick={() => onMarkDone(currentIdx)}>
+                        <Check size={15} /> Entregue
+                    </Button>
+                    <Button variant="danger-soft" size="sm" onClick={() => onRequestFail(currentIdx)}>
+                        <X size={15} /> Falha
+                    </Button>
+                </div>
+            ) : confirmMode === 'swipe' ? (
                 <>
                     <div className="hud-primary-row">
-                        <button type="button" className="btn btn-primary btn-sm hud-nav-btn" onClick={onOpenNavigation}>
+                        <Button variant="primary" size="sm" className="hud-nav-btn" onClick={onOpenNavigation}>
                             <Navigation size={15} /> {navLabel}
-                        </button>
-                        <button
-                            type="button"
-                            className="btn btn-danger-soft btn-sm"
+                        </Button>
+                        <Button
+                            variant="danger-soft"
+                            size="sm"
                             onClick={() => onRequestFail(currentIdx)}
                             aria-label="Não entregue"
                         >
                             <X size={15} /> Falha
-                        </button>
+                        </Button>
                         {hasExtraActions && (
-                            <button
-                                type="button"
-                                className="btn btn-outline btn-sm"
+                            <Button
+                                variant={showExtra ? 'primary' : 'outline'}
+                                size="sm"
                                 onClick={() => setShowExtra((v) => !v)}
                                 aria-label="Mais ações"
                                 aria-expanded={showExtra}
                             >
                                 <MoreHorizontal size={15} />
-                            </button>
+                            </Button>
                         )}
                     </div>
 
@@ -128,32 +165,51 @@ const MobileMapHud = ({
                     />
                 </>
             ) : (
-                <div className="hud-action-grid">
-                    <button type="button" className="btn btn-primary btn-sm" onClick={onOpenNavigation}>
-                        <Navigation size={15} /> {navApp === 'waze' ? 'Waze' : 'Navegar'}
-                    </button>
-                    <button type="button" className="btn btn-success btn-sm" onClick={() => onMarkDone(currentIdx)}>
+                <div className={`hud-action-grid ${hasExtraActions ? 'hud-action-grid-more' : ''}`}>
+                    <Button variant="primary" size="sm" onClick={onOpenNavigation}>
+                        <Navigation size={15} /> {navLabel}
+                    </Button>
+                    <Button variant="success" size="sm" onClick={() => onMarkDone(currentIdx)}>
                         <Check size={15} /> Entregue
-                    </button>
-                    <button type="button" className="btn btn-danger-soft btn-sm" onClick={() => onRequestFail(currentIdx)}>
+                    </Button>
+                    <Button variant="danger-soft" size="sm" onClick={() => onRequestFail(currentIdx)}>
                         <X size={15} /> Falha
-                    </button>
+                    </Button>
+                    {hasExtraActions && (
+                        <Button
+                            variant={showExtra ? 'primary' : 'outline'}
+                            size="sm"
+                            onClick={() => setShowExtra((v) => !v)}
+                            aria-label="Mais ações"
+                            aria-expanded={showExtra}
+                        >
+                            <MoreHorizontal size={15} />
+                        </Button>
+                    )}
                 </div>
             )}
 
-            {isMultiPackageStop && pendingInStop > 1 && onMarkStopDone && (
-                <button
-                    type="button"
-                    className="btn btn-outline btn-sm btn-full btn-success-soft"
-                    onClick={() => onMarkStopDone(currentStopInfo.itemIds)}
-                >
-                    <Check size={14} /> Entregar parada ({pendingInStop} pendentes)
-                </button>
-            )}
-
-            {((confirmMode === 'tap' && hasExtraActions) || (confirmMode === 'swipe' && showExtra)) && (
+            {!compactMode && showExtra && (
                 <div className="hud-extra-drawer">
+                    {isMultiPackageStop && (
+                        <StopPackagesPreview
+                            items={currentStopItems}
+                            stopStatuses={stopStatuses}
+                            onMarkItemDone={onMarkItemByIdDone}
+                            onRequestItemFail={onRequestItemByIdFail}
+                            compact
+                        />
+                    )}
                     <div className="field-grid-2">
+                        {isMultiPackageStop && pendingInStop > 1 && onMarkStopDone && (
+                            <button
+                                type="button"
+                                className="btn btn-outline btn-sm btn-full btn-success-soft"
+                                onClick={() => onMarkStopDone(currentStopInfo.itemIds)}
+                            >
+                                <Check size={14} /> Entregar todos ({pendingInStop})
+                            </button>
+                        )}
                         {canSkipCurrent && onPostponeStop && (
                             <button
                                 type="button"
@@ -192,17 +248,16 @@ const MobileMapHud = ({
                                 <MessageCircle size={14} /> WhatsApp
                             </a>
                         )}
+                        {isMultiPackageStop && pendingInStop > 1 && onRequestStopFail && (
+                            <button
+                                type="button"
+                                className="btn btn-outline btn-sm btn-full btn-danger-soft"
+                                onClick={() => onRequestStopFail(currentStopInfo.itemIds)}
+                            >
+                                Falha parada ({pendingInStop})
+                            </button>
+                        )}
                     </div>
-
-                    {isMultiPackageStop && pendingInStop > 1 && (
-                        <button
-                            type="button"
-                            className="btn btn-outline btn-sm btn-full btn-danger-soft"
-                            onClick={() => onRequestStopFail(currentStopInfo.itemIds)}
-                        >
-                            Falha em toda parada ({pendingInStop})
-                        </button>
-                    )}
                 </div>
             )}
         </div>

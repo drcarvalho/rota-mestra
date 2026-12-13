@@ -87,13 +87,26 @@
   align-items: center;
   justify-content: center;
   min-height: 52px;
-  padding: 0 1.5rem;
-  border-radius: var(--radius-md);
-  background: var(--primary);
+  padding: 0 1.6rem;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.1) 0%, rgba(0, 0, 0, 0.08) 100%), var(--primary);
   color: #ffffff;
   font-size: 0.96rem;
   font-weight: 800;
-  box-shadow: 0 6px 16px rgba(29, 78, 216, 0.24);
+  letter-spacing: -0.01em;
+  box-shadow: 0 6px 16px rgba(29, 78, 216, 0.26), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  transition: transform 0.14s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.16s ease, background 0.15s ease;
+}
+
+.upload-zone:hover .upload-cta {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.12) 0%, rgba(0, 0, 0, 0.06) 100%), var(--primary-hover);
+  box-shadow: 0 8px 22px rgba(29, 78, 216, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  transform: translateY(-1px);
+}
+
+.upload-zone:active .upload-cta {
+  transform: translateY(0) scale(0.98);
 }
 
 .upload-formats {
@@ -160,18 +173,23 @@
   align-items: center;
   justify-content: space-between;
   gap: 0.65rem;
-  min-height: 48px;
-  padding: 0.65rem 0.9rem;
+  min-height: 50px;
+  padding: 0.7rem 0.95rem;
   border-radius: var(--radius-md);
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-strong);
   background: var(--surface);
   color: var(--text-secondary);
   font-size: 0.84rem;
+  font-weight: 600;
   text-align: left;
   cursor: pointer;
   touch-action: manipulation;
   box-shadow: var(--shadow-sm);
-  transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease;
+  transition: transform 0.12s ease, border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.last-route-shortcut:active {
+  transform: scale(0.985);
 }
 
 @media (max-width: 1024px) {
@@ -332,18 +350,26 @@
   color: var(--text-secondary);
   cursor: pointer;
   touch-action: manipulation;
-  transition: background-color 0.14s ease, color 0.14s ease;
+  transition: transform 0.12s ease, background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease, box-shadow 0.14s ease;
 }
 
 .disclosure-row {
-  padding: 0.5rem 0.1rem;
-  border: none;
-  border-top: 1px solid var(--border);
-  background: transparent;
+  min-height: 42px;
+  padding: 0.55rem 0.75rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface-subtle);
 }
 
 .disclosure-row:hover {
   color: var(--text);
+  border-color: var(--border-strong);
+  background: var(--surface);
+}
+
+.disclosure-row:active,
+.disclosure-card-btn:active {
+  transform: scale(0.985);
 }
 
 .disclosure-summary-wrap {
@@ -361,15 +387,17 @@
 }
 
 .disclosure-card-btn {
-  min-height: 44px;
-  padding: 0.55rem 0.9rem;
+  min-height: 46px;
+  padding: 0.6rem 0.95rem;
   border-radius: var(--radius-md);
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-strong);
   background: var(--surface);
+  box-shadow: var(--shadow-sm);
 }
 
 .disclosure-card-btn:hover {
   background: var(--surface-subtle);
+  border-color: var(--text-muted);
   color: var(--text);
 }
 
@@ -568,15 +596,35 @@
   flex-shrink: 0;
 }
 
+.stop-packages-box {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.stop-packages-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
 .stop-pkg-btn {
-  width: 28px;
-  height: 28px;
-  border-radius: 6px;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
   border: 1px solid var(--border-strong);
   background: var(--surface);
   display: grid;
   place-items: center;
   cursor: pointer;
+  touch-action: manipulation;
+  transition: transform 0.12s ease, background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+
+.stop-pkg-btn:active {
+  transform: scale(0.93);
 }
 
 .stop-pkg-btn-done {
@@ -585,10 +633,22 @@
   background: var(--success-soft);
 }
 
+.stop-pkg-btn-done:hover {
+  background: var(--success);
+  border-color: var(--success);
+  color: #ffffff;
+}
+
 .stop-pkg-btn-fail {
   color: var(--danger-text);
   border-color: var(--danger-border);
   background: var(--danger-soft);
+}
+
+.stop-pkg-btn-fail:hover {
+  background: var(--danger);
+  border-color: var(--danger);
+  color: #ffffff;
 }
 
 .stop-pkg-status {
@@ -647,12 +707,18 @@
 
 .code-chip {
   cursor: pointer;
-  transition: border-color 0.14s ease, color 0.14s ease, background-color 0.14s ease;
+  min-height: 28px;
+  transition: transform 0.12s ease, border-color 0.14s ease, color 0.14s ease, background-color 0.14s ease;
 }
 
 .code-chip:hover {
   border-color: var(--border-strong);
+  background: var(--surface);
   color: var(--text);
+}
+
+.code-chip:active {
+  transform: scale(0.96);
 }
 
 .meta-chip-info {
@@ -914,6 +980,12 @@
 }
 
 /* Tools & Summary */
+.ready-tools-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  gap: 0.45rem;
+}
+
 .tools-card {
   display: flex;
   flex-direction: column;
@@ -975,17 +1047,29 @@
 }
 
 .filter-pill {
-  border: 1px solid var(--border);
-  background: var(--surface-subtle);
+  min-height: 34px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
   color: var(--text-secondary);
   border-radius: 999px;
-  padding: 0.25rem 0.6rem;
-  font-size: 0.72rem;
+  padding: 0.28rem 0.72rem;
+  font-size: 0.74rem;
   font-weight: 700;
   display: inline-flex;
   align-items: center;
-  gap: 0.3rem;
+  gap: 0.32rem;
   cursor: pointer;
+  touch-action: manipulation;
+  transition: transform 0.12s ease, background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.filter-pill:hover {
+  background: var(--surface-subtle);
+  color: var(--text);
+}
+
+.filter-pill:active {
+  transform: scale(0.96);
 }
 
 .filter-pill span {
@@ -995,6 +1079,12 @@
 .filter-pill-active {
   background: var(--text);
   border-color: var(--text);
+  color: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+
+.filter-pill-active:hover {
+  background: var(--text);
   color: var(--surface);
 }
 
@@ -1230,49 +1320,56 @@
 }
 
 .mini-action-btn {
-  min-height: 36px;
-  border: 1px solid var(--border);
-  border-radius: 7px;
-  background: var(--surface-subtle);
+  min-height: 38px;
+  padding: 0 0.55rem;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  background: var(--surface);
   color: var(--text-secondary);
-  font-size: 0.74rem;
+  font-size: 0.75rem;
   font-weight: 700;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 0.28rem;
+  gap: 0.3rem;
   cursor: pointer;
   touch-action: manipulation;
-  transition: background-color 0.13s ease, border-color 0.13s ease, color 0.13s ease;
+  box-shadow: var(--shadow-sm);
+  transition: transform 0.12s ease, background-color 0.13s ease, border-color 0.13s ease, color 0.13s ease;
 }
 
 .mini-action-btn:hover {
-  border-color: var(--border-strong);
+  background: var(--surface-subtle);
+  border-color: var(--text-muted);
   color: var(--text);
+}
+
+.mini-action-btn:active {
+  transform: scale(0.96);
 }
 
 .mini-action-success:hover {
   background: var(--success-soft);
   color: var(--success-text);
-  border-color: transparent;
+  border-color: var(--success-border);
 }
 
 .mini-action-success-active {
-  background: var(--success-soft);
-  color: var(--success-text);
-  border-color: var(--success-border);
+  background: var(--success);
+  color: #ffffff;
+  border-color: var(--success);
 }
 
 .mini-action-danger:hover {
   background: var(--danger-soft);
   color: var(--danger-text);
-  border-color: transparent;
+  border-color: var(--danger-border);
 }
 
 .mini-action-danger-active {
-  background: var(--danger-soft);
-  color: var(--danger-text);
-  border-color: var(--danger-border);
+  background: var(--danger);
+  color: #ffffff;
+  border-color: var(--danger);
 }
 
 .maps-blocks-wrap {
@@ -1313,21 +1410,32 @@
 }
 
 .chip-btn {
-  min-height: 30px;
-  padding: 0.2rem 0.6rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.28rem;
+  min-height: 32px;
+  padding: 0.25rem 0.68rem;
   border-radius: 999px;
   border: 1px solid var(--border-strong);
   background: var(--surface);
   color: var(--text-secondary);
-  font-size: 0.71rem;
+  font-size: 0.72rem;
   font-weight: 700;
   cursor: pointer;
   touch-action: manipulation;
+  box-shadow: var(--shadow-sm);
+  transition: transform 0.12s ease, background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
 }
 
 .chip-btn:hover {
   background: var(--surface-subtle);
+  border-color: var(--text-muted);
   color: var(--text);
+}
+
+.chip-btn:active {
+  transform: scale(0.96);
 }
 
 /* History & Settings */
@@ -1364,23 +1472,29 @@
 .history-item-btn {
   flex: 1;
   min-width: 0;
+  min-height: 52px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 0.5rem;
-  padding: 0.65rem 0.8rem;
-  border-radius: 9px;
-  border: 1px solid var(--border);
+  padding: 0.68rem 0.85rem;
+  border-radius: 10px;
+  border: 1px solid var(--border-strong);
   background: var(--surface);
   color: var(--text);
   text-align: left;
   cursor: pointer;
-  transition: background-color 0.14s ease, border-color 0.14s ease;
+  box-shadow: var(--shadow-sm);
+  transition: transform 0.12s ease, background-color 0.14s ease, border-color 0.14s ease;
 }
 
 .history-item-btn:hover {
   background: var(--surface-subtle);
-  border-color: var(--border-strong);
+  border-color: var(--text-muted);
+}
+
+.history-item-btn:active {
+  transform: scale(0.985);
 }
 
 .history-item-copy {
@@ -1409,21 +1523,27 @@
 }
 
 .history-delete-btn {
-  width: 38px;
-  border-radius: 9px;
-  border: 1px solid var(--border);
+  width: 42px;
+  border-radius: 10px;
+  border: 1px solid var(--border-strong);
   background: var(--surface);
   color: var(--text-muted);
   display: grid;
   place-items: center;
   cursor: pointer;
   flex-shrink: 0;
+  box-shadow: var(--shadow-sm);
+  transition: transform 0.12s ease, background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease;
 }
 
 .history-delete-btn:hover {
   background: var(--danger-soft);
   color: var(--danger-text);
-  border-color: transparent;
+  border-color: var(--danger-border);
+}
+
+.history-delete-btn:active {
+  transform: scale(0.95);
 }
 
 .settings-body {

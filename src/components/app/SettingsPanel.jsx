@@ -14,9 +14,6 @@ const SettingsPanel = ({
     isDarkMode,
     onInstallApp,
     isAppInstalled,
-    geocodeMode,
-    onChangeGeocodeMode,
-    geocodeMetrics,
     onClearGeocodeCache,
     fuelPrice,
     autonomy,
@@ -87,6 +84,28 @@ const SettingsPanel = ({
                             </button>
                         </div>
                     </div>
+
+                    <div className="field-group">
+                        <span className="field-label">Tela no mapa</span>
+                        <div className="segmented-control" role="group" aria-label="Manter tela acesa no mapa">
+                            <button
+                                type="button"
+                                className={`segmented-btn ${keepScreenAwake ? 'segmented-btn-active' : ''}`}
+                                onClick={() => onChangeKeepScreenAwake?.(true)}
+                                aria-pressed={keepScreenAwake}
+                            >
+                                Manter acesa
+                            </button>
+                            <button
+                                type="button"
+                                className={`segmented-btn ${!keepScreenAwake ? 'segmented-btn-active' : ''}`}
+                                onClick={() => onChangeKeepScreenAwake?.(false)}
+                                aria-pressed={!keepScreenAwake}
+                            >
+                                Padrão
+                            </button>
+                        </div>
+                    </div>
                 </section>
 
                 <section className="settings-group">
@@ -114,7 +133,7 @@ const SettingsPanel = ({
                     onClick={() => setShowAdvanced((v) => !v)}
                     aria-expanded={showAdvanced}
                 >
-                    <span>Ajustes avançados</span>
+                    <span>Mais ajustes</span>
                     {showAdvanced ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
                 </button>
 
@@ -144,40 +163,6 @@ const SettingsPanel = ({
                             </div>
                         )}
 
-                        <div className="field-group">
-                            <span className="field-label">Tela no modo mapa</span>
-                            <div className="segmented-control" role="group" aria-label="Manter tela acesa no modo motorista">
-                                <button
-                                    type="button"
-                                    className={`segmented-btn ${keepScreenAwake ? 'segmented-btn-active' : ''}`}
-                                    onClick={() => onChangeKeepScreenAwake?.(true)}
-                                    aria-pressed={keepScreenAwake}
-                                >
-                                    Manter acesa
-                                </button>
-                                <button
-                                    type="button"
-                                    className={`segmented-btn ${!keepScreenAwake ? 'segmented-btn-active' : ''}`}
-                                    onClick={() => onChangeKeepScreenAwake?.(false)}
-                                    aria-pressed={!keepScreenAwake}
-                                >
-                                    Padrão
-                                </button>
-                            </div>
-                        </div>
-
-                        <label className="field-group">
-                            <span className="field-label">Modo de busca de endereços</span>
-                            <select
-                                value={geocodeMode}
-                                onChange={(e) => onChangeGeocodeMode(e.target.value)}
-                                className="field-control"
-                            >
-                                <option value="fast">Rápido (OSM / CEP / HERE)</option>
-                                <option value="accurate">Preciso (mais tentativas)</option>
-                            </select>
-                        </label>
-
                         <div className="field-grid-2">
                             <label className="field-group">
                                 <span className="field-label">Combustível (R$/L)</span>
@@ -205,48 +190,15 @@ const SettingsPanel = ({
                             </label>
                         </div>
 
-                        <div className="metric-strip metric-strip-4">
-                            <div className="metric-cell">
-                                <span className="metric-value tabular-nums">
-                                    {Math.round((geocodeMetrics?.durationMs || 0) / 1000)}s
-                                </span>
-                                <span className="metric-label">Tempo</span>
-                            </div>
-                            <div className="metric-cell">
-                                <span className="metric-value tabular-nums">
-                                    {geocodeMetrics?.uniqueAddresses || 0}
-                                </span>
-                                <span className="metric-label">Únicos</span>
-                            </div>
-                            <div className="metric-cell">
-                                <span className="metric-value tabular-nums">
-                                    {geocodeMetrics?.cacheHits || 0}
-                                </span>
-                                <span className="metric-label">Cache</span>
-                            </div>
-                            <div className="metric-cell">
-                                <span className="metric-value metric-value-success tabular-nums">
-                                    {geocodeMetrics?.successCount || 0}
-                                </span>
-                                <span className="metric-label">OK</span>
-                            </div>
-                        </div>
-
                         <Button variant="outline" size="sm" fullWidth onClick={onClearGeocodeCache}>
                             <Trash2 size={14} /> Limpar cache de endereços
                         </Button>
 
                         <div className="field-grid-2">
-                            <Button variant="outline" size="sm" fullWidth className="btn-danger-soft" onClick={onClearWorkspace}>
+                            <Button variant="danger-soft" size="sm" fullWidth onClick={onClearWorkspace}>
                                 <Trash2 size={14} /> Limpar rota
                             </Button>
-                            <Button
-                                variant="outline"
-                                size="sm"
-                                fullWidth
-                                className="btn-danger-soft"
-                                onClick={onClearHistory}
-                            >
+                            <Button variant="danger-soft" size="sm" fullWidth onClick={onClearHistory}>
                                 <History size={14} /> Limpar histórico
                             </Button>
                         </div>

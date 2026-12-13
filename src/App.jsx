@@ -1,9 +1,9 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback, Suspense, lazy } from 'react';
 import {
-  Play, RefreshCw, Navigation, Crosshair, Map as MapIcon,
+  RefreshCw, Crosshair, Map as MapIcon,
   Truck, LayoutGrid, Settings as SettingsIcon, History,
-  Sun, Moon, Check, RotateCcw,
-  ChevronDown, ChevronUp, ChevronRight, Bookmark, List, BarChart2, Clock
+  Sun, Moon, RotateCcw, ArrowDown, X,
+  ChevronRight, List, Clock
 } from 'lucide-react';
 
 import { parseFile, inspectFileColumns } from './utils/fileParser';
@@ -35,16 +35,13 @@ const HistoryPanel = lazy(() => import('./components/app/HistoryPanel'));
 const SettingsPanel = lazy(() => import('./components/app/SettingsPanel'));
 const PlannerPanel = lazy(() => import('./components/app/PlannerPanel'));
 const ActiveDeliveryCard = lazy(() => import('./components/app/ActiveDeliveryCard'));
-const DriverModeOverlay = lazy(() => import('./components/app/DriverModeOverlay'));
 const FailureReasonModal = lazy(() => import('./components/app/FailureReasonModal'));
 const ColumnMapperModal = lazy(() => import('./components/app/ColumnMapperModal'));
 const ConfirmDialog = lazy(() => import('./components/app/ConfirmDialog'));
 const MobileMapHud = lazy(() => import('./components/app/MobileMapHud'));
-const RouteSummaryCard = lazy(() => import('./components/app/RouteSummaryCard'));
 
 const WORKSPACE_KEY = 'rota_mestra_v4_elite';
 const HISTORY_KEY = 'rota_mestra_v4_history';
-const DRIVER_DETAIL_KEY = 'rota_mestra_driver_detail_mode_v1';
 const GEOCODE_MODE_KEY = 'rota_mestra_geocode_mode_v1';
 const FUEL_CONFIG_KEY = 'rota_mestra_fuel_config_v1';
 const NAV_APP_KEY = 'rota_mestra_nav_app_v1';
@@ -56,12 +53,6 @@ const PANEL_TABS = [
   { key: 'optimizer', label: 'Início', Icon: LayoutGrid },
   { key: 'history', label: 'Histórico', Icon: History },
   { key: 'settings', label: 'Configurações', Icon: SettingsIcon }
-];
-
-const WORKFLOW_STEPS = [
-  { step: 1, label: 'Planilha' },
-  { step: 2, label: 'Configurar' },
-  { step: 3, label: 'Entregar' }
 ];
 
 const EMPTY_GEOCODE_METRICS = {
@@ -150,16 +141,14 @@ function App() {
   const [isMobile, setIsMobile] = useState(typeof window !== 'undefined' ? window.innerWidth <= 1024 : false);
   const [isOnline, setIsOnline] = useState(typeof navigator === 'undefined' ? true : navigator.onLine);
   const [mobileView, setMobileView] = useState('panel');
+  const [showMapGuideAlert, setShowMapGuideAlert] = useState(false);
   const [toast, setToast] = useState(null);
   const [activeTab, setActiveTab] = useState('optimizer');
-  const [showRouteSummary, setShowRouteSummary] = useState(false);
   const [showStopList, setShowStopList] = useState(false);
-  const [showMoreTools, setShowMoreTools] = useState(false);
   const [showAdvancedConfig, setShowAdvancedConfig] = useState(false);
   const [deliveryCountMode, setDeliveryCountMode] = useState('stops');
-  const [operationMode, setOperationMode] = useState(false);
-  const [autoReoptimize, setAutoReoptimize] = useState(true);
-  const [geocodeMode, setGeocodeMode] = useState(() => {
+  const [autoReoptimize] = useState(true);
+  const [geocodeMode] = useState(() => {
     if (typeof window === 'undefined') return 'fast';
     try {
       return localStorage.getItem(GEOCODE_MODE_KEY) === 'accurate' ? 'accurate' : 'fast';
@@ -170,14 +159,6 @@ function App() {
   const [geocodeMetrics, setGeocodeMetrics] = useState(EMPTY_GEOCODE_METRICS);
   const [geocodeIssues, setGeocodeIssues] = useState([]);
   const [geocodeIssueEdits, setGeocodeIssueEdits] = useState({});
-  const [driverDetailMode, setDriverDetailMode] = useState(() => {
-    if (typeof window === 'undefined') return 'detailed';
-    try {
-      return localStorage.getItem(DRIVER_DETAIL_KEY) === 'compact' ? 'compact' : 'detailed';
-    } catch {
-      return 'detailed';
-    }
-  });
   const [navApp, setNavApp] = useState(() => {
     if (typeof window === 'undefined') return 'maps';
     try {
@@ -242,7 +223,6 @@ function App() {
     handleMakeStopNext,
     currentIdx,
     currentItem,
-    upcomingStops,
     deliveryStats,
     deliveryProgressPercent,
     canSkipCurrent
@@ -296,39 +276,14 @@ function App() {
   });
 
   useEffect(() => {
-    if (!operationMode) return;
-    if (status !== 'ready') {
-      setOperationMode(false);
-      return;
-    }
-    setMobileView('map');
-  }, [operationMode, status]);
-
-  useEffect(() => {
     if (!toast) return undefined;
-    const duration = toast.canUndo ? 4500 : 2800;
+    const duration = toast.canUndo ? 4500 : toast.type === 'error' ? 4500 : 2800;
     const timer = setTimeout(() => setToast(null), duration);
     return () => clearTimeout(timer);
   }, [toast]);
 
-  useEffect(() => {
-    try {
-      localStorage.setItem(DRIVER_DETAIL_KEY, driverDetailMode);
-    } catch {
-      // noop
-    }
-  }, [driverDetailMode]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(GEOCODE_MODE_KEY, geocodeMode);
-    } catch {
-      // noop
-    }
-  }, [geocodeMode]);
-
-  const wakeLockActive = useWakeLock(
-    keepScreenAwake && status === 'ready' && (operationMode || (isMobile && mobileView === 'map'))
+  useWakeLock(
+    keepScreenAwake && status === 'ready' && isMobile && mobileView === 'map'
   );
 
   useEffect(() => {
@@ -379,11 +334,9 @@ function App() {
     resetExecutionState();
     setGeocodeIssues([]);
     setGeocodeIssueEdits({});
-    setShowRouteSummary(false);
     setShowStopList(false);
-    setShowMoreTools(false);
     setShowAdvancedConfig(false);
-    setOperationMode(false);
+    setShowMapGuideAlert(false);
     setMobileView('panel');
     try {
       localStorage.removeItem(WORKSPACE_KEY);
@@ -459,11 +412,10 @@ function App() {
     );
     setStatus(entry.routeInfo ? 'ready' : 'idle');
     setShowStopList(false);
-    setShowMoreTools(false);
     setShowAdvancedConfig(false);
-    setOperationMode(false);
+    setShowMapGuideAlert(false);
     setActiveTab('optimizer');
-    if (isMobile) setMobileView('panel');
+    if (isMobile) setMobileView(entry.routeInfo ? 'map' : 'panel');
   };
 
   const handleDeleteHistoryEntry = (entryId) => {
@@ -478,11 +430,9 @@ function App() {
     setStartPointId(null);
     resetExecutionState();
     setRouteInfo(null);
-    setShowRouteSummary(false);
     setShowStopList(false);
-    setShowMoreTools(false);
     setShowAdvancedConfig(false);
-    setOperationMode(false);
+    setShowMapGuideAlert(false);
     setActiveTab('optimizer');
     setMobileView('panel');
     setGeocodeIssues([]);
@@ -753,6 +703,7 @@ function App() {
     reoptSeqRef.current += 1;
     clearUndoSnapshot();
     setProgress(0);
+    setShowMapGuideAlert(false);
     setStatus('geocoding');
     setGeocodeMetrics({ ...EMPTY_GEOCODE_METRICS, mode: geocodeMode, total: sourceItems.length });
     let optimizeProgressTimer = null;
@@ -822,17 +773,34 @@ function App() {
         orderedItems = res.orderedItems;
       }
 
+      const initialStatuses = buildInitialStopStatuses(orderedItems);
       setProgress(100);
       setItems(orderedItems);
       setRouteInfo(res);
-      resetExecutionState(buildInitialStopStatuses(orderedItems));
-      setShowRouteSummary(false);
+      resetExecutionState(initialStatuses);
       setShowStopList(false);
-      setShowMoreTools(false);
       setShowAdvancedConfig(false);
-      setOperationMode(false);
       setStatus('ready');
-      if (isMobile) setMobileView('panel');
+      if (isMobile) {
+        setMobileView('panel');
+        setShowMapGuideAlert(true);
+      }
+      const now = new Date();
+      const autoHistoryEntry = {
+        id: `route_${now.getTime()}`,
+        createdAt: now.toISOString(),
+        title: `Rota ${now.toLocaleDateString('pt-BR')} ${now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`,
+        items: orderedItems,
+        routeInfo: res,
+        roundTrip,
+        optimizeBy,
+        routeProfile,
+        startPointId,
+        deliveryCountMode,
+        stopStatuses: initialStatuses,
+        failureReasons: {}
+      };
+      persistHistory([autoHistoryEntry, ...routeHistory].slice(0, 30));
       const km = Number.isFinite(res?.distance) ? res.distance / 1000 : null;
       const min = Number.isFinite(res?.duration) ? Math.round(res.duration / 60) : null;
       if (km !== null && min !== null) {
@@ -854,20 +822,21 @@ function App() {
 
   const baselineKm = routeInfo?.baseline?.distance ? routeInfo.baseline.distance / 1000 : null;
   const optimizedKm = routeInfo?.distance ? routeInfo.distance / 1000 : null;
-  const baselineMin = routeInfo?.baseline?.duration ? Math.round(routeInfo.baseline.duration / 60) : null;
   const optimizedMin = routeInfo?.duration ? Math.round(routeInfo.duration / 60) : null;
   const savedKm = baselineKm !== null && optimizedKm !== null ? Math.max(0, baselineKm - optimizedKm) : null;
-  const savedMin = baselineMin !== null && optimizedMin !== null ? Math.max(0, baselineMin - optimizedMin) : null;
   const estimatedFuelCost = optimizedKm !== null ? (optimizedKm / effectiveAutonomy) * effectiveFuelPrice : null;
-  const routeObjectiveLabel = optimizeBy === 'duration' ? 'Menor tempo' : 'Menor distância';
-  const routeQuality = (() => {
-    if (baselineKm === null || optimizedKm === null || baselineKm <= 0) return null;
-    const reductionPercent = ((baselineKm - optimizedKm) / baselineKm) * 100;
-    if (reductionPercent >= 20) return { label: `Excelente (−${Math.round(reductionPercent)}%)`, tone: 'success' };
-    if (reductionPercent >= 10) return { label: `Muito boa (−${Math.round(reductionPercent)}%)`, tone: 'info' };
-    if (reductionPercent >= 3) return { label: `Boa (−${Math.round(reductionPercent)}%)`, tone: 'warning' };
-    return { label: 'Ordem original já eficiente', tone: 'neutral' };
-  })();
+  const routeSummaryLine = useMemo(() => {
+    if (optimizedKm === null || optimizedMin === null) return '';
+    const parts = [`${optimizedKm.toFixed(1)} km`, `${optimizedMin} min`];
+    if (savedKm !== null && savedKm >= 0.3 && baselineKm > 0) {
+      const pct = Math.round((savedKm / baselineKm) * 100);
+      parts.push(`−${savedKm.toFixed(1)} km (${pct}%)`);
+    }
+    if (estimatedFuelCost !== null) {
+      parts.push(`~R$ ${estimatedFuelCost.toFixed(2)}`);
+    }
+    return parts.join(' · ');
+  }, [optimizedKm, optimizedMin, savedKm, baselineKm, estimatedFuelCost]);
 
   const pendingMapsBlocks = useMemo(
     () => buildPendingGoogleMapsBlocks(items, { stopStatuses, dedupeByPoint: true, omitOrigin: true }),
@@ -919,29 +888,7 @@ function App() {
     navApp === 'waze' ? openSingleStopMaps() : openCurrentWaze()
   );
 
-  const saveCurrentRoute = () => {
-    if (!items.length || !routeInfo) return;
-    const now = new Date();
-    const entry = {
-      id: `route_${now.getTime()}`,
-      createdAt: now.toISOString(),
-      title: `Rota ${now.toLocaleDateString('pt-BR')} ${now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`,
-      items,
-      routeInfo,
-      roundTrip,
-      optimizeBy,
-      routeProfile,
-      startPointId,
-      deliveryCountMode,
-      stopStatuses,
-      failureReasons
-    };
-    persistHistory([entry, ...routeHistory].slice(0, 30));
-    showToast('Rota salva no histórico.', 'success');
-  };
-
   const isProcessing = status === 'geocoding' || status === 'optimizing' || status === 'uploading';
-  const currentStep = status === 'ready' ? 3 : items.length > 0 ? 2 : 1;
   const processingLabel = status === 'uploading'
     ? 'Lendo planilha'
     : status === 'geocoding'
@@ -1037,7 +984,6 @@ function App() {
     };
   }, [items]);
 
-  const activeFiltersLabel = `${deliveryCountMode === 'stops' ? 'Paradas' : 'Pacotes'} · ${routeObjectiveLabel}`;
   const headerStageLabel = status === 'ready'
     ? 'Em rota'
     : isProcessing
@@ -1050,6 +996,12 @@ function App() {
     setActiveTab(tabKey);
     if (isMobile) setMobileView('panel');
   };
+
+  const openMapFromGuide = useCallback(() => {
+    setShowMapGuideAlert(false);
+    setActiveTab('optimizer');
+    setMobileView('map');
+  }, []);
 
   return (
     <div className="app-shell">
@@ -1076,7 +1028,7 @@ function App() {
         <div className="topbar-actions">
           {!isOnline && isMobile && <span className="offline-pill">Offline</span>}
           {items.length > 0 && (
-            <Button variant="ghost" size="sm" onClick={resetWorkspace}>
+            <Button variant="outline" size="sm" onClick={resetWorkspace}>
               Nova rota
             </Button>
           )}
@@ -1125,48 +1077,8 @@ function App() {
           <div className="panel-scroll">
             {activeTab === 'optimizer' && (
               <div className="panel-stack">
-                {status !== 'ready' && (items.length > 0 || isProcessing) && (
-                  <ol className="workflow-steps no-print" aria-label="Etapas do processo">
-                    {WORKFLOW_STEPS.map(({ step, label }) => {
-                      const state = step < currentStep ? 'done' : step === currentStep ? 'active' : 'todo';
-                      const canReturnToStep1 = step === 1 && items.length > 0 && !isProcessing;
-                      return (
-                        <li key={step} className={`workflow-step workflow-step-${state}`}>
-                          {canReturnToStep1 ? (
-                            <button
-                              type="button"
-                              className="workflow-step-btn"
-                              onClick={resetWorkspace}
-                              title="Trocar planilha"
-                            >
-                              <span className="workflow-step-num tabular-nums">
-                                {state === 'done' ? <Check size={11} /> : step}
-                              </span>
-                              <span>{label}</span>
-                            </button>
-                          ) : (
-                            <div className="workflow-step-static">
-                              <span className="workflow-step-num tabular-nums">
-                                {state === 'done' ? <Check size={11} /> : step}
-                              </span>
-                              <span>{label}</span>
-                            </div>
-                          )}
-                        </li>
-                      );
-                    })}
-                  </ol>
-                )}
-
                 {status === 'idle' && items.length === 0 && (
                   <section className="animate-fade-in onboarding-stack">
-                    <div className="onboarding-head">
-                      <h1 className="onboarding-title">Envie sua planilha</h1>
-                      <p className="onboarding-subtitle">
-                        CSV ou Excel da Shopee (SPX), Mercado Livre e entregas próprias.
-                      </p>
-                    </div>
-
                     <FileUploader
                       onUpload={handleUpload}
                       onValidationError={(m) => showToast(m, 'error')}
@@ -1244,16 +1156,10 @@ function App() {
                       isLocatingGps={isLocatingGps}
                       canMapColumns={Boolean(lastUploadedFile)}
                       onOpenColumnMapper={handleOpenColumnMapper}
-                      optimizeBy={optimizeBy}
-                      onChangeOptimizeBy={setOptimizeBy}
                       roundTrip={roundTrip}
                       onChangeRoundTrip={setRoundTrip}
                       startPointId={startPointId}
                       onChangeStartPointId={setStartPointId}
-                      routeProfile={routeProfile}
-                      onChangeRouteProfile={setRouteProfile}
-                      autoReoptimize={autoReoptimize}
-                      onChangeAutoReoptimize={setAutoReoptimize}
                       deliveryCountMode={deliveryCountMode}
                       onChangeDeliveryCountMode={(val) => setDeliveryCountMode(val === 'stops' ? 'stops' : 'packages')}
                       onStartOptimization={() => startOptimization()}
@@ -1270,28 +1176,50 @@ function App() {
 
                 {status === 'ready' && routeInfo && (
                   <div className="animate-fade-in panel-stack">
+                    {isMobile && showMapGuideAlert && mobileView === 'panel' && (
+                      <div className="map-guide-alert no-print" role="alert">
+                        <div className="map-guide-alert-head">
+                          <div className="map-guide-alert-icon" aria-hidden="true">
+                            <MapIcon size={18} />
+                          </div>
+                          <div className="map-guide-alert-body">
+                            <p className="map-guide-alert-title">Rota otimizada! Clique em Mapa abaixo</p>
+                            <p className="map-guide-alert-text">
+                              Confira os pinos e o trajeto completo tocando no botão <strong>Mapa</strong> no rodapé.
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            className="map-guide-alert-close"
+                            onClick={() => setShowMapGuideAlert(false)}
+                            aria-label="Fechar alerta"
+                            title="Fechar alerta"
+                          >
+                            <X size={15} />
+                          </button>
+                        </div>
+                        <div className="map-guide-alert-footer">
+                          <Button variant="primary" size="sm" fullWidth onClick={openMapFromGuide}>
+                            <MapIcon size={15} /> Ir para o Mapa agora
+                          </Button>
+                        </div>
+                      </div>
+                    )}
                     <div className="no-print panel-stack">
                       <Suspense fallback={<div className="card processing-card"><div className="loading-spinner" /></div>}>
                         <ActiveDeliveryCard
-                          allItems={items}
                           stopStatuses={stopStatuses}
                           currentItem={currentItem}
                           currentIdx={currentIdx}
                           deliveryStats={deliveryStats}
                           deliveryProgressPercent={deliveryProgressPercent}
-                          optimizedKm={optimizedKm}
-                          optimizedMin={optimizedMin}
                           remainingKm={remainingKm}
                           remainingMin={remainingMin}
-                          routeObjectiveLabel={routeObjectiveLabel}
-                          upcomingStops={upcomingStops}
-                          isMobile={isMobile}
+                          routeSummaryLine={routeSummaryLine}
                           navApp={navApp}
-                          mapsNavMode={mapsNavMode}
                           confirmMode={confirmMode}
                           deliveryCountMode={deliveryCountMode}
                           currentStopInfo={currentStopInfo}
-                          currentStopProgress={currentStopProgress}
                           currentStopItems={currentStopItems}
                           canUndo={canUndo}
                           isLocatingGps={isLocatingGps}
@@ -1301,112 +1229,64 @@ function App() {
                           onMarkItemByIdDone={handleMarkItemByIdDone}
                           onRequestItemByIdFail={handleRequestItemByIdFail}
                           onMarkStopDone={(itemIds) => markStopByItemIds(itemIds, 'done')}
-                          onRequestStopFail={requestFailStop}
                           onSkipToEnd={handleSkipToEnd}
                           onPostponeStop={handlePostponeStop}
-                          onMakeStopNext={handleMakeStopNext}
                           onSnapStopToGps={handleSnapStopToCurrentGps}
                           onCopyText={handleCopyText}
-                          onOpenDriverMode={() => { setOperationMode(true); setMobileView('map'); }}
                           onOpenNavigation={openPreferredNavigation}
                           onOpenAlternativeNav={openAlternativeNavigation}
-                          onOpenSingleStopMaps={openSingleStopMaps}
-                          onOpenBlockMaps={openCurrentNavigation}
-                          pendingMapsBlocks={pendingMapsBlocks}
-                          onOpenMapBlock={(url) => window.open(url, '_blank', 'noopener,noreferrer')}
-                          onOpenStopList={() => { setShowMoreTools(true); setShowStopList(true); }}
                           onExportExcel={handleExportDiagnosticExcel}
-                          onSaveHistory={saveCurrentRoute}
                           onResetWorkspace={resetWorkspace}
                         />
                       </Suspense>
 
-                      <button
-                        type="button"
-                        className="disclosure-card-btn"
-                        onClick={() => setShowMoreTools((v) => !v)}
-                        aria-expanded={showMoreTools}
-                      >
-                        <span>Ferramentas e lista</span>
-                        {showMoreTools ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
-                      </button>
+                      <div className="ready-tools-row">
+                        <Button
+                          variant={showStopList ? 'primary' : 'outline'}
+                          size="sm"
+                          fullWidth
+                          onClick={() => setShowStopList((v) => !v)}
+                        >
+                          <List size={14} />
+                          {showStopList ? 'Ocultar lista' : `Lista (${routeCount})`}
+                        </Button>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          fullWidth
+                          onClick={handleReoptimizeFromGps}
+                          disabled={isLocatingGps || deliveryStats.pending < 2}
+                        >
+                          <Crosshair size={14} />
+                          {isLocatingGps ? 'GPS...' : 'Reotimizar'}
+                        </Button>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setStatus('idle')}
+                          title="Ajustar configurações da rota"
+                          aria-label="Ajustar configurações da rota"
+                        >
+                          <RefreshCw size={14} />
+                        </Button>
+                      </div>
                     </div>
 
-                    {showMoreTools && (
-                      <div className="panel-stack">
-                        <div className="card tools-card no-print">
-                          <Button
-                            variant={showStopList ? 'primary' : 'outline'}
-                            size="sm"
-                            fullWidth
-                            onClick={() => setShowStopList((v) => !v)}
-                          >
-                            <List size={14} />
-                            {showStopList ? 'Ocultar lista de paradas' : 'Ver lista de paradas'}
-                          </Button>
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            fullWidth
-                            onClick={handleReoptimizeFromGps}
-                            disabled={isLocatingGps || deliveryStats.pending < 2}
-                          >
-                            <Crosshair size={14} />
-                            {isLocatingGps ? 'Buscando GPS...' : 'Reotimizar do meu GPS'}
-                          </Button>
-                          <div className="field-grid-2">
-                            <Button variant="ghost" size="sm" fullWidth onClick={() => setStatus('idle')}>
-                              <RefreshCw size={14} /> Ajustar rota
-                            </Button>
-                            <Button variant="ghost" size="sm" fullWidth onClick={saveCurrentRoute}>
-                              <Bookmark size={14} /> Salvar histórico
-                            </Button>
-                          </div>
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            fullWidth
-                            onClick={() => setShowRouteSummary((v) => !v)}
-                          >
-                            <BarChart2 size={14} />
-                            {showRouteSummary ? 'Ocultar economia' : 'Ver economia'}
-                          </Button>
-                        </div>
-
-                        {showRouteSummary && (
-                          <Suspense fallback={null}>
-                            <RouteSummaryCard
-                              optimizedKm={optimizedKm}
-                              optimizedMin={optimizedMin}
-                              baselineKm={baselineKm}
-                              baselineMin={baselineMin}
-                              savedKm={savedKm}
-                              savedMin={savedMin}
-                              estimatedFuelCost={estimatedFuelCost}
-                              routeQuality={routeQuality}
-                            />
-                          </Suspense>
-                        )}
-
-                        {showStopList && (
-                          <Suspense fallback={<div className="card processing-card"><div className="loading-spinner" /></div>}>
-                            <RouteDetails
-                              items={items}
-                              unresolvedItems={geocodeIssues}
-                              stopStatuses={stopStatuses}
-                              failureReasons={failureReasons}
-                              nextStopIndex={currentIdx}
-                              deliveryCountMode={deliveryCountMode}
-                              onActionFeedback={showToast}
-                              onMarkDone={(idx) => markStatus(idx, 'done')}
-                              onMarkFailed={requestFailItem}
-                              onMakeStopNext={handleMakeStopNext}
-                              onNavigateStop={openNavigationForItem}
-                              onCopyAddress={(address) => handleCopyText(address, 'Endereço copiado.')}
-                            />
-                          </Suspense>
-                        )}
-                      </div>
+                    {showStopList && (
+                      <Suspense fallback={<div className="card processing-card"><div className="loading-spinner" /></div>}>
+                        <RouteDetails
+                          items={items}
+                          unresolvedItems={geocodeIssues}
+                          stopStatuses={stopStatuses}
+                          failureReasons={failureReasons}
+                          nextStopIndex={currentIdx}
+                          deliveryCountMode={deliveryCountMode}
+                          onActionFeedback={showToast}
+                          onMarkDone={(idx) => markStatus(idx, 'done')}
+                          onMakeStopNext={handleMakeStopNext}
+                          onNavigateStop={openNavigationForItem}
+                        />
+                      </Suspense>
                     )}
                   </div>
                 )}
@@ -1434,9 +1314,6 @@ function App() {
                   isDarkMode={isDarkMode}
                   onInstallApp={handleInstallApp}
                   isAppInstalled={isAppInstalled}
-                  geocodeMode={geocodeMode}
-                  onChangeGeocodeMode={(value) => setGeocodeMode(value === 'accurate' ? 'accurate' : 'fast')}
-                  geocodeMetrics={geocodeMetrics}
                   onClearGeocodeCache={() => {
                     clearGeocodeCache();
                     showToast('Cache local de endereços limpo.', 'success');
@@ -1469,11 +1346,11 @@ function App() {
                 nextStopIndex={currentIdx}
                 focusStop={currentItem}
                 isRouteActive={status === 'ready'}
-                hasBottomOverlay={isMobile && status === 'ready' && (operationMode || mobileView === 'map')}
+                hasBottomOverlay={isMobile && status === 'ready' && mobileView === 'map'}
                 deliveryCountMode={deliveryCountMode}
                 isVisible={!(isMobile && mobileView === 'panel')}
                 isDarkMode={isDarkMode}
-                onUpdateCoords={!operationMode ? handleUpdateStopCoords : undefined}
+                onUpdateCoords={handleUpdateStopCoords}
                 onNavigateStop={openNavigationForItem}
                 onMakeStopNext={handleMakeStopNext}
                 onMarkDone={(idx) => markStatus(idx, 'done')}
@@ -1485,12 +1362,14 @@ function App() {
             </Suspense>
           )}
 
-          {isMobile && !operationMode && mobileView === 'map' && status === 'ready' && currentItem && (
+          {isMobile && mobileView === 'map' && status === 'ready' && (
             <Suspense fallback={null}>
               <MobileMapHud
                 currentItem={currentItem}
                 currentIdx={currentIdx}
+                deliveryStats={deliveryStats}
                 stopStatuses={stopStatuses}
+                onResetWorkspace={resetWorkspace}
                 navApp={navApp}
                 confirmMode={confirmMode}
                 deliveryCountMode={deliveryCountMode}
@@ -1515,48 +1394,10 @@ function App() {
               />
             </Suspense>
           )}
-
-          {isMobile && operationMode && status === 'ready' && (
-            <Suspense fallback={null}>
-              <DriverModeOverlay
-                activeFiltersLabel={activeFiltersLabel}
-                driverDetailMode={driverDetailMode}
-                onToggleDetailMode={() => setDriverDetailMode((mode) => (mode === 'detailed' ? 'compact' : 'detailed'))}
-                onClose={() => setOperationMode(false)}
-                currentItem={currentItem}
-                currentIdx={currentIdx}
-                stopStatuses={stopStatuses}
-                canSkip={canSkipCurrent}
-                canUndo={canUndo}
-                wakeLockActive={wakeLockActive}
-                isLocatingGps={isLocatingGps}
-                navApp={navApp}
-                confirmMode={confirmMode}
-                deliveryCountMode={deliveryCountMode}
-                deliveryStats={deliveryStats}
-                deliveryProgressPercent={deliveryProgressPercent}
-                currentStopInfo={currentStopInfo}
-                currentStopProgress={currentStopProgress}
-                currentStopItems={currentStopItems}
-                onUndo={handleUndoLastAction}
-                onMarkDone={(idx) => markStatus(idx, 'done')}
-                onRequestFail={requestFailItem}
-                onMarkItemByIdDone={handleMarkItemByIdDone}
-                onRequestItemByIdFail={handleRequestItemByIdFail}
-                onPostponeStop={handlePostponeStop}
-                onSkipToEnd={handleSkipToEnd}
-                onOpenNavigation={openPreferredNavigation}
-                onMarkStopDone={(itemIds) => markStopByItemIds(itemIds, 'done')}
-                onRequestStopFail={requestFailStop}
-                onSnapStopToGps={handleSnapStopToCurrentGps}
-                onCopyText={handleCopyText}
-              />
-            </Suspense>
-          )}
         </div>
       </main>
 
-      {isMobile && !operationMode && (items.length > 0 || isProcessing || activeTab !== 'optimizer') && (
+      {isMobile && (items.length > 0 || isProcessing || activeTab !== 'optimizer') && (
         <nav className="mobile-bottom-bar no-print" aria-label="Navegação móvel">
           <button
             type="button"
@@ -1566,23 +1407,46 @@ function App() {
             <LayoutGrid size={18} />
             <span>Painel</span>
           </button>
-          <button
-            type="button"
-            className={`mobile-nav-btn ${mobileView === 'map' ? 'mobile-nav-btn-active' : ''}`}
-            onClick={() => setMobileView('map')}
-          >
-            <MapIcon size={18} />
-            <span>Mapa</span>
-          </button>
-          <button
-            type="button"
-            className="mobile-nav-cta"
-            onClick={() => (currentItem ? openPreferredNavigation() : startOptimization())}
-            disabled={!currentItem && (status !== 'idle' || items.length === 0)}
-          >
-            {status === 'ready' ? <Navigation size={16} /> : <Play size={16} />}
-            <span>{status === 'ready' ? 'Navegar' : 'Otimizar'}</span>
-          </button>
+          <div className="mobile-nav-slot">
+            {showMapGuideAlert && mobileView === 'panel' && status === 'ready' && (
+              <div className="mobile-map-callout" role="alert">
+                <button
+                  type="button"
+                  className="mobile-map-callout-trigger"
+                  onClick={openMapFromGuide}
+                >
+                  <span className="mobile-map-callout-dot" aria-hidden="true" />
+                  <span>Veja no <strong>Mapa</strong></span>
+                  <ArrowDown size={14} className="mobile-map-callout-arrow" aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  className="mobile-map-callout-dismiss"
+                  onClick={() => setShowMapGuideAlert(false)}
+                  aria-label="Dispensar alerta do mapa"
+                >
+                  <X size={12} />
+                </button>
+              </div>
+            )}
+            <button
+              type="button"
+              className={[
+                'mobile-nav-btn',
+                mobileView === 'map' ? 'mobile-nav-btn-active' : '',
+                showMapGuideAlert && mobileView === 'panel' && status === 'ready' ? 'mobile-nav-btn-alert' : ''
+              ].filter(Boolean).join(' ')}
+              onClick={openMapFromGuide}
+            >
+              <span className="mobile-nav-icon-wrap">
+                <MapIcon size={18} />
+                {showMapGuideAlert && mobileView === 'panel' && status === 'ready' && (
+                  <span className="mobile-nav-alert-badge" aria-hidden="true" />
+                )}
+              </span>
+              <span>Mapa</span>
+            </button>
+          </div>
         </nav>
       )}
 
@@ -1623,7 +1487,16 @@ function App() {
       )}
 
       {toast && (
-        <div className={`app-toast app-toast-${toast.type} no-print`} role="status" aria-live="polite">
+        <div
+          className={[
+            'app-toast',
+            `app-toast-${toast.type}`,
+            'no-print',
+            isMobile && showMapGuideAlert && mobileView === 'panel' ? 'app-toast-above-callout' : ''
+          ].filter(Boolean).join(' ')}
+          role="status"
+          aria-live="polite"
+        >
           <span>{toast.message}</span>
           {toast.canUndo && (
             <button type="button" className="toast-undo-btn" onClick={handleUndoLastAction}>

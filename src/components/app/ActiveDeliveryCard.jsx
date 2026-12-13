@@ -1,89 +1,12 @@
-import React, { useRef, useState } from 'react';
+import React, { useState } from 'react';
 import {
-    Check, CheckCircle2, ChevronDown, ChevronUp, ChevronsRight,
-    Copy, Crosshair, Download, Maximize2, MoreHorizontal, Navigation,
+    Check, CheckCircle2, ChevronDown, ChevronUp,
+    Copy, Crosshair, Download, MoreHorizontal, Navigation,
     RotateCcw, SkipForward, X
 } from 'lucide-react';
 import Button from '../ui/Button';
-
-const SwipeConfirmButton = ({ onConfirm, label = 'Deslize para entregar', confirmedLabel = 'Entregue!' }) => {
-    const trackRef = useRef(null);
-    const draggingRef = useRef(false);
-    const startXRef = useRef(0);
-    const maxOffsetRef = useRef(0);
-    const [offset, setOffset] = useState(0);
-    const [isDragging, setIsDragging] = useState(false);
-    const [confirmed, setConfirmed] = useState(false);
-
-    const handlePointerDown = (e) => {
-        if (confirmed || !trackRef.current) return;
-        const rect = trackRef.current.getBoundingClientRect();
-        maxOffsetRef.current = Math.max(0, rect.width - 52);
-        startXRef.current = e.clientX;
-        draggingRef.current = true;
-        setIsDragging(true);
-        try {
-            e.currentTarget.setPointerCapture(e.pointerId);
-        } catch {
-            // noop
-        }
-    };
-
-    const handlePointerMove = (e) => {
-        if (!draggingRef.current || confirmed) return;
-        const dx = Math.max(0, Math.min(maxOffsetRef.current, e.clientX - startXRef.current));
-        setOffset(dx);
-    };
-
-    const finishDrag = () => {
-        if (!draggingRef.current) return;
-        draggingRef.current = false;
-        setIsDragging(false);
-        const max = maxOffsetRef.current;
-        if (max > 0 && offset >= max * 0.72) {
-            setOffset(max);
-            setConfirmed(true);
-            setTimeout(() => {
-                onConfirm?.();
-            }, 180);
-        } else {
-            setOffset(0);
-        }
-    };
-
-    const progress = maxOffsetRef.current > 0 ? Math.min(1, offset / maxOffsetRef.current) : 0;
-
-    return (
-        <div
-            ref={trackRef}
-            className={`swipe-track ${confirmed ? 'swipe-track-confirmed' : ''}`}
-            role="button"
-            tabIndex={0}
-            aria-label={label}
-            onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    onConfirm?.();
-                }
-            }}
-        >
-            <div className="swipe-fill" style={{ width: `${Math.round(progress * 100)}%` }} />
-            <span className="swipe-label" style={{ opacity: confirmed ? 1 : Math.max(0.25, 1 - progress * 1.1) }}>
-                {confirmed ? confirmedLabel : label}
-            </span>
-            <div
-                className={`swipe-thumb ${isDragging ? 'swipe-thumb-dragging' : ''}`}
-                style={{ transform: `translateX(${offset}px)` }}
-                onPointerDown={handlePointerDown}
-                onPointerMove={handlePointerMove}
-                onPointerUp={finishDrag}
-                onPointerCancel={finishDrag}
-            >
-                {confirmed ? <Check size={20} strokeWidth={3} /> : <ChevronsRight size={20} />}
-            </div>
-        </div>
-    );
-};
+import SwipeConfirmButton from '../ui/SwipeConfirmButton';
+import StopPackagesPreview from './StopPackagesPreview';
 
 const ActiveDeliveryCard = ({
     currentItem,
@@ -93,7 +16,7 @@ const ActiveDeliveryCard = ({
     deliveryProgressPercent,
     remainingKm,
     remainingMin,
-    isMobile,
+    routeSummaryLine,
     navApp = 'maps',
     confirmMode = 'swipe',
     deliveryCountMode,
@@ -111,7 +34,6 @@ const ActiveDeliveryCard = ({
     onPostponeStop,
     onSnapStopToGps,
     onCopyText,
-    onOpenDriverMode,
     onOpenNavigation,
     onOpenAlternativeNav,
     onExportExcel,
@@ -174,6 +96,12 @@ const ActiveDeliveryCard = ({
                 <div className="progress-fill progress-fill-success" style={{ width: `${deliveryProgressPercent}%` }} />
             </div>
 
+            {routeSummaryLine && (
+                <p className="clean-muted tabular-nums" style={{ fontSize: '0.75rem' }}>
+                    {routeSummaryLine}
+                </p>
+            )}
+
             {(currentItem.trackingCode || currentItem.geocodeMeta?.approximate) && (
                 <div className="meta-chip-row">
                     {currentItem.trackingCode && (
@@ -218,45 +146,12 @@ const ActiveDeliveryCard = ({
                             </button>
                         )}
                     </div>
-                    <div className="stop-packages-list">
-                        {currentStopItems.map((pkg) => {
-                            const st = stopStatuses[String(pkg.id)] || 'pending';
-                            const isResolved = st === 'done' || st === 'failed';
-                            return (
-                                <div key={pkg.id} className={`stop-package-row ${isResolved ? 'stop-package-row-resolved' : ''}`}>
-                                    <span className="stop-package-code tabular-nums">
-                                        {pkg.trackingCode || pkg.recipientName || 'Pacote'}
-                                    </span>
-                                    <div className="stop-package-actions">
-                                        {st === 'pending' ? (
-                                            <>
-                                                <button
-                                                    type="button"
-                                                    className="mini-action-btn mini-action-done"
-                                                    onClick={() => onMarkItemByIdDone?.(pkg.id)}
-                                                    aria-label="Entregue"
-                                                >
-                                                    <Check size={13} />
-                                                </button>
-                                                <button
-                                                    type="button"
-                                                    className="mini-action-btn mini-action-fail"
-                                                    onClick={() => onRequestItemByIdFail?.(pkg.id)}
-                                                    aria-label="Falha"
-                                                >
-                                                    <X size={13} />
-                                                </button>
-                                            </>
-                                        ) : (
-                                            <span className={`mini-status-pill ${st === 'done' ? 'mini-status-done' : 'mini-status-fail'}`}>
-                                                {st === 'done' ? 'Entregue' : 'Falha'}
-                                            </span>
-                                        )}
-                                    </div>
-                                </div>
-                            );
-                        })}
-                    </div>
+                    <StopPackagesPreview
+                        items={currentStopItems}
+                        stopStatuses={stopStatuses}
+                        onMarkItemDone={onMarkItemByIdDone}
+                        onRequestItemFail={onRequestItemByIdFail}
+                    />
                 </div>
             )}
 
@@ -280,22 +175,16 @@ const ActiveDeliveryCard = ({
 
                 <div className="delivery-footer-row">
                     <Button
-                        variant="ghost"
+                        variant="danger-soft"
                         size="sm"
-                        className="btn-text-danger"
                         onClick={() => onRequestFail(currentIdx)}
                     >
                         <X size={15} /> Não entregue
                     </Button>
 
                     <div className="delivery-footer-more">
-                        {isMobile && (
-                            <Button variant="ghost" size="sm" onClick={onOpenDriverMode}>
-                                <Maximize2 size={14} /> Mapa
-                            </Button>
-                        )}
                         <Button
-                            variant="ghost"
+                            variant={showMoreActions ? 'primary' : 'outline'}
                             size="sm"
                             onClick={() => setShowMoreActions((prev) => !prev)}
                             aria-expanded={showMoreActions}

@@ -39,7 +39,7 @@ const HistoryPanel = ({ routeHistory, onClear, onDeleteEntry, onLoad }) => {
                     <Clock size={26} aria-hidden="true" />
                     <p className="empty-inline-title">Nenhuma rota salva</p>
                     <p className="clean-muted">
-                        Depois de otimizar, salve a rota em Ferramentas para consultá-la aqui.
+                        Suas rotas otimizadas aparecem aqui automaticamente.
                     </p>
                 </div>
             ) : (

@@ -4,8 +4,6 @@ import {
     Download,
     ExternalLink,
     Check,
-    X,
-    Copy,
     Search,
     Share2,
     Printer,
@@ -36,10 +34,8 @@ const RouteDetails = ({
     nextStopIndex = -1,
     deliveryCountMode = 'packages',
     onMarkDone,
-    onMarkFailed,
     onMakeStopNext,
     onNavigateStop,
-    onCopyAddress,
     onActionFeedback
 }) => {
     const [searchTerm, setSearchTerm] = useState('');
@@ -222,14 +218,14 @@ const RouteDetails = ({
                     actions={(
                         <div className="route-header-actions">
                             <Button
-                                variant={loadingOrder ? 'primary' : 'ghost'}
+                                variant={loadingOrder ? 'primary' : 'outline'}
                                 size="sm"
                                 onClick={() => setLoadingOrder((prev) => !prev)}
                                 title="Inverter lista para carregar o veículo"
                             >
                                 <ArrowUpDown size={14} /> {loadingOrder ? 'Carregando' : 'Carregar'}
                             </Button>
-                            <Button variant="ghost" size="sm" onClick={exportCSV} title="Baixar CSV" aria-label="Baixar CSV">
+                            <Button variant="outline" size="sm" onClick={exportCSV} title="Baixar CSV" aria-label="Baixar CSV">
                                 <Download size={14} /> CSV
                             </Button>
                         </div>
@@ -377,7 +373,7 @@ const RouteDetails = ({
                                             </div>
                                         </div>
                                         {idx > 0 && (
-                                            <div className="route-stop-actions route-stop-actions-5">
+                                            <div className="route-stop-actions">
                                                 {onNavigateStop && (
                                                     <button
                                                         type="button"
@@ -403,17 +399,7 @@ const RouteDetails = ({
                                                     className={`mini-action-btn mini-action-success ${itemStatus === 'done' ? 'mini-action-success-active' : ''}`}
                                                     onClick={() => onMarkDone?.(idx)}
                                                 >
-                                                    <Check size={13} /> Concluir
-                                                </button>
-                                                <button
-                                                    type="button"
-                                                    className={`mini-action-btn mini-action-danger ${itemStatus === 'failed' ? 'mini-action-danger-active' : ''}`}
-                                                    onClick={() => onMarkFailed?.(idx)}
-                                                >
-                                                    <X size={13} /> Falha
-                                                </button>
-                                                <button type="button" className="mini-action-btn" onClick={() => onCopyAddress?.(item.address)}>
-                                                    <Copy size={13} /> Copiar
+                                                    <Check size={13} /> {itemStatus === 'done' ? 'Entregue' : 'Concluir'}
                                                 </button>
                                             </div>
                                         )}
@@ -446,69 +432,72 @@ const RouteDetails = ({
             </Card>
 
             <Card className="no-print">
-                <SectionHeader
-                    title="Navegação e exportação"
-                    subtitle="Envie a próxima parada ou abra a rota dividida em blocos."
-                />
-                <div className="field-grid-2">
-                    <Button variant="primary" size="sm" fullWidth onClick={openNextStopGoogleMaps} disabled={!hasPendingStop}>
-                        <Navigation size={14} /> Maps (próxima)
-                    </Button>
-                    <Button variant="outline" size="sm" fullWidth onClick={openNextStopWaze} disabled={!hasPendingStop}>
-                        <Navigation size={14} /> Waze (próxima)
-                    </Button>
-                </div>
-
-                {hasRouteToOpen && (
-                    <div className="maps-blocks-wrap">
-                        <div className="maps-blocks-head">
-                            <span className="settings-group-label">Blocos no Google Maps</span>
-                            <button
-                                type="button"
-                                className="chip-btn"
-                                onClick={() => setBlocksOnlyPending((prev) => !prev)}
-                            >
-                                {blocksOnlyPending ? 'Mostrando pendentes' : 'Mostrando todos'}
-                            </button>
+                <details>
+                    <summary className="disclosure-row" style={{ border: 'none', background: 'transparent', padding: '0.2rem 0' }}>
+                        <span>Exportar e blocos do Maps</span>
+                    </summary>
+                    <div style={{ marginTop: '0.75rem' }}>
+                        <div className="field-grid-2">
+                            <Button variant="primary" size="sm" fullWidth onClick={openNextStopGoogleMaps} disabled={!hasPendingStop}>
+                                <Navigation size={14} /> Maps (próxima)
+                            </Button>
+                            <Button variant="outline" size="sm" fullWidth onClick={openNextStopWaze} disabled={!hasPendingStop}>
+                                <Navigation size={14} /> Waze (próxima)
+                            </Button>
                         </div>
-                        {mapsBlocks.length === 0 ? (
-                            <p className="clean-muted">Nenhuma entrega pendente para montar bloco.</p>
-                        ) : (
-                            <div className="maps-blocks-grid">
-                                {mapsBlocks.map((block) => (
-                                    <Button
-                                        key={`maps-block-${block.index}`}
-                                        variant="outline"
-                                        size="sm"
-                                        className="maps-block-btn tabular-nums"
-                                        onClick={() => openUrl(block.url)}
+
+                        {hasRouteToOpen && (
+                            <div className="maps-blocks-wrap">
+                                <div className="maps-blocks-head">
+                                    <span className="settings-group-label">Blocos no Google Maps</span>
+                                    <button
+                                        type="button"
+                                        className="chip-btn"
+                                        onClick={() => setBlocksOnlyPending((prev) => !prev)}
                                     >
-                                        <ExternalLink size={12} /> Bloco {block.index} ({block.fromOrder}–{block.toOrder})
-                                    </Button>
-                                ))}
+                                        {blocksOnlyPending ? 'Mostrando pendentes' : 'Mostrando todos'}
+                                    </button>
+                                </div>
+                                {mapsBlocks.length === 0 ? (
+                                    <p className="clean-muted">Nenhuma entrega pendente para montar bloco.</p>
+                                ) : (
+                                    <div className="maps-blocks-grid">
+                                        {mapsBlocks.map((block) => (
+                                            <Button
+                                                key={`maps-block-${block.index}`}
+                                                variant="outline"
+                                                size="sm"
+                                                className="maps-block-btn tabular-nums"
+                                                onClick={() => openUrl(block.url)}
+                                            >
+                                                <ExternalLink size={12} /> Bloco {block.index} ({block.fromOrder}–{block.toOrder})
+                                            </Button>
+                                        ))}
+                                    </div>
+                                )}
                             </div>
                         )}
-                    </div>
-                )}
 
-                <div className="export-action-row">
-                    <Button variant="outline" size="sm" fullWidth onClick={shareWhatsApp} disabled={!hasRouteToOpen}>
-                        <Share2 size={14} /> WhatsApp
-                    </Button>
-                    <Button variant="outline" size="sm" fullWidth onClick={handleExportExcel} disabled={routeItems.length === 0}>
-                        <Download size={14} /> Excel (.xlsx)
-                    </Button>
-                </div>
-                <Button
-                    variant="ghost"
-                    size="sm"
-                    fullWidth
-                    onClick={() => window.print()}
-                    disabled={routeItems.length === 0}
-                    style={{ marginTop: '0.35rem' }}
-                >
-                    <Printer size={14} /> Imprimir lista operacional
-                </Button>
+                        <div className="export-action-row">
+                            <Button variant="outline" size="sm" fullWidth onClick={shareWhatsApp} disabled={!hasRouteToOpen}>
+                                <Share2 size={14} /> WhatsApp
+                            </Button>
+                            <Button variant="outline" size="sm" fullWidth onClick={handleExportExcel} disabled={routeItems.length === 0}>
+                                <Download size={14} /> Excel (.xlsx)
+                            </Button>
+                        </div>
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            fullWidth
+                            onClick={() => window.print()}
+                            disabled={routeItems.length === 0}
+                            style={{ marginTop: '0.45rem' }}
+                        >
+                            <Printer size={14} /> Imprimir lista operacional
+                        </Button>
+                    </div>
+                </details>
             </Card>
         </div>
     );

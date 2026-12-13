@@ -4,6 +4,7 @@ const VARIANT_MAP = {
     primary: 'btn-primary',
     p: 'btn-primary',
     success: 'btn-success',
+    'success-soft': 'btn-success-soft',
     outline: 'btn-outline',
     o: 'btn-outline',
     danger: 'btn-danger',
