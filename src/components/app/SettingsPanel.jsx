@@ -69,25 +69,25 @@ const SettingsPanel = ({
                         <div className="segmented-control" role="group" aria-label="Modo de confirmação da entrega">
                             <button
                                 type="button"
+                                className={`segmented-btn ${confirmMode === 'tap' ? 'segmented-btn-active' : ''}`}
+                                onClick={() => onChangeConfirmMode?.('tap')}
+                                aria-pressed={confirmMode === 'tap'}
+                            >
+                                <Hand size={14} aria-hidden="true" /> Botão
+                            </button>
+                            <button
+                                type="button"
                                 className={`segmented-btn ${confirmMode === 'swipe' ? 'segmented-btn-active' : ''}`}
                                 onClick={() => onChangeConfirmMode?.('swipe')}
                                 aria-pressed={confirmMode === 'swipe'}
                             >
                                 Deslizar
                             </button>
-                            <button
-                                type="button"
-                                className={`segmented-btn ${confirmMode === 'tap' ? 'segmented-btn-active' : ''}`}
-                                onClick={() => onChangeConfirmMode?.('tap')}
-                                aria-pressed={confirmMode === 'tap'}
-                            >
-                                <Hand size={14} aria-hidden="true" /> 1 toque
-                            </button>
                         </div>
                         <span className="field-hint">
-                            {confirmMode === 'swipe'
-                                ? 'Deslizar evita cliques sem querer no bolso.'
-                                : 'Confirma a entrega imediatamente com um toque.'}
+                            {confirmMode === 'tap'
+                                ? 'Toque direto nos botões Entregue ou Não entregue.'
+                                : 'Arraste o botão para confirmar e evitar toques acidentais.'}
                         </span>
                     </div>
 

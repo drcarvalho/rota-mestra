@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo, useRef, useCallback, Suspense, laz
 import {
   RefreshCw, Crosshair, Map as MapIcon,
   Truck, LayoutGrid, Settings as SettingsIcon, History,
-  Sun, Moon, RotateCcw, ArrowDown, X,
+  Sun, Moon, RotateCcw, ArrowDown, X, Check,
   ChevronRight, List, Clock, Search, Plus
 } from 'lucide-react';
 
@@ -46,6 +46,7 @@ const MobileMapHud = lazy(() => import('./components/app/MobileMapHud'));
 const PackageFinderModal = lazy(() => import('./components/app/PackageFinderModal'));
 const AddStopModal = lazy(() => import('./components/app/AddStopModal'));
 const InstallShortcutBanner = lazy(() => import('./components/app/InstallShortcutBanner'));
+const RouteOptionsModal = lazy(() => import('./components/app/RouteOptionsModal'));
 
 const WORKSPACE_KEY = 'rota_mestra_v4_elite';
 const HISTORY_KEY = 'rota_mestra_v4_history';
@@ -163,7 +164,7 @@ function App() {
   const [showPackageFinder, setShowPackageFinder] = useState(false);
   const [showAddStopModal, setShowAddStopModal] = useState(false);
   const [isAddingStop, setIsAddingStop] = useState(false);
-  const [showAdvancedConfig, setShowAdvancedConfig] = useState(false);
+  const [showRouteOptions, setShowRouteOptions] = useState(false);
   const [deliveryCountMode, setDeliveryCountMode] = useState('stops');
   const [autoReoptimize] = useState(true);
   const [geocodeMode] = useState(() => {
@@ -194,11 +195,11 @@ function App() {
     }
   });
   const [confirmMode, setConfirmMode] = useState(() => {
-    if (typeof window === 'undefined') return 'swipe';
+    if (typeof window === 'undefined') return 'tap';
     try {
-      return localStorage.getItem(CONFIRM_MODE_KEY) === 'tap' ? 'tap' : 'swipe';
+      return localStorage.getItem(CONFIRM_MODE_KEY) === 'swipe' ? 'swipe' : 'tap';
     } catch {
-      return 'swipe';
+      return 'tap';
     }
   });
   const [keepScreenAwake, setKeepScreenAwake] = useState(() => {
@@ -365,7 +366,7 @@ function App() {
     setShowStopList(false);
     setShowPackageFinder(false);
     setShowAddStopModal(false);
-    setShowAdvancedConfig(false);
+    setShowRouteOptions(false);
     setShowMapGuideAlert(false);
     setMobileView('panel');
     try {
@@ -444,7 +445,7 @@ function App() {
     setShowStopList(false);
     setShowPackageFinder(false);
     setShowAddStopModal(false);
-    setShowAdvancedConfig(false);
+    setShowRouteOptions(false);
     setShowMapGuideAlert(false);
     setActiveTab('optimizer');
     if (isMobile) setMobileView(entry.routeInfo ? 'map' : 'panel');
@@ -465,7 +466,7 @@ function App() {
     setShowStopList(false);
     setShowPackageFinder(false);
     setShowAddStopModal(false);
-    setShowAdvancedConfig(false);
+    setShowRouteOptions(false);
     setShowMapGuideAlert(false);
     setActiveTab('optimizer');
     setMobileView('panel');
@@ -813,7 +814,7 @@ function App() {
       setRouteInfo(res);
       resetExecutionState(initialStatuses);
       setShowStopList(false);
-      setShowAdvancedConfig(false);
+      setShowRouteOptions(false);
       setStatus('ready');
       if (isMobile) {
         setMobileView('panel');
@@ -1216,15 +1217,32 @@ function App() {
           <div className="panel-scroll">
             {activeTab === 'optimizer' && (
               <div className="panel-stack">
+                {(() => {
+                  const guideStep = status === 'ready' ? (currentItem ? 3 : 4) : (items.length > 0 || isProcessing) ? 2 : 1;
+                  const steps = [
+                    { num: 1, label: 'Planilha' },
+                    { num: 2, label: 'Otimizar' },
+                    { num: 3, label: 'Entregar' }
+                  ];
+                  return (
+                    <ol className="step-guide-bar no-print" aria-label="Progresso da rota">
+                      {steps.map(({ num, label }) => {
+                        const state = num < guideStep ? 'done' : num === guideStep ? 'active' : 'todo';
+                        return (
+                          <li key={num} className={`step-guide-item step-guide-${state}`}>
+                            <span className="step-guide-dot tabular-nums" aria-hidden="true">
+                              {state === 'done' ? <Check size={11} strokeWidth={2.8} /> : num}
+                            </span>
+                            <span>{label}</span>
+                          </li>
+                        );
+                      })}
+                    </ol>
+                  );
+                })()}
+
                 {status === 'idle' && items.length === 0 && (
                   <section className="animate-fade-in onboarding-stack">
-                    <div className="onboarding-head">
-                      <h1 className="onboarding-title">Sua rota pronta em segundos</h1>
-                      <p className="onboarding-subtitle">
-                        Envie a planilha de entregas e o RotaBoa organiza a melhor ordem para você dirigir menos.
-                      </p>
-                    </div>
-
                     <FileUploader
                       onUpload={handleUpload}
                       onValidationError={(m) => showToast(m, 'error')}
@@ -1292,19 +1310,13 @@ function App() {
                       routeCountLabel={routeCountLabel}
                       importStats={importStats}
                       detectedCity={detectedCity}
-                      showAdvancedConfig={showAdvancedConfig}
-                      onToggleAdvancedConfig={() => setShowAdvancedConfig((v) => !v)}
                       onResetWorkspace={resetWorkspace}
                       onUseGpsStart={handleUseGpsStart}
                       isLocatingGps={isLocatingGps}
-                      canMapColumns={Boolean(lastUploadedFile)}
-                      onOpenColumnMapper={handleOpenColumnMapper}
                       roundTrip={roundTrip}
-                      onChangeRoundTrip={setRoundTrip}
                       startPointId={startPointId}
-                      onChangeStartPointId={setStartPointId}
                       deliveryCountMode={deliveryCountMode}
-                      onChangeDeliveryCountMode={(val) => setDeliveryCountMode(val === 'stops' ? 'stops' : 'packages')}
+                      onOpenOptions={() => setShowRouteOptions(true)}
                       onStartOptimization={() => startOptimization()}
                       geocodeIssues={geocodeIssues}
                       geocodeIssueEdits={geocodeIssueEdits}
@@ -1685,6 +1697,28 @@ function App() {
             isSubmitting={isAddingStop}
             onAddStop={handleAddManualStop}
             onClose={() => setShowAddStopModal(false)}
+          />
+        </Suspense>
+      )}
+
+      {showRouteOptions && (
+        <Suspense fallback={null}>
+          <RouteOptionsModal
+            isOpen={showRouteOptions}
+            items={items}
+            hasGpsOrigin={items.some((item) => String(item.id) === 'gps-origin')}
+            isLocatingGps={isLocatingGps}
+            onUseGpsStart={handleUseGpsStart}
+            deliveryCountMode={deliveryCountMode}
+            onChangeDeliveryCountMode={(val) => setDeliveryCountMode(val === 'stops' ? 'stops' : 'packages')}
+            roundTrip={roundTrip}
+            onChangeRoundTrip={setRoundTrip}
+            startPointId={startPointId}
+            onChangeStartPointId={setStartPointId}
+            canMapColumns={Boolean(lastUploadedFile)}
+            onOpenColumnMapper={handleOpenColumnMapper}
+            onOpenSettings={() => switchToTab('settings')}
+            onClose={() => setShowRouteOptions(false)}
           />
         </Suspense>
       )}

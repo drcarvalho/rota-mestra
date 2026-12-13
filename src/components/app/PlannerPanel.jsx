@@ -1,8 +1,5 @@
 import React from 'react';
-import {
-    ChevronDown, ChevronUp, Crosshair,
-    SlidersHorizontal, Upload, Zap
-} from 'lucide-react';
+import { ArrowRight, Crosshair, SlidersHorizontal, Upload, Zap } from 'lucide-react';
 import Button from '../ui/Button';
 
 const PlannerPanel = ({
@@ -10,19 +7,13 @@ const PlannerPanel = ({
     routeCountLabel,
     importStats,
     detectedCity,
-    showAdvancedConfig,
-    onToggleAdvancedConfig,
     onResetWorkspace,
     onUseGpsStart,
     isLocatingGps,
-    canMapColumns,
-    onOpenColumnMapper,
     roundTrip,
-    onChangeRoundTrip,
     startPointId,
-    onChangeStartPointId,
     deliveryCountMode,
-    onChangeDeliveryCountMode,
+    onOpenOptions,
     onStartOptimization,
     geocodeIssues,
     geocodeIssueEdits,
@@ -34,17 +25,26 @@ const PlannerPanel = ({
 }) => {
     const hasGpsOrigin = items.some((item) => String(item.id) === 'gps-origin');
 
+    const activeOptionTags = [];
+    if (deliveryCountMode === 'packages') activeOptionTags.push('Por pacotes');
+    if (roundTrip) activeOptionTags.push('Ida e volta');
+    if (startPointId && !hasGpsOrigin) activeOptionTags.push('Início manual');
+
+    const subtitleParts = [
+        detectedCity || (importStats.isSpx ? 'Shopee (SPX)' : null),
+        importStats.isSpx && detectedCity ? 'Shopee' : null,
+        ...activeOptionTags
+    ].filter(Boolean);
+
     return (
         <div className="animate-fade-in panel-stack">
             <section className="card planner-card">
                 <div className="card-head-row">
                     <div>
-                        <span className="eyebrow-tag eyebrow-tag-success">Planilha carregada</span>
+                        <span className="step-pill">Passo 2 de 3</span>
                         <h2 className="panel-heading tabular-nums">{routeCountLabel}</h2>
                         <p className="clean-muted">
-                            {detectedCity
-                                ? `${detectedCity}${importStats.isSpx ? ' · Shopee (SPX)' : ''}`
-                                : (importStats.isSpx ? 'Shopee (SPX)' : 'Pronto para organizar sua rota')}
+                            {subtitleParts.length > 0 ? subtitleParts.join(' · ') : 'Toque abaixo para calcular a rota'}
                         </p>
                     </div>
                     <Button variant="outline" size="sm" onClick={onResetWorkspace} title="Trocar planilha">
@@ -54,88 +54,32 @@ const PlannerPanel = ({
 
                 <div className="planner-form-grid">
                     <div className="sticky-cta-bar">
-                        <Button variant="primary" fullWidth size="lg" onClick={onStartOptimization}>
-                            <Zap size={18} /> Otimizar rota
+                        <Button variant="primary" fullWidth size="lg" className="btn-guided-cta" onClick={onStartOptimization}>
+                            <Zap size={18} /> Otimizar rota <ArrowRight size={17} aria-hidden="true" />
                         </Button>
                     </div>
 
-                    <Button
-                        variant={hasGpsOrigin ? 'success-soft' : 'outline'}
-                        size="sm"
-                        fullWidth
-                        className={`gps-origin-btn ${hasGpsOrigin ? 'gps-origin-btn-active' : ''}`}
-                        onClick={onUseGpsStart}
-                        disabled={isLocatingGps}
-                    >
-                        <Crosshair size={14} />
-                        {isLocatingGps
-                            ? 'Obtendo localização...'
-                            : hasGpsOrigin
-                                ? 'Saindo do seu GPS (tocar para atualizar)'
-                                : 'Usar meu GPS como partida'}
-                    </Button>
+                    <div className="field-grid-2">
+                        <Button
+                            variant={hasGpsOrigin ? 'success-soft' : 'outline'}
+                            size="sm"
+                            fullWidth
+                            onClick={onUseGpsStart}
+                            disabled={isLocatingGps}
+                        >
+                            <Crosshair size={14} />
+                            {isLocatingGps ? 'GPS...' : hasGpsOrigin ? 'GPS ativo' : 'Partida GPS'}
+                        </Button>
 
-                    <button
-                        type="button"
-                        className="disclosure-row"
-                        onClick={onToggleAdvancedConfig}
-                        aria-expanded={showAdvancedConfig}
-                    >
-                        <span>Ajustes da rota</span>
-                        {showAdvancedConfig ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
-                    </button>
-
-                    {showAdvancedConfig && (
-                        <div className="advanced-box">
-                            <div className="field-grid-2">
-                                <label className="field-group">
-                                    <span className="field-label">Agrupamento</span>
-                                    <select
-                                        className="field-control"
-                                        value={deliveryCountMode}
-                                        onChange={(e) => onChangeDeliveryCountMode(e.target.value)}
-                                    >
-                                        <option value="stops">Por paradas</option>
-                                        <option value="packages">Por pacotes</option>
-                                    </select>
-                                </label>
-
-                                <label className="field-group">
-                                    <span className="field-label">Final da rota</span>
-                                    <select
-                                        className="field-control"
-                                        value={roundTrip ? 'roundtrip' : 'oneway'}
-                                        onChange={(e) => onChangeRoundTrip(e.target.value === 'roundtrip')}
-                                    >
-                                        <option value="oneway">Última entrega</option>
-                                        <option value="roundtrip">Ida e volta</option>
-                                    </select>
-                                </label>
-                            </div>
-
-                            <label className="field-group">
-                                <span className="field-label">Iniciar em</span>
-                                <select
-                                    className="field-control"
-                                    value={startPointId ?? ''}
-                                    onChange={(e) => onChangeStartPointId(e.target.value)}
-                                >
-                                    <option value="">Automático</option>
-                                    {items.map((it, i) => (
-                                        <option key={it.id} value={it.id}>
-                                            {i + 1}. {it.displayAddress || it.address}
-                                        </option>
-                                    ))}
-                                </select>
-                            </label>
-
-                            {canMapColumns && (
-                                <Button variant="outline" size="sm" fullWidth onClick={onOpenColumnMapper}>
-                                    <SlidersHorizontal size={14} /> Mapear colunas
-                                </Button>
-                            )}
-                        </div>
-                    )}
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            fullWidth
+                            onClick={onOpenOptions}
+                        >
+                            <SlidersHorizontal size={14} /> Editar opções
+                        </Button>
+                    </div>
                 </div>
 
                 {geocodeIssues.length > 0 && (

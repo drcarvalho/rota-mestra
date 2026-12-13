@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
     Check, ChevronDown, ChevronUp, Crosshair, MessageCircle,
     MoreHorizontal, Navigation, RotateCcw, Search, Share2, SkipForward, X
@@ -15,7 +15,7 @@ const MobileMapHud = ({
     deliveryStats,
     stopStatuses = {},
     navApp = 'maps',
-    confirmMode = 'swipe',
+    confirmMode = 'tap',
     deliveryCountMode,
     currentStopInfo,
     currentStopProgress,
@@ -42,6 +42,31 @@ const MobileMapHud = ({
 }) => {
     const [showExtra, setShowExtra] = useState(false);
     const [compactMode, setCompactMode] = useState(false);
+    const [confirmingId, setConfirmingId] = useState(null);
+    const confirmTimerRef = useRef(null);
+
+    useEffect(() => () => {
+        if (confirmTimerRef.current) clearTimeout(confirmTimerRef.current);
+    }, []);
+
+    const isConfirmingDone = confirmingId !== null && confirmingId === currentItem?.id;
+
+    const handleInteractiveDone = () => {
+        if (!currentItem || isConfirmingDone) return;
+        setConfirmingId(currentItem.id);
+        if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+            try {
+                navigator.vibrate(18);
+            } catch {
+                // noop
+            }
+        }
+        if (confirmTimerRef.current) clearTimeout(confirmTimerRef.current);
+        confirmTimerRef.current = setTimeout(() => {
+            setConfirmingId(null);
+            onMarkDone(currentIdx);
+        }, 170);
+    };
 
     if (!currentItem) {
         return (
@@ -126,14 +151,20 @@ const MobileMapHud = ({
             )}
 
             {compactMode ? (
-                <div className="hud-action-grid">
-                    <Button variant="primary" size="sm" onClick={onOpenNavigation}>
+                <div className="hud-outcome-row">
+                    <Button variant="primary" size="sm" fullWidth onClick={onOpenNavigation}>
                         <Navigation size={15} /> {navLabel}
                     </Button>
-                    <Button variant="success" size="sm" onClick={() => onMarkDone(currentIdx)}>
-                        <Check size={15} /> Entregue
+                    <Button
+                        variant="success"
+                        size="sm"
+                        fullWidth
+                        className={isConfirmingDone ? 'outcome-btn-confirming' : ''}
+                        onClick={handleInteractiveDone}
+                    >
+                        <Check size={16} strokeWidth={2.7} /> {isConfirmingDone ? 'Entregue!' : 'Entregue'}
                     </Button>
-                    <Button variant="danger-soft" size="sm" onClick={() => onRequestFail(currentIdx)}>
+                    <Button variant="danger-soft" size="sm" fullWidth onClick={() => onRequestFail(currentIdx)}>
                         <X size={15} /> Falha
                     </Button>
                 </div>
@@ -173,28 +204,46 @@ const MobileMapHud = ({
                     />
                 </>
             ) : (
-                <div className={`hud-action-grid ${hasExtraActions ? 'hud-action-grid-more' : ''}`}>
-                    <Button variant="primary" size="sm" onClick={onOpenNavigation}>
-                        <Navigation size={15} /> {navLabel}
-                    </Button>
-                    <Button variant="success" size="sm" onClick={() => onMarkDone(currentIdx)}>
-                        <Check size={15} /> Entregue
-                    </Button>
-                    <Button variant="danger-soft" size="sm" onClick={() => onRequestFail(currentIdx)}>
-                        <X size={15} /> Falha
-                    </Button>
-                    {hasExtraActions && (
-                        <Button
-                            variant={showExtra ? 'primary' : 'outline'}
-                            size="sm"
-                            onClick={() => setShowExtra((v) => !v)}
-                            aria-label="Mais ações"
-                            aria-expanded={showExtra}
-                        >
-                            <MoreHorizontal size={15} />
+                <>
+                    <div className="hud-primary-row">
+                        <Button variant="primary" size="sm" className="hud-nav-btn" onClick={onOpenNavigation}>
+                            <Navigation size={16} /> {navLabel}
                         </Button>
-                    )}
-                </div>
+                        {hasExtraActions && (
+                            <Button
+                                variant={showExtra ? 'primary' : 'outline'}
+                                size="sm"
+                                onClick={() => setShowExtra((v) => !v)}
+                                aria-label="Mais ações"
+                                aria-expanded={showExtra}
+                            >
+                                <MoreHorizontal size={16} />
+                            </Button>
+                        )}
+                    </div>
+
+                    <div className="hud-outcome-row hud-outcome-row-2">
+                        <Button
+                            variant="success"
+                            size="md"
+                            fullWidth
+                            className={`outcome-btn-done ${isConfirmingDone ? 'outcome-btn-confirming' : ''}`}
+                            onClick={handleInteractiveDone}
+                        >
+                            <Check size={18} strokeWidth={2.7} />
+                            {isConfirmingDone ? 'Entregue!' : 'Entregue'}
+                        </Button>
+                        <Button
+                            variant="danger-soft"
+                            size="md"
+                            fullWidth
+                            className="outcome-btn-fail"
+                            onClick={() => onRequestFail(currentIdx)}
+                        >
+                            <X size={17} strokeWidth={2.4} /> Não entregue
+                        </Button>
+                    </div>
+                </>
             )}
 
             {!compactMode && nextStopPreview && (

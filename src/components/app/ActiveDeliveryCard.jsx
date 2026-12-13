@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
     Check, CheckCircle2, ChevronDown, ChevronUp,
     Copy, Crosshair, Download, MoreHorizontal, Navigation,
@@ -19,7 +19,7 @@ const ActiveDeliveryCard = ({
     routeSummaryLine,
     nextStopPreview,
     navApp = 'maps',
-    confirmMode = 'swipe',
+    confirmMode = 'tap',
     deliveryCountMode,
     currentStopInfo,
     currentStopItems = [],
@@ -42,6 +42,31 @@ const ActiveDeliveryCard = ({
     onResetWorkspace
 }) => {
     const [showMoreActions, setShowMoreActions] = useState(false);
+    const [confirmingId, setConfirmingId] = useState(null);
+    const confirmTimerRef = useRef(null);
+
+    useEffect(() => () => {
+        if (confirmTimerRef.current) clearTimeout(confirmTimerRef.current);
+    }, []);
+
+    const isConfirmingDone = confirmingId !== null && confirmingId === currentItem?.id;
+
+    const handleInteractiveDone = () => {
+        if (!currentItem || isConfirmingDone) return;
+        setConfirmingId(currentItem.id);
+        if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+            try {
+                navigator.vibrate(18);
+            } catch {
+                // noop
+            }
+        }
+        if (confirmTimerRef.current) clearTimeout(confirmTimerRef.current);
+        confirmTimerRef.current = setTimeout(() => {
+            setConfirmingId(null);
+            onMarkDone(currentIdx);
+        }, 170);
+    };
 
     const canSkip = deliveryStats.pending > 1 && currentIdx > 0;
     const resolvedCount = deliveryStats.done + deliveryStats.failed;
@@ -170,44 +195,79 @@ const ActiveDeliveryCard = ({
             )}
 
             <div className="active-stop-actions">
+                <p className="delivery-step-hint">
+                    <span>Passo 3 ·</span> 1. Abra o GPS → 2. Marque a parada
+                </p>
                 <Button variant="primary" size="lg" fullWidth onClick={onOpenNavigation}>
                     <Navigation size={17} /> {primaryNavLabel}
                 </Button>
 
                 {confirmMode === 'swipe' ? (
-                    <SwipeConfirmButton
-                        key={`swipe-${currentItem.id}`}
-                        label="Deslize para entregar"
-                        confirmedLabel="Entregue!"
-                        onConfirm={() => onMarkDone(currentIdx)}
-                    />
+                    <>
+                        <SwipeConfirmButton
+                            key={`swipe-${currentItem.id}`}
+                            label="Deslize para entregar"
+                            confirmedLabel="Entregue!"
+                            onConfirm={() => onMarkDone(currentIdx)}
+                        />
+                        <div className="delivery-footer-row">
+                            <Button
+                                variant="danger-soft"
+                                size="sm"
+                                onClick={() => onRequestFail(currentIdx)}
+                            >
+                                <X size={15} /> Não entregue
+                            </Button>
+
+                            <div className="delivery-footer-more">
+                                <Button
+                                    variant={showMoreActions ? 'primary' : 'outline'}
+                                    size="sm"
+                                    onClick={() => setShowMoreActions((prev) => !prev)}
+                                    aria-expanded={showMoreActions}
+                                >
+                                    <MoreHorizontal size={15} /> Mais
+                                    {showMoreActions ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                                </Button>
+                            </div>
+                        </div>
+                    </>
                 ) : (
-                    <Button variant="success" size="lg" fullWidth onClick={() => onMarkDone(currentIdx)}>
-                        <Check size={18} /> Entregue
-                    </Button>
+                    <>
+                        <div className="delivery-outcome-row">
+                            <Button
+                                variant="success"
+                                size="lg"
+                                fullWidth
+                                className={`outcome-btn-done ${isConfirmingDone ? 'outcome-btn-confirming' : ''}`}
+                                onClick={handleInteractiveDone}
+                            >
+                                <Check size={19} strokeWidth={2.7} />
+                                {isConfirmingDone ? 'Entregue!' : 'Entregue'}
+                            </Button>
+                            <Button
+                                variant="danger-soft"
+                                size="lg"
+                                fullWidth
+                                className="outcome-btn-fail"
+                                onClick={() => onRequestFail(currentIdx)}
+                            >
+                                <X size={18} strokeWidth={2.4} /> Não entregue
+                            </Button>
+                        </div>
+                        <div className="delivery-footer-row delivery-footer-row-end">
+                            <Button
+                                variant={showMoreActions ? 'primary' : 'outline'}
+                                size="sm"
+                                onClick={() => setShowMoreActions((prev) => !prev)}
+                                aria-expanded={showMoreActions}
+                            >
+                                <MoreHorizontal size={15} /> Mais opções
+                                {showMoreActions ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                            </Button>
+                        </div>
+                    </>
                 )}
-
-                <div className="delivery-footer-row">
-                    <Button
-                        variant="danger-soft"
-                        size="sm"
-                        onClick={() => onRequestFail(currentIdx)}
-                    >
-                        <X size={15} /> Não entregue
-                    </Button>
-
-                    <div className="delivery-footer-more">
-                        <Button
-                            variant={showMoreActions ? 'primary' : 'outline'}
-                            size="sm"
-                            onClick={() => setShowMoreActions((prev) => !prev)}
-                            aria-expanded={showMoreActions}
-                        >
-                            <MoreHorizontal size={15} /> Mais
-                            {showMoreActions ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-                        </Button>
-                    </div>
-                </div>
 
                 {showMoreActions && (
                     <div className="delivery-more-drawer">

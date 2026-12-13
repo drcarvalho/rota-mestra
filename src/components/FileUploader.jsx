@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { FileSpreadsheet, Upload } from 'lucide-react';
+import { ArrowRight, FileSpreadsheet, Upload } from 'lucide-react';
 
 const ACCEPTED_EXTENSIONS = new Set(['csv', 'xlsx', 'xls']);
 
@@ -65,21 +65,19 @@ const FileUploader = ({ onUpload, onValidationError }) => {
                 {isDragActive ? <FileSpreadsheet size={24} /> : <Upload size={22} />}
             </div>
 
+            <span className="step-pill">Passo 1 de 3</span>
+
             <p className="upload-title">
-                {isDragActive ? 'Solte a planilha aqui' : 'Monte sua rota'}
+                {isDragActive ? 'Solte aqui' : 'Escolha sua planilha'}
             </p>
 
-            <span className="upload-cta">Enviar planilha</span>
+            <span className="upload-cta btn-guided-cta">
+                Enviar planilha <ArrowRight size={17} aria-hidden="true" />
+            </span>
 
             <p className="upload-subtitle" aria-label="Formatos aceitos">
-                CSV ou Excel (Shopee, ML e outros)
+                CSV ou Excel
             </p>
-
-            <div className="upload-steps-row" aria-hidden="true">
-                <span>1. Envie</span>
-                <span>2. Otimize</span>
-                <span>3. Entregue</span>
-            </div>
 
             <input
                 type="file"

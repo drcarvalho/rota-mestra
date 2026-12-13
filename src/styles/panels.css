@@ -89,12 +89,13 @@
 }
 
 .upload-cta {
-  margin-top: 1rem;
+  margin-top: 0.9rem;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: 0.45rem;
   min-height: 52px;
-  padding: 0 1.6rem;
+  padding: 0 1.65rem;
   border-radius: 12px;
   border: 1px solid rgba(255, 255, 255, 0.14);
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.1) 0%, rgba(0, 0, 0, 0.08) 100%), var(--primary);
@@ -218,10 +219,7 @@
 }
 
 .install-shortcut-card {
-  display: flex;
-  flex-direction: column;
-  gap: 0.65rem;
-  padding: 0.85rem 0.95rem;
+  padding: 0.72rem 0.85rem;
   border-radius: var(--radius-md);
   border: 1px solid var(--primary-border);
   background: var(--surface);
@@ -230,8 +228,8 @@
 
 .install-shortcut-head {
   display: flex;
-  align-items: flex-start;
-  gap: 0.6rem;
+  align-items: center;
+  gap: 0.55rem;
 }
 
 .install-shortcut-icon {
@@ -903,6 +901,28 @@
   margin-top: 0.15rem;
 }
 
+.delivery-step-hint {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.delivery-step-hint span {
+  font-weight: 800;
+  color: var(--primary);
+}
+
+.delivery-outcome-row {
+  display: grid;
+  grid-template-columns: 1.35fr 1fr;
+  gap: 0.5rem;
+}
+
+.outcome-btn-confirming {
+  transform: scale(0.98) !important;
+  box-shadow: 0 0 0 5px rgba(16, 185, 129, 0.28), 0 8px 20px rgba(4, 120, 87, 0.34) !important;
+}
+
 .delivery-footer-row {
   display: flex;
   align-items: center;
@@ -910,6 +930,10 @@
   gap: 0.4rem;
   padding-top: 0.35rem;
   border-top: 1px solid var(--border);
+}
+
+.delivery-footer-row-end {
+  justify-content: flex-end;
 }
 
 .delivery-footer-more {
