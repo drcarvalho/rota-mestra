@@ -1125,7 +1125,7 @@ function App() {
           <div className="panel-scroll">
             {activeTab === 'optimizer' && (
               <div className="panel-stack">
-                {status !== 'ready' && (
+                {status !== 'ready' && (items.length > 0 || isProcessing) && (
                   <ol className="workflow-steps no-print" aria-label="Etapas do processo">
                     {WORKFLOW_STEPS.map(({ step, label }) => {
                       const state = step < currentStep ? 'done' : step === currentStep ? 'active' : 'todo';
@@ -1161,10 +1161,9 @@ function App() {
                 {status === 'idle' && items.length === 0 && (
                   <section className="animate-fade-in onboarding-stack">
                     <div className="onboarding-head">
-                      <span className="eyebrow-tag">Passo 1 de 3</span>
-                      <h1 className="onboarding-title">Envie sua planilha de entregas</h1>
+                      <h1 className="onboarding-title">Envie sua planilha</h1>
                       <p className="onboarding-subtitle">
-                        Organizamos as paradas no menor trajeto e abrimos direto no Google Maps ou Waze.
+                        CSV ou Excel da Shopee (SPX), Mercado Livre e entregas próprias.
                       </p>
                     </div>
 
@@ -1172,10 +1171,6 @@ function App() {
                       onUpload={handleUpload}
                       onValidationError={(m) => showToast(m, 'error')}
                     />
-
-                    <p className="compat-line">
-                      Compatível com <strong>Shopee (SPX)</strong>, <strong>Mercado Livre</strong> e planilhas CSV/Excel.
-                    </p>
 
                     {routeHistory.length > 0 && (
                       <button
@@ -1572,7 +1567,7 @@ function App() {
         </div>
       </main>
 
-      {isMobile && !operationMode && (
+      {isMobile && !operationMode && (items.length > 0 || isProcessing || activeTab !== 'optimizer') && (
         <nav className="mobile-bottom-bar no-print" aria-label="Navegação móvel">
           <button
             type="button"

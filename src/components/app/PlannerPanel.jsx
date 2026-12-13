@@ -103,8 +103,8 @@ const PlannerPanel = ({
                         {isLocatingGps
                             ? 'Obtendo localização...'
                             : hasGpsOrigin
-                                ? 'Partida pelo GPS ativa (atualizar)'
-                                : 'Usar meu GPS como partida (opcional)'}
+                                ? 'Partida GPS ativa (atualizar)'
+                                : 'Usar GPS como partida'}
                     </Button>
 
                     <div className="sticky-cta-bar">
