@@ -30,13 +30,17 @@
   flex-direction: column;
   align-items: center;
   text-align: center;
-  padding: 1.9rem 1.25rem;
+  padding: 2.1rem 1.25rem;
   border-radius: var(--radius-lg);
   border: 1.5px dashed var(--border-strong);
   background: var(--surface);
   cursor: pointer;
   touch-action: manipulation;
-  transition: border-color 0.16s ease, background-color 0.16s ease;
+  transition: border-color 0.16s ease, background-color 0.16s ease, transform 0.12s ease;
+}
+
+.upload-zone:active {
+  transform: scale(0.99);
 }
 
 .upload-zone:hover,
@@ -69,10 +73,12 @@
 }
 
 .upload-subtitle {
-  font-size: 0.81rem;
+  font-size: 0.76rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
   color: var(--text-muted);
   max-width: 260px;
-  margin-top: 0.25rem;
+  margin-top: 0.6rem;
 }
 
 .upload-cta {
@@ -80,13 +86,14 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 38px;
-  padding: 0 1.05rem;
-  border-radius: var(--radius-sm);
+  min-height: 46px;
+  padding: 0 1.4rem;
+  border-radius: var(--radius-md);
   background: var(--primary);
   color: #ffffff;
-  font-size: 0.82rem;
+  font-size: 0.9rem;
   font-weight: 700;
+  box-shadow: 0 4px 12px rgba(29, 78, 216, 0.2);
 }
 
 .upload-formats {
@@ -153,17 +160,44 @@
   align-items: center;
   justify-content: space-between;
   gap: 0.65rem;
-  min-height: 46px;
-  padding: 0.6rem 0.85rem;
+  min-height: 48px;
+  padding: 0.65rem 0.9rem;
   border-radius: var(--radius-md);
   border: 1px solid var(--border);
   background: var(--surface);
   color: var(--text-secondary);
-  font-size: 0.81rem;
+  font-size: 0.84rem;
   text-align: left;
   cursor: pointer;
+  touch-action: manipulation;
   box-shadow: var(--shadow-sm);
   transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease;
+}
+
+@media (max-width: 1024px) {
+  .onboarding-stack {
+    min-height: calc(100dvh - 168px);
+    justify-content: center;
+    gap: 1.15rem;
+  }
+
+  .onboarding-head {
+    text-align: center;
+    align-items: center;
+  }
+
+  .onboarding-title {
+    font-size: 1.45rem;
+  }
+
+  .upload-zone {
+    padding: 2.35rem 1.25rem;
+  }
+
+  .upload-cta {
+    width: 100%;
+    max-width: 240px;
+  }
 }
 
 .last-route-shortcut:hover {
