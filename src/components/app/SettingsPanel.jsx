@@ -1,6 +1,6 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
-    Trash2, History, Moon, Sun, Download, CheckCircle2, ArrowLeft, Navigation, Hand
+    Trash2, History, Moon, Sun, Download, CheckCircle2, ArrowLeft, Navigation, Hand, ChevronDown, ChevronUp
 } from 'lucide-react';
 import Card from '../ui/Card';
 import SectionHeader from '../ui/SectionHeader';
@@ -31,11 +31,13 @@ const SettingsPanel = ({
     keepScreenAwake = true,
     onChangeKeepScreenAwake
 }) => {
+    const [showAdvanced, setShowAdvanced] = useState(false);
+
     return (
         <Card className="animate-fade-in settings-card">
             <SectionHeader
                 title="Configurações"
-                subtitle="Preferências do aplicativo e cálculo operacional."
+                subtitle="Ajustes rápidos para suas entregas."
             />
 
             <div className="settings-body">
@@ -73,7 +75,7 @@ const SettingsPanel = ({
                                 onClick={() => onChangeConfirmMode?.('swipe')}
                                 aria-pressed={confirmMode === 'swipe'}
                             >
-                                Deslizar (Uber/iFood)
+                                Deslizar
                             </button>
                             <button
                                 type="button"
@@ -84,114 +86,11 @@ const SettingsPanel = ({
                                 <Hand size={14} aria-hidden="true" /> 1 toque
                             </button>
                         </div>
-                        <span className="field-hint">
-                            No modo deslizar, arraste a barra verde para evitar toques acidentais no suporte ou bolso.
-                        </span>
-                    </div>
-
-                    {navApp === 'maps' && (
-                        <div className="field-group">
-                            <span className="field-label">Abertura no Google Maps</span>
-                            <div className="segmented-control" role="group" aria-label="Modo de navegação no Google Maps">
-                                <button
-                                    type="button"
-                                    className={`segmented-btn ${mapsNavMode === 'single' ? 'segmented-btn-active' : ''}`}
-                                    onClick={() => onChangeMapsNavMode?.('single')}
-                                    aria-pressed={mapsNavMode === 'single'}
-                                >
-                                    Só próxima (direto)
-                                </button>
-                                <button
-                                    type="button"
-                                    className={`segmented-btn ${mapsNavMode === 'block' ? 'segmented-btn-active' : ''}`}
-                                    onClick={() => onChangeMapsNavMode?.('block')}
-                                    aria-pressed={mapsNavMode === 'block'}
-                                >
-                                    Bloco (até 10 paradas)
-                                </button>
-                            </div>
-                            <span className="field-hint">
-                                Só próxima inicia a navegação por voz na hora. O modo bloco envia até 10 paradas de uma vez.
-                            </span>
-                        </div>
-                    )}
-
-                    <div className="field-group">
-                        <span className="field-label">Tela no modo motorista</span>
-                        <div className="segmented-control" role="group" aria-label="Manter tela acesa no modo motorista">
-                            <button
-                                type="button"
-                                className={`segmented-btn ${keepScreenAwake ? 'segmented-btn-active' : ''}`}
-                                onClick={() => onChangeKeepScreenAwake?.(true)}
-                                aria-pressed={keepScreenAwake}
-                            >
-                                Manter tela acesa
-                            </button>
-                            <button
-                                type="button"
-                                className={`segmented-btn ${!keepScreenAwake ? 'segmented-btn-active' : ''}`}
-                                onClick={() => onChangeKeepScreenAwake?.(false)}
-                                aria-pressed={!keepScreenAwake}
-                            >
-                                Padrão do aparelho
-                            </button>
-                        </div>
                     </div>
                 </section>
 
                 <section className="settings-group">
-                    <h4 className="settings-group-label">Geocodificação</h4>
-                    <label className="field-group">
-                        <span className="field-label">Modo de busca</span>
-                        <select
-                            value={geocodeMode}
-                            onChange={(e) => onChangeGeocodeMode(e.target.value)}
-                            className="field-control"
-                        >
-                            <option value="fast">Rápido (OSM / CEP / HERE)</option>
-                            <option value="accurate">Preciso (mais tentativas por endereço)</option>
-                        </select>
-                        <span className="field-hint">
-                            Endereços já encontrados ficam salvos em cache para acelerar as próximas rotas.
-                        </span>
-                    </label>
-                    <Button variant="outline" size="sm" fullWidth onClick={onClearGeocodeCache}>
-                        <Trash2 size={14} /> Limpar cache local de endereços
-                    </Button>
-                </section>
-
-                <section className="settings-group">
-                    <h4 className="settings-group-label">Estimativa de combustível</h4>
-                    <div className="field-grid-2">
-                        <label className="field-group">
-                            <span className="field-label">Preço (R$/L)</span>
-                            <input
-                                type="number"
-                                step="0.10"
-                                min="0.50"
-                                max="30"
-                                value={fuelPrice}
-                                onChange={(e) => onChangeFuelPrice(e.target.value)}
-                                className="field-control tabular-nums"
-                            />
-                        </label>
-                        <label className="field-group">
-                            <span className="field-label">Consumo (km/L)</span>
-                            <input
-                                type="number"
-                                step="0.5"
-                                min="1"
-                                max="100"
-                                value={autonomy}
-                                onChange={(e) => onChangeAutonomy(e.target.value)}
-                                className="field-control tabular-nums"
-                            />
-                        </label>
-                    </div>
-                </section>
-
-                <section className="settings-group">
-                    <h4 className="settings-group-label">Aparência e aplicativo</h4>
+                    <h4 className="settings-group-label">Aplicativo</h4>
                     <div className="field-grid-2">
                         <Button variant="outline" size="sm" fullWidth onClick={onToggleTheme}>
                             {isDarkMode ? <Sun size={14} /> : <Moon size={14} />}
@@ -209,61 +108,153 @@ const SettingsPanel = ({
                     </div>
                 </section>
 
-                <section className="settings-group">
-                    <h4 className="settings-group-label">Última busca</h4>
-                    <div className="metric-strip metric-strip-4">
-                        <div className="metric-cell">
-                            <span className="metric-value tabular-nums">
-                                {Math.round((geocodeMetrics?.durationMs || 0) / 1000)}s
-                            </span>
-                            <span className="metric-label">Tempo</span>
-                        </div>
-                        <div className="metric-cell">
-                            <span className="metric-value tabular-nums">
-                                {geocodeMetrics?.uniqueAddresses || 0}
-                            </span>
-                            <span className="metric-label">Únicos</span>
-                        </div>
-                        <div className="metric-cell">
-                            <span className="metric-value tabular-nums">
-                                {geocodeMetrics?.cacheHits || 0}
-                            </span>
-                            <span className="metric-label">Cache</span>
-                        </div>
-                        <div className="metric-cell">
-                            <span className="metric-value metric-value-success tabular-nums">
-                                {geocodeMetrics?.successCount || 0}
-                            </span>
-                            <span className="metric-label">OK</span>
-                        </div>
-                    </div>
-                    {(geocodeMetrics?.approximateCount > 0 || geocodeMetrics?.errorCount > 0) && (
-                        <p className="field-hint tabular-nums">
-                            Aproximados: {geocodeMetrics?.approximateCount || 0} · Não localizados: {geocodeMetrics?.errorCount || 0}
-                        </p>
-                    )}
-                </section>
+                <button
+                    type="button"
+                    className="disclosure-row"
+                    onClick={() => setShowAdvanced((v) => !v)}
+                    aria-expanded={showAdvanced}
+                >
+                    <span>Ajustes avançados</span>
+                    {showAdvanced ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+                </button>
 
-                <section className="settings-group">
-                    <h4 className="settings-group-label">Dados locais</h4>
-                    <div className="field-grid-2">
-                        <Button variant="outline" size="sm" fullWidth className="btn-danger-soft" onClick={onClearWorkspace}>
-                            <Trash2 size={14} /> Limpar rota
+                {showAdvanced && (
+                    <div className="advanced-box">
+                        {navApp === 'maps' && (
+                            <div className="field-group">
+                                <span className="field-label">Abertura no Google Maps</span>
+                                <div className="segmented-control" role="group" aria-label="Modo de navegação no Google Maps">
+                                    <button
+                                        type="button"
+                                        className={`segmented-btn ${mapsNavMode === 'single' ? 'segmented-btn-active' : ''}`}
+                                        onClick={() => onChangeMapsNavMode?.('single')}
+                                        aria-pressed={mapsNavMode === 'single'}
+                                    >
+                                        Só próxima
+                                    </button>
+                                    <button
+                                        type="button"
+                                        className={`segmented-btn ${mapsNavMode === 'block' ? 'segmented-btn-active' : ''}`}
+                                        onClick={() => onChangeMapsNavMode?.('block')}
+                                        aria-pressed={mapsNavMode === 'block'}
+                                    >
+                                        Bloco (10 paradas)
+                                    </button>
+                                </div>
+                            </div>
+                        )}
+
+                        <div className="field-group">
+                            <span className="field-label">Tela no modo mapa</span>
+                            <div className="segmented-control" role="group" aria-label="Manter tela acesa no modo motorista">
+                                <button
+                                    type="button"
+                                    className={`segmented-btn ${keepScreenAwake ? 'segmented-btn-active' : ''}`}
+                                    onClick={() => onChangeKeepScreenAwake?.(true)}
+                                    aria-pressed={keepScreenAwake}
+                                >
+                                    Manter acesa
+                                </button>
+                                <button
+                                    type="button"
+                                    className={`segmented-btn ${!keepScreenAwake ? 'segmented-btn-active' : ''}`}
+                                    onClick={() => onChangeKeepScreenAwake?.(false)}
+                                    aria-pressed={!keepScreenAwake}
+                                >
+                                    Padrão
+                                </button>
+                            </div>
+                        </div>
+
+                        <label className="field-group">
+                            <span className="field-label">Modo de busca de endereços</span>
+                            <select
+                                value={geocodeMode}
+                                onChange={(e) => onChangeGeocodeMode(e.target.value)}
+                                className="field-control"
+                            >
+                                <option value="fast">Rápido (OSM / CEP / HERE)</option>
+                                <option value="accurate">Preciso (mais tentativas)</option>
+                            </select>
+                        </label>
+
+                        <div className="field-grid-2">
+                            <label className="field-group">
+                                <span className="field-label">Combustível (R$/L)</span>
+                                <input
+                                    type="number"
+                                    step="0.10"
+                                    min="0.50"
+                                    max="30"
+                                    value={fuelPrice}
+                                    onChange={(e) => onChangeFuelPrice(e.target.value)}
+                                    className="field-control tabular-nums"
+                                />
+                            </label>
+                            <label className="field-group">
+                                <span className="field-label">Consumo (km/L)</span>
+                                <input
+                                    type="number"
+                                    step="0.5"
+                                    min="1"
+                                    max="100"
+                                    value={autonomy}
+                                    onChange={(e) => onChangeAutonomy(e.target.value)}
+                                    className="field-control tabular-nums"
+                                />
+                            </label>
+                        </div>
+
+                        <div className="metric-strip metric-strip-4">
+                            <div className="metric-cell">
+                                <span className="metric-value tabular-nums">
+                                    {Math.round((geocodeMetrics?.durationMs || 0) / 1000)}s
+                                </span>
+                                <span className="metric-label">Tempo</span>
+                            </div>
+                            <div className="metric-cell">
+                                <span className="metric-value tabular-nums">
+                                    {geocodeMetrics?.uniqueAddresses || 0}
+                                </span>
+                                <span className="metric-label">Únicos</span>
+                            </div>
+                            <div className="metric-cell">
+                                <span className="metric-value tabular-nums">
+                                    {geocodeMetrics?.cacheHits || 0}
+                                </span>
+                                <span className="metric-label">Cache</span>
+                            </div>
+                            <div className="metric-cell">
+                                <span className="metric-value metric-value-success tabular-nums">
+                                    {geocodeMetrics?.successCount || 0}
+                                </span>
+                                <span className="metric-label">OK</span>
+                            </div>
+                        </div>
+
+                        <Button variant="outline" size="sm" fullWidth onClick={onClearGeocodeCache}>
+                            <Trash2 size={14} /> Limpar cache de endereços
                         </Button>
-                        <Button
-                            variant="outline"
-                            size="sm"
-                            fullWidth
-                            className="btn-danger-soft"
-                            onClick={onClearHistory}
-                        >
-                            <History size={14} /> Limpar histórico
-                        </Button>
+
+                        <div className="field-grid-2">
+                            <Button variant="outline" size="sm" fullWidth className="btn-danger-soft" onClick={onClearWorkspace}>
+                                <Trash2 size={14} /> Limpar rota
+                            </Button>
+                            <Button
+                                variant="outline"
+                                size="sm"
+                                fullWidth
+                                className="btn-danger-soft"
+                                onClick={onClearHistory}
+                            >
+                                <History size={14} /> Limpar histórico
+                            </Button>
+                        </div>
                     </div>
-                </section>
+                )}
 
                 <Button variant="outline" fullWidth onClick={onBackToOptimizer}>
-                    <ArrowLeft size={15} /> Voltar ao início
+                    <ArrowLeft size={15} /> Voltar
                 </Button>
             </div>
         </Card>

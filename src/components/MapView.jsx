@@ -274,6 +274,16 @@ const MapView = ({
     const canDragMarkers = typeof onUpdateCoords === 'function';
     const [providerIdx, setProviderIdx] = useState(0);
     const [hasLoadedTile, setHasLoadedTile] = useState(false);
+    const [showSlowTileHint, setShowSlowTileHint] = useState(false);
+
+    useEffect(() => {
+        if (hasLoadedTile) {
+            setShowSlowTileHint(false);
+            return undefined;
+        }
+        const timer = setTimeout(() => setShowSlowTileHint(true), 2500);
+        return () => clearTimeout(timer);
+    }, [hasLoadedTile, providerIdx]);
     const [recenterNonce, setRecenterNonce] = useState(0);
     const [focusNonce, setFocusNonce] = useState(0);
     const [manualModeState, setManualModeState] = useState({ mode: 'auto', forFocusId: null });
@@ -597,7 +607,7 @@ const MapView = ({
 
             <button
                 type="button"
-                className="map-overlay-card map-overlay-provider"
+                className="map-overlay-card map-overlay-provider hide-mobile"
                 onClick={handleCycleProvider}
                 title="Clique para trocar o mapa base"
                 aria-label={`Mapa base atual: ${providerDisplayName}. Clique para trocar.`}
@@ -605,7 +615,7 @@ const MapView = ({
                 Mapa: {providerDisplayName} ↻
             </button>
 
-            {!hasLoadedTile && (
+            {!hasLoadedTile && showSlowTileHint && (
                 <div className="map-overlay-card map-overlay-warning">
                     <p>Carregando mapa...</p>
                     <button type="button" className="chip-btn" onClick={handleCycleProvider}>

@@ -281,8 +281,10 @@ const RouteDetails = ({
                 </div>
 
                 {deliveryCountMode === 'stops' && stopGroups.length > 0 && statusFilter === 'all' && !normalizedSearch && (
-                    <div className="stop-groups-section">
-                        <p className="settings-group-label">Paradas agrupadas</p>
+                    <details className="stop-groups-section">
+                        <summary className="settings-group-label" style={{ cursor: 'pointer', listStyle: 'none' }}>
+                            Paradas agrupadas ({stopGroups.length})
+                        </summary>
                         <div className="stop-groups-list">
                             {stopGroups.map((group) => {
                                 const pendingInGroup = group.items.filter(
@@ -324,7 +326,7 @@ const RouteDetails = ({
                                 );
                             })}
                         </div>
-                    </div>
+                    </details>
                 )}
 
                 <div className="route-stops-scroll">

@@ -1335,25 +1335,15 @@ function App() {
                     {showMoreTools && (
                       <div className="panel-stack">
                         <div className="card tools-card no-print">
-                          <div className="counter-mode-bar">
-                            <span className="counter-mode-label">Agrupamento</span>
-                            <select
-                              aria-label="Modo de contagem"
-                              value={deliveryCountMode}
-                              onChange={(e) => setDeliveryCountMode(e.target.value === 'stops' ? 'stops' : 'packages')}
-                            >
-                              <option value="stops">Por paradas (quadra)</option>
-                              <option value="packages">Por pacotes individuais</option>
-                            </select>
-                          </div>
-                          <div className="field-grid-2">
-                            <Button variant="outline" size="sm" fullWidth onClick={() => setStatus('idle')}>
-                              <RefreshCw size={14} /> Ajustar rota
-                            </Button>
-                            <Button variant="outline" size="sm" fullWidth onClick={saveCurrentRoute}>
-                              <Bookmark size={14} /> Salvar histórico
-                            </Button>
-                          </div>
+                          <Button
+                            variant={showStopList ? 'primary' : 'outline'}
+                            size="sm"
+                            fullWidth
+                            onClick={() => setShowStopList((v) => !v)}
+                          >
+                            <List size={14} />
+                            {showStopList ? 'Ocultar lista de paradas' : 'Ver lista de paradas'}
+                          </Button>
                           <Button
                             variant="outline"
                             size="sm"
@@ -1362,17 +1352,16 @@ function App() {
                             disabled={isLocatingGps || deliveryStats.pending < 2}
                           >
                             <Crosshair size={14} />
-                            {isLocatingGps ? 'Buscando GPS...' : 'Reotimizar restantes do meu GPS'}
+                            {isLocatingGps ? 'Buscando GPS...' : 'Reotimizar do meu GPS'}
                           </Button>
-                          <Button
-                            variant={showStopList ? 'primary' : 'outline'}
-                            size="sm"
-                            fullWidth
-                            onClick={() => setShowStopList((v) => !v)}
-                          >
-                            <List size={14} />
-                            {showStopList ? 'Ocultar lista completa' : 'Ver lista completa e blocos Maps'}
-                          </Button>
+                          <div className="field-grid-2">
+                            <Button variant="ghost" size="sm" fullWidth onClick={() => setStatus('idle')}>
+                              <RefreshCw size={14} /> Ajustar rota
+                            </Button>
+                            <Button variant="ghost" size="sm" fullWidth onClick={saveCurrentRoute}>
+                              <Bookmark size={14} /> Salvar histórico
+                            </Button>
+                          </div>
                           <Button
                             variant="ghost"
                             size="sm"
@@ -1380,7 +1369,7 @@ function App() {
                             onClick={() => setShowRouteSummary((v) => !v)}
                           >
                             <BarChart2 size={14} />
-                            {showRouteSummary ? 'Ocultar resumo de economia' : 'Ver resumo de economia'}
+                            {showRouteSummary ? 'Ocultar economia' : 'Ver economia'}
                           </Button>
                         </div>
 
