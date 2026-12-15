@@ -47,6 +47,8 @@ const runCoreInWorker = (payload, timeoutMs = 15000) => new Promise((resolve, re
             if (settled) return;
             settled = true;
             cleanup();
+            sharedWorker?.terminate();
+            sharedWorker = null;
             reject(new Error('Worker timeout'));
         }, timeoutMs);
 
@@ -77,9 +79,178 @@ const runOptimizationCore = async (payload) => {
     return solveOptimizationCore(payload);
 };
 
+const partitionIntoGeoClusters = (items, startIdx, maxClusterSize = 70) => {
+    const startItem = items[startIdx];
+    const nonStart = items.filter((_, idx) => idx !== startIdx);
+    const k = Math.max(2, Math.ceil(nonStart.length / maxClusterSize));
+
+    // Deterministic farthest-first seeding for reproducible clusters
+    const centroids = [{ lat: startItem.coords.lat, lon: startItem.coords.lon }];
+    const picked = new Set();
+    while (centroids.length < k && picked.size < nonStart.length) {
+        let bestIdx = 0;
+        let bestMinDist = -1;
+        for (let i = 0; i < nonStart.length; i += 1) {
+            if (picked.has(i)) continue;
+            let minD = Infinity;
+            for (const c of centroids) {
+                const d = getDistance(nonStart[i].coords, c);
+                if (d < minD) minD = d;
+            }
+            if (minD > bestMinDist) {
+                bestMinDist = minD;
+                bestIdx = i;
+            }
+        }
+        picked.add(bestIdx);
+        centroids.push({ lat: nonStart[bestIdx].coords.lat, lon: nonStart[bestIdx].coords.lon });
+    }
+    centroids.shift();
+
+    const assignments = new Array(nonStart.length).fill(0);
+    for (let iter = 0; iter < 15; iter += 1) {
+        let changed = false;
+        for (let i = 0; i < nonStart.length; i += 1) {
+            let bestC = 0;
+            let bestDist = Infinity;
+            for (let c = 0; c < centroids.length; c += 1) {
+                const d = getDistance(nonStart[i].coords, centroids[c]);
+                if (d < bestDist) {
+                    bestDist = d;
+                    bestC = c;
+                }
+            }
+            if (assignments[i] !== bestC) {
+                assignments[i] = bestC;
+                changed = true;
+            }
+        }
+        if (!changed) break;
+        const sums = Array.from({ length: centroids.length }, () => ({ lat: 0, lon: 0, count: 0 }));
+        for (let i = 0; i < nonStart.length; i += 1) {
+            const c = assignments[i];
+            sums[c].lat += nonStart[i].coords.lat;
+            sums[c].lon += nonStart[i].coords.lon;
+            sums[c].count += 1;
+        }
+        for (let c = 0; c < centroids.length; c += 1) {
+            if (sums[c].count > 0) {
+                centroids[c] = { lat: sums[c].lat / sums[c].count, lon: sums[c].lon / sums[c].count };
+            }
+        }
+    }
+
+    const clusters = Array.from({ length: centroids.length }, () => []);
+    nonStart.forEach((item, i) => clusters[assignments[i]].push(item));
+    return clusters.filter((cluster) => cluster.length > 0);
+};
+
+const fetchChunkedOSRMRoute = async (orderedItems, roundTrip = false) => {
+    if (orderedItems.length <= 95) {
+        return getOSRMRoute(orderedItems, roundTrip);
+    }
+    const routePoints = roundTrip ? [...orderedItems, orderedItems[0]] : [...orderedItems];
+    const chunkSize = 90;
+    const allCoords = [];
+    let totalDistance = 0;
+    let totalDuration = 0;
+
+    for (let start = 0; start < routePoints.length - 1; start += chunkSize - 1) {
+        const slice = routePoints.slice(start, Math.min(routePoints.length, start + chunkSize));
+        if (slice.length < 2) break;
+        const leg = await getOSRMRoute(slice, false);
+        totalDistance += Number(leg.distance || 0);
+        totalDuration += Number(leg.duration || 0);
+        const legCoords = leg.geometry?.coordinates || [];
+        if (allCoords.length > 0 && legCoords.length > 0) {
+            allCoords.push(...legCoords.slice(1));
+        } else {
+            allCoords.push(...legCoords);
+        }
+    }
+
+    return {
+        geometry: allCoords.length >= 2 ? { type: 'LineString', coordinates: allCoords } : null,
+        distance: totalDistance,
+        duration: totalDuration
+    };
+};
+
+const optimizeLargeRouteInClusters = async (items, options) => {
+    const requestedStartIdx = Number.isInteger(options.startIndex) && options.startIndex >= 0 && options.startIndex < items.length
+        ? options.startIndex
+        : selectAdaptiveStartIndex(items, options.optimizeBy || 'distance', null);
+    const optimizeBy = options.optimizeBy === 'duration' ? 'duration' : 'distance';
+    const routeProfile = resolveProfile(items, options.routeProfile || 'neutral');
+    const clusters = partitionIntoGeoClusters(items, requestedStartIdx, 70);
+
+    const centroidItems = [
+        { id: 'cluster-origin', coords: items[requestedStartIdx].coords },
+        ...clusters.map((cluster, idx) => ({
+            id: `cluster-${idx}`,
+            clusterIdx: idx,
+            coords: {
+                lat: cluster.reduce((sum, it) => sum + it.coords.lat, 0) / cluster.length,
+                lon: cluster.reduce((sum, it) => sum + it.coords.lon, 0) / cluster.length
+            }
+        }))
+    ];
+
+    const clusterOrderRes = await optimizeRoute(centroidItems, {
+        roundTrip: Boolean(options.roundTrip),
+        startIndex: 0,
+        optimizeBy,
+        routeProfile: 'neutral'
+    });
+    const orderedClusters = clusterOrderRes.orderedItems
+        .filter((entry) => Number.isInteger(entry.clusterIdx))
+        .map((entry) => clusters[entry.clusterIdx]);
+
+    const orderedItems = [items[requestedStartIdx]];
+    for (const cluster of orderedClusters) {
+        const anchor = orderedItems[orderedItems.length - 1];
+        const subResult = await optimizeRoute([anchor, ...cluster], {
+            roundTrip: false,
+            startIndex: 0,
+            optimizeBy,
+            routeProfile
+        });
+        orderedItems.push(...subResult.orderedItems.slice(1));
+    }
+
+    const [baselineMetrics, finalPath] = await Promise.all([
+        fetchChunkedOSRMRoute(items, Boolean(options.roundTrip)),
+        fetchChunkedOSRMRoute(orderedItems, Boolean(options.roundTrip))
+    ]);
+
+    return {
+        orderedItems,
+        geometry: finalPath.geometry,
+        distance: finalPath.distance,
+        duration: finalPath.duration,
+        optimizeBy,
+        routeProfile,
+        advancedConstraints: hasAdvancedConstraints(items),
+        baseline: {
+            distance: baselineMetrics.distance,
+            duration: baselineMetrics.duration
+        },
+        meta: {
+            solver: 'osrm-clustered-sectors',
+            exact: false,
+            costBasis: optimizeBy,
+            profile: routeProfile,
+            clusterCount: orderedClusters.length
+        }
+    };
+};
+
 // Reliable optimizer: exact TSP for small N, strong heuristic for large N + OSRM geometry.
 export const optimizeRoute = async (items, options = { roundTrip: false, startIndex: 0, optimizeBy: 'distance', routeProfile: 'neutral' }) => {
     if (items.length < 2) return { orderedItems: items, geometry: null, distance: 0, duration: 0 };
+    if (items.length > 100) {
+        return optimizeLargeRouteInClusters(items, options);
+    }
 
     const requestedStartIdx = Number.isInteger(options.startIndex) && options.startIndex >= 0 && options.startIndex < items.length
         ? options.startIndex

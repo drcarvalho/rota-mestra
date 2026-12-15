@@ -6,29 +6,25 @@ import {
   ChevronRight, List, Clock, Search, Plus, ClipboardList
 } from 'lucide-react';
 
-import { parseFile, inspectFileColumns } from './utils/fileParser';
-import { geocodeBatch, clearGeocodeCache, saveManualPin } from './utils/geocoding';
-import { optimizeRoute } from './utils/optimizer';
-import { cleanOptimizationItems } from './utils/routeCleanup';
+import { clearGeocodeCache } from './utils/geocoding';
 import { buildStopGroups } from './utils/stopGrouping';
 import { exportEnrichedExcel } from './utils/cacheExport';
+import { fetchSharedRouteSnapshot } from './utils/routeShare';
 import {
   hasValidCoords,
   pluralize,
-  formatStopAddressParts,
-  buildSingleStopGoogleMapsUrl,
-  buildSingleStopWazeUrl,
-  buildPendingGoogleMapsBlocks,
-  buildDaySummaryWhatsAppUrl,
-  buildDailyReminderIcs
+  formatStopAddressParts
 } from './utils/navigation';
 import { removeIdbItem } from './utils/idbStorage';
 import { handleTabListKeyDown } from './utils/a11y';
 
 import FileUploader from './components/FileUploader';
 import Button from './components/ui/Button';
+import { useAppSettings } from './hooks/useAppSettings';
 import { useWorkspacePersistence, useRouteHistory } from './hooks/useRoutePersistence';
 import { useDeliveryExecution, buildInitialStopStatuses } from './hooks/useDeliveryExecution';
+import { useRouteNavigation } from './hooks/useRouteNavigation';
+import { useRoutePlanning } from './hooks/useRoutePlanning';
 import { usePwaInstall } from './hooks/usePwaInstall';
 import { useWakeLock } from './hooks/useWakeLock';
 import { useLiveDriverPosition } from './hooks/useLiveDriverPosition';
@@ -51,12 +47,6 @@ const PasteAddressesModal = lazy(() => import('./components/app/PasteAddressesMo
 
 const WORKSPACE_KEY = 'rota_mestra_v4_elite';
 const HISTORY_KEY = 'rota_mestra_v4_history';
-const GEOCODE_MODE_KEY = 'rota_mestra_geocode_mode_v1';
-const FUEL_CONFIG_KEY = 'rota_mestra_fuel_config_v1';
-const NAV_APP_KEY = 'rota_mestra_nav_app_v1';
-const MAPS_NAV_MODE_KEY = 'rota_mestra_maps_nav_mode_v1';
-const CONFIRM_MODE_KEY = 'rota_mestra_confirm_mode_v2';
-const KEEP_SCREEN_AWAKE_KEY = 'rota_mestra_keep_screen_awake_v1';
 
 const PANEL_TABS = [
   { key: 'optimizer', label: 'Início', Icon: LayoutGrid },
@@ -64,77 +54,32 @@ const PANEL_TABS = [
   { key: 'settings', label: 'Configurações', Icon: SettingsIcon }
 ];
 
-const EMPTY_GEOCODE_METRICS = {
-  mode: 'fast',
-  total: 0,
-  processed: 0,
-  successCount: 0,
-  approximateCount: 0,
-  errorCount: 0,
-  cacheHits: 0,
-  cacheMisses: 0,
-  uniqueAddresses: 0,
-  secondPassLookups: 0,
-  networkRequests: 0,
-  durationMs: 0
-};
-
-const readFuelConfig = () => {
-  if (typeof window === 'undefined') return { fuelPrice: '5.80', autonomy: '12' };
-  try {
-    const raw = localStorage.getItem(FUEL_CONFIG_KEY);
-    if (!raw) return { fuelPrice: '5.80', autonomy: '12' };
-    const parsed = JSON.parse(raw);
-    return {
-      fuelPrice: String(parsed?.fuelPrice ?? '5.80'),
-      autonomy: String(parsed?.autonomy ?? '12')
-    };
-  } catch {
-    return { fuelPrice: '5.80', autonomy: '12' };
-  }
-};
-
-const requestCurrentPosition = () => new Promise((resolve, reject) => {
-  if (typeof navigator === 'undefined' || !navigator.geolocation) {
-    reject(new Error('GPS indisponível neste navegador.'));
-    return;
-  }
-  navigator.geolocation.getCurrentPosition(
-    (position) => resolve({
-      lat: Number(position.coords.latitude.toFixed(6)),
-      lon: Number(position.coords.longitude.toFixed(6))
-    }),
-    (error) => {
-      if (error.code === error.PERMISSION_DENIED) {
-        reject(new Error('Permissão de localização negada.'));
-      } else if (error.code === error.TIMEOUT) {
-        reject(new Error('Tempo esgotado ao buscar o GPS.'));
-      } else {
-        reject(new Error('Não foi possível obter sua localização atual.'));
-      }
-    },
-    { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 }
-  );
-});
-
 function App() {
   const reoptSeqRef = useRef(0);
-  const itemsRef = useRef([]);
 
-  const [fuelConfig, setFuelConfig] = useState(readFuelConfig);
-  const fuelPriceNum = Number.parseFloat(String(fuelConfig.fuelPrice).replace(',', '.'));
-  const autonomyNum = Number.parseFloat(String(fuelConfig.autonomy).replace(',', '.'));
-  const effectiveFuelPrice = Number.isFinite(fuelPriceNum) && fuelPriceNum > 0 ? fuelPriceNum : 5.8;
-  const effectiveAutonomy = Number.isFinite(autonomyNum) && autonomyNum > 0 ? autonomyNum : 12;
+  const {
+    fuelConfig,
+    setFuelConfig,
+    effectiveFuelPrice,
+    effectiveAutonomy,
+    isDarkMode,
+    toggleTheme,
+    geocodeMode,
+    setGeocodeMode,
+    navApp,
+    setNavApp,
+    mapsNavMode,
+    setMapsNavMode,
+    confirmMode,
+    setConfirmMode,
+    keepScreenAwake,
+    setKeepScreenAwake,
+    serviceMinutesPerStop,
+    setServiceMinutesPerStop,
+    teamCode,
+    setTeamCode
+  } = useAppSettings();
 
-  const [isDarkMode, setIsDarkMode] = useState(() => {
-    if (typeof window === 'undefined') return false;
-    try {
-      return localStorage.getItem('theme') === 'dark';
-    } catch {
-      return false;
-    }
-  });
   const [items, setItems] = useState([]);
   const [status, setStatus] = useState('idle');
   const [progress, setProgress] = useState(0);
@@ -144,14 +89,12 @@ function App() {
   const [optimizeBy, setOptimizeBy] = useState('distance');
   const [routeProfile, setRouteProfile] = useState('neutral');
   const [confirmDialog, setConfirmDialog] = useState(null);
-  const [lastUploadedFile, setLastUploadedFile] = useState(null);
-  const [columnInspection, setColumnInspection] = useState(null);
-  const [isLocatingGps, setIsLocatingGps] = useState(false);
   const [isMobile, setIsMobile] = useState(typeof window !== 'undefined' ? window.innerWidth <= 1024 : false);
   const [isOnline, setIsOnline] = useState(typeof navigator === 'undefined' ? true : navigator.onLine);
   const [mobileView, setMobileView] = useState('panel');
   const [showMapGuideAlert, setShowMapGuideAlert] = useState(false);
   const [toast, setToast] = useState(null);
+  const [swWaitingWorker, setSwWaitingWorker] = useState(null);
   const [activeTab, setActiveTab] = useState(() => {
     if (typeof window === 'undefined') return 'optimizer';
     try {
@@ -165,60 +108,17 @@ function App() {
   const [showReadyMore, setShowReadyMore] = useState(false);
   const [showPackageFinder, setShowPackageFinder] = useState(false);
   const [showAddStopModal, setShowAddStopModal] = useState(false);
-  const [isAddingStop, setIsAddingStop] = useState(false);
   const [showRouteOptions, setShowRouteOptions] = useState(false);
   const [showPasteModal, setShowPasteModal] = useState(false);
   const [nowTick, setNowTick] = useState(() => Date.now());
   const [deliveryCountMode, setDeliveryCountMode] = useState('stops');
   const [autoReoptimize] = useState(true);
-  const [geocodeMode] = useState(() => {
-    if (typeof window === 'undefined') return 'fast';
-    try {
-      return localStorage.getItem(GEOCODE_MODE_KEY) === 'accurate' ? 'accurate' : 'fast';
-    } catch {
-      return 'fast';
-    }
-  });
-  const [geocodeMetrics, setGeocodeMetrics] = useState(EMPTY_GEOCODE_METRICS);
-  const [geocodeIssues, setGeocodeIssues] = useState([]);
-  const [geocodeIssueEdits, setGeocodeIssueEdits] = useState({});
-  const [navApp, setNavApp] = useState(() => {
-    if (typeof window === 'undefined') return 'maps';
-    try {
-      return localStorage.getItem(NAV_APP_KEY) === 'waze' ? 'waze' : 'maps';
-    } catch {
-      return 'maps';
-    }
-  });
-  const [mapsNavMode, setMapsNavMode] = useState(() => {
-    if (typeof window === 'undefined') return 'single';
-    try {
-      return localStorage.getItem(MAPS_NAV_MODE_KEY) === 'block' ? 'block' : 'single';
-    } catch {
-      return 'single';
-    }
-  });
-  const [confirmMode, setConfirmMode] = useState(() => {
-    if (typeof window === 'undefined') return 'tap';
-    try {
-      return localStorage.getItem(CONFIRM_MODE_KEY) === 'swipe' ? 'swipe' : 'tap';
-    } catch {
-      return 'tap';
-    }
-  });
-  const [keepScreenAwake, setKeepScreenAwake] = useState(() => {
-    if (typeof window === 'undefined') return true;
-    try {
-      return localStorage.getItem(KEEP_SCREEN_AWAKE_KEY) !== 'false';
-    } catch {
-      return true;
-    }
-  });
 
   const { routeHistory, persistHistory } = useRouteHistory(HISTORY_KEY);
   const showToast = useCallback((message, type = 'info', options = {}) => {
     setToast({ message, type, canUndo: Boolean(options.canUndo), id: Date.now() });
   }, []);
+
   const {
     isAppInstalled,
     canNativeInstall,
@@ -235,6 +135,8 @@ function App() {
     setStopStatuses,
     failureReasons,
     setFailureReasons,
+    deliveryProofs,
+    setDeliveryProofs,
     failureTarget,
     setFailureTarget,
     pendingActions,
@@ -251,6 +153,7 @@ function App() {
     handleSkipToEnd,
     handlePostponeStop,
     handleMakeStopNext,
+    handleMoveStop,
     currentIdx,
     currentItem,
     deliveryStats,
@@ -270,9 +173,92 @@ function App() {
     showToast
   });
 
-  useEffect(() => {
-    document.documentElement.setAttribute('data-theme', isDarkMode ? 'dark' : 'light');
-  }, [isDarkMode]);
+  const {
+    lastUploadedFile,
+    columnInspection,
+    setColumnInspection,
+    isLocatingGps,
+    isAddingStop,
+    geocodeMetrics,
+    geocodeIssues,
+    setGeocodeIssues,
+    geocodeIssueEdits,
+    setGeocodeIssueEdits,
+    clearPlanningAuxState,
+    applyParsedItems,
+    handleUpload,
+    handleOpenColumnMapper,
+    handleApplyColumnMapping,
+    handleUseGpsStart,
+    handleReoptimizeFromGps,
+    handleUpdateStopCoords,
+    handleSnapStopToCurrentGps,
+    handleRemoveGeocodeIssue,
+    applyGeocodeIssueEdits,
+    startOptimization,
+    cancelGeocoding,
+    handleAddManualStop
+  } = useRoutePlanning({
+    items,
+    setItems,
+    status,
+    setStatus,
+    setProgress,
+    setRouteInfo,
+    roundTrip,
+    startPointId,
+    setStartPointId,
+    optimizeBy,
+    routeProfile,
+    setRouteProfile,
+    deliveryCountMode,
+    geocodeMode,
+    teamCode,
+    isOnline,
+    isMobile,
+    setMobileView,
+    setActiveTab,
+    setShowMapGuideAlert,
+    setShowStopList,
+    setShowReadyMore,
+    setShowPackageFinder,
+    setShowAddStopModal,
+    setShowRouteOptions,
+    setShowPasteModal,
+    stopStatuses,
+    setStopStatuses,
+    clearUndoSnapshot,
+    resetExecutionState,
+    reoptSeqRef,
+    routeHistory,
+    persistHistory,
+    showToast
+  });
+
+  const {
+    handleCopyText,
+    openPreferredNavigation,
+    openAlternativeNavigation,
+    openNavigationForItem,
+    shareDaySummary,
+    handleCreateDailyReminder,
+    handleShareRouteLink
+  } = useRouteNavigation({
+    items,
+    routeInfo,
+    roundTrip,
+    optimizeBy,
+    routeProfile,
+    deliveryCountMode,
+    startPointId,
+    stopStatuses,
+    failureReasons,
+    deliveryStats,
+    currentItem,
+    navApp,
+    mapsNavMode,
+    showToast
+  });
 
   useEffect(() => {
     if (status !== 'ready') return undefined;
@@ -281,34 +267,72 @@ function App() {
   }, [status]);
 
   useEffect(() => {
-    try {
-      localStorage.setItem(FUEL_CONFIG_KEY, JSON.stringify(fuelConfig));
-    } catch {
-      // noop
-    }
-  }, [fuelConfig]);
-
-  useEffect(() => {
     if (typeof window === 'undefined') return undefined;
     const resizer = () => setIsMobile(window.innerWidth <= 1024);
     const goOnline = () => setIsOnline(true);
     const goOffline = () => setIsOnline(false);
+    const onSwUpdate = (event) => {
+      if (event?.detail?.worker) setSwWaitingWorker(event.detail.worker);
+    };
     window.addEventListener('resize', resizer);
     window.addEventListener('online', goOnline);
     window.addEventListener('offline', goOffline);
+    window.addEventListener('rotaboa:sw-update', onSwUpdate);
     return () => {
       window.removeEventListener('resize', resizer);
       window.removeEventListener('online', goOnline);
       window.removeEventListener('offline', goOffline);
+      window.removeEventListener('rotaboa:sw-update', onSwUpdate);
     };
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+    let code = '';
+    try {
+      code = String(new URLSearchParams(window.location.search).get('route') || '').trim();
+    } catch {
+      return undefined;
+    }
+    if (!code) return undefined;
+    let active = true;
+    fetchSharedRouteSnapshot(code)
+      .then((shared) => {
+        if (!active || !Array.isArray(shared?.items) || shared.items.length < 2) return;
+        const initialStatuses = buildInitialStopStatuses(shared.items);
+        reoptSeqRef.current += 1;
+        clearUndoSnapshot();
+        setItems(shared.items);
+        setRouteInfo(shared.routeInfo || null);
+        setRoundTrip(Boolean(shared.roundTrip));
+        setOptimizeBy(shared.optimizeBy === 'duration' ? 'duration' : 'distance');
+        setRouteProfile(shared.routeProfile || 'neutral');
+        setStartPointId(shared.startPointId ?? null);
+        setDeliveryCountMode(shared.deliveryCountMode === 'packages' ? 'packages' : 'stops');
+        resetExecutionState(initialStatuses);
+        setStatus(shared.routeInfo ? 'ready' : 'idle');
+        setActiveTab('optimizer');
+        if (isMobile && shared.routeInfo) setMobileView('map');
+        const nextUrl = new URL(window.location.href);
+        nextUrl.searchParams.delete('route');
+        window.history.replaceState({}, '', `${nextUrl.pathname}${nextUrl.search}`);
+        showToast(`Rota compartilhada (${code}) carregada.`, 'success');
+      })
+      .catch((err) => {
+        if (active) showToast(err.message || 'Rota compartilhada indisponível.', 'error');
+      });
+    return () => {
+      active = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useWorkspacePersistence({
     storageKey: WORKSPACE_KEY,
     items, routeInfo, roundTrip, startPointId, optimizeBy, routeProfile,
-    stopStatuses, failureReasons, status, deliveryCountMode,
+    stopStatuses, failureReasons, deliveryProofs, status, deliveryCountMode,
     setItems, setRouteInfo, setRoundTrip, setStartPointId, setOptimizeBy, setRouteProfile,
-    setStopStatuses, setFailureReasons, setStatus, setDeliveryCountMode
+    setStopStatuses, setFailureReasons, setDeliveryProofs, setStatus, setDeliveryCountMode
   });
 
   useEffect(() => {
@@ -325,67 +349,10 @@ function App() {
     status === 'ready' && (!isMobile || mobileView === 'map')
   );
 
-  useEffect(() => {
-    if (status !== 'ready') return undefined;
-    const timer = setInterval(() => setNowTick(Date.now()), 60000);
-    return () => clearInterval(timer);
-  }, [status]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(NAV_APP_KEY, navApp);
-    } catch {
-      // noop
-    }
-  }, [navApp]);
-
-  useEffect(() => {
-    if (status !== 'ready') return undefined;
-    const timer = setInterval(() => setNowTick(Date.now()), 60000);
-    return () => clearInterval(timer);
-  }, [status]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(MAPS_NAV_MODE_KEY, mapsNavMode);
-    } catch {
-      // noop
-    }
-  }, [mapsNavMode]);
-
-  useEffect(() => {
-    if (status !== 'ready') return undefined;
-    const timer = setInterval(() => setNowTick(Date.now()), 60000);
-    return () => clearInterval(timer);
-  }, [status]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(CONFIRM_MODE_KEY, confirmMode);
-    } catch {
-      // noop
-    }
-  }, [confirmMode]);
-
-  useEffect(() => {
-    if (status !== 'ready') return undefined;
-    const timer = setInterval(() => setNowTick(Date.now()), 60000);
-    return () => clearInterval(timer);
-  }, [status]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(KEEP_SCREEN_AWAKE_KEY, String(keepScreenAwake));
-    } catch {
-      // noop
-    }
-  }, [keepScreenAwake]);
-
   const performResetWorkspace = () => {
     reoptSeqRef.current += 1;
     setItems([]);
-    setLastUploadedFile(null);
-    setColumnInspection(null);
+    clearPlanningAuxState();
     setStatus('idle');
     setProgress(0);
     setRouteInfo(null);
@@ -395,8 +362,6 @@ function App() {
     setRouteProfile('neutral');
     setDeliveryCountMode('stops');
     resetExecutionState();
-    setGeocodeIssues([]);
-    setGeocodeIssueEdits({});
     setShowStopList(false);
     setShowReadyMore(false);
     setShowPackageFinder(false);
@@ -441,25 +406,6 @@ function App() {
     });
   };
 
-  const toggleTheme = () => {
-    const nextTheme = !isDarkMode ? 'dark' : 'light';
-    setIsDarkMode(!isDarkMode);
-    try {
-      localStorage.setItem('theme', nextTheme);
-    } catch {
-      // noop
-    }
-  };
-
-  const handleCopyText = async (text, successMessage = 'Copiado.') => {
-    try {
-      await navigator.clipboard?.writeText(String(text || ''));
-      showToast(successMessage, 'success');
-    } catch {
-      showToast('Não foi possível copiar.', 'error');
-    }
-  };
-
   const loadHistoryEntry = (entry) => {
     reoptSeqRef.current += 1;
     clearUndoSnapshot();
@@ -475,7 +421,8 @@ function App() {
       : buildInitialStopStatuses(entry.items || []);
     resetExecutionState(
       restoredStatuses,
-      entry.failureReasons && typeof entry.failureReasons === 'object' ? entry.failureReasons : {}
+      entry.failureReasons && typeof entry.failureReasons === 'object' ? entry.failureReasons : {},
+      entry.deliveryProofs && typeof entry.deliveryProofs === 'object' ? entry.deliveryProofs : {}
     );
     setStatus(entry.routeInfo ? 'ready' : 'idle');
     setShowStopList(false);
@@ -492,215 +439,6 @@ function App() {
   const handleDeleteHistoryEntry = (entryId) => {
     persistHistory(routeHistory.filter((entry) => entry.id !== entryId));
     showToast('Rota removida do histórico.', 'info');
-  };
-
-  const applyParsedItems = (data, message = 'Planilha carregada.') => {
-    clearUndoSnapshot();
-    setItems(data);
-    if (data.some((item) => item.platform === 'shopee')) setRouteProfile('shopee');
-    setStartPointId(null);
-    resetExecutionState();
-    setRouteInfo(null);
-    setShowStopList(false);
-    setShowReadyMore(false);
-    setShowPackageFinder(false);
-    setShowAddStopModal(false);
-    setShowRouteOptions(false);
-    setShowPasteModal(false);
-    setShowMapGuideAlert(false);
-    setActiveTab('optimizer');
-    setMobileView('panel');
-    setGeocodeIssues([]);
-    setGeocodeIssueEdits({});
-    setStatus('idle');
-    showToast(message, 'success');
-  };
-
-  const handleUpload = async (file) => {
-    try {
-      setStatus('uploading');
-      setProgress(0);
-      setLastUploadedFile(file);
-      const data = await parseFile(file);
-      if (!Array.isArray(data) || data.length === 0) {
-        const inspection = await inspectFileColumns(file);
-        setStatus('idle');
-        if (inspection.headers.length > 0) {
-          setColumnInspection({ ...inspection, fileName: file.name, openedAt: Date.now() });
-          showToast('Selecione qual coluna contém o endereço.', 'info');
-          return;
-        }
-        throw new Error('Arquivo sem dados válidos.');
-      }
-      applyParsedItems(data);
-    } catch (err) {
-      showToast(err.message, 'error');
-      setStatus('idle');
-    }
-  };
-
-  const handleOpenColumnMapper = async () => {
-    if (!lastUploadedFile) return;
-    try {
-      const inspection = await inspectFileColumns(lastUploadedFile);
-      if (inspection.headers.length === 0) {
-        showToast('Não há colunas disponíveis para mapear.', 'info');
-        return;
-      }
-      setColumnInspection({ ...inspection, fileName: lastUploadedFile.name, openedAt: Date.now() });
-    } catch (err) {
-      showToast(err.message, 'error');
-    }
-  };
-
-  const handleApplyColumnMapping = async (mapping) => {
-    if (!lastUploadedFile) {
-      setColumnInspection(null);
-      return;
-    }
-    try {
-      setColumnInspection(null);
-      setStatus('uploading');
-      const data = await parseFile(lastUploadedFile, mapping);
-      if (!Array.isArray(data) || data.length === 0) {
-        throw new Error('Nenhum endereço válido encontrado com esse mapeamento.');
-      }
-      applyParsedItems(data, `Colunas aplicadas (${data.length} registros).`);
-    } catch (err) {
-      showToast(err.message, 'error');
-      setStatus('idle');
-    }
-  };
-
-  const handleUseGpsStart = async () => {
-    if (isLocatingGps) return;
-    setIsLocatingGps(true);
-    try {
-      const coords = await requestCurrentPosition();
-      const gpsItem = {
-        id: 'gps-origin',
-        label: 'Minha localização (GPS)',
-        address: `Minha localização atual (${coords.lat.toFixed(5)}, ${coords.lon.toFixed(5)})`,
-        displayAddress: 'Minha localização atual (GPS)',
-        coords,
-        status: 'success',
-        cacheStatus: 'GPS',
-        geocodeMeta: { strategy: 'gps', precision: 'exact', approximate: false },
-        hasStreetNumber: true,
-        priorityWeight: 1
-      };
-      setItems((prev) => [gpsItem, ...prev.filter((item) => String(item.id) !== 'gps-origin')]);
-      setStartPointId('gps-origin');
-      showToast('Partida definida pela sua localização GPS.', 'success');
-    } catch (err) {
-      showToast(err.message, 'error');
-    } finally {
-      setIsLocatingGps(false);
-    }
-  };
-
-  const handleReoptimizeFromGps = async () => {
-    if (isLocatingGps || status !== 'ready') return;
-    const pendingItems = items.filter((item, idx) => idx > 0 && !isStopResolved(stopStatuses[String(item.id)]) && hasValidCoords(item));
-    if (pendingItems.length < 2) {
-      showToast('É preciso ter pelo menos 2 entregas pendentes para reotimizar.', 'info');
-      return;
-    }
-    setIsLocatingGps(true);
-    const seq = ++reoptSeqRef.current;
-    try {
-      const coords = await requestCurrentPosition();
-      const gpsAnchor = {
-        id: 'gps-reopt-anchor',
-        label: 'GPS atual',
-        address: `GPS (${coords.lat.toFixed(5)}, ${coords.lon.toFixed(5)})`,
-        displayAddress: 'Minha localização atual (GPS)',
-        coords
-      };
-      const resolvedItems = items.filter((item, idx) => idx === 0 || isStopResolved(stopStatuses[String(item.id)]));
-      const optimized = await optimizeRoute([gpsAnchor, ...pendingItems], {
-        roundTrip,
-        startIndex: 0,
-        optimizeBy,
-        routeProfile
-      });
-      if (seq !== reoptSeqRef.current) return;
-      setItems([...resolvedItems, ...optimized.orderedItems.slice(1)]);
-      setRouteInfo((prev) => ({
-        ...prev,
-        geometry: optimized.geometry || prev?.geometry || null,
-        distance: optimized.distance,
-        duration: optimized.duration,
-        meta: { ...(prev?.meta || {}), liveReoptimized: true, reoptimizedFromGps: true }
-      }));
-      showToast('Restantes reotimizadas a partir do seu GPS.', 'success');
-    } catch (err) {
-      showToast(err.message, 'error');
-    } finally {
-      setIsLocatingGps(false);
-    }
-  };
-
-  useEffect(() => {
-    itemsRef.current = items;
-  }, [items]);
-
-  const handleUpdateStopCoords = useCallback((itemIds, nextCoords) => {
-    const idSet = new Set((itemIds || []).map((id) => String(id)));
-    if (idSet.size === 0 || !nextCoords) return;
-    const affectedItems = itemsRef.current.filter((item) => idSet.has(String(item.id)));
-    setItems((prev) => prev.map((item) => (
-      idSet.has(String(item.id))
-        ? {
-            ...item,
-            coords: { lat: nextCoords.lat, lon: nextCoords.lon },
-            cacheStatus: 'MANUAL',
-            geocodeMeta: { ...(item.geocodeMeta || {}), strategy: 'manual', precision: 'manual', approximate: false },
-            status: 'success'
-          }
-        : item
-    )));
-    if (affectedItems.length > 0) {
-      Promise.all(affectedItems.map((item) => saveManualPin(item, nextCoords)))
-        .then((results) => {
-          setToast({
-            message: results.some(Boolean)
-              ? 'Pino salvo e compartilhado no cache da equipe.'
-              : 'Posição ajustada neste aparelho.',
-            type: 'info',
-            canUndo: false,
-            id: Date.now()
-          });
-        })
-        .catch(() => {
-          setToast({ message: 'Posição do marcador ajustada.', type: 'info', canUndo: false, id: Date.now() });
-        });
-    }
-  }, []);
-
-  const handleSnapStopToCurrentGps = useCallback(async (itemIds) => {
-    if (isLocatingGps || !Array.isArray(itemIds) || itemIds.length === 0) return;
-    setIsLocatingGps(true);
-    try {
-      const coords = await requestCurrentPosition();
-      handleUpdateStopCoords(itemIds, coords);
-    } catch (err) {
-      showToast(err.message, 'error');
-    } finally {
-      setIsLocatingGps(false);
-    }
-  }, [isLocatingGps, handleUpdateStopCoords, showToast]);
-
-  const handleRemoveGeocodeIssue = (issueId) => {
-    const idStr = String(issueId);
-    setItems((prev) => prev.filter((item) => String(item.id) !== idStr));
-    setGeocodeIssues((prev) => prev.filter((issue) => String(issue.id) !== idStr));
-    setGeocodeIssueEdits((prev) => {
-      const next = { ...prev };
-      delete next[idStr];
-      return next;
-    });
-    showToast('Entrega removida da rota.', 'info');
   };
 
   const handleMarkItemByIdDone = (itemId) => {
@@ -721,187 +459,26 @@ function App() {
     if (idx > 0) requestFailItem(idx);
   };
 
-  const applyGeocodeIssueEdits = (shouldReoptimize = false) => {
-    if (!geocodeIssues.length) return;
-    const updates = new Map();
-    geocodeIssues.forEach((issue) => {
-      const nextAddress = String(geocodeIssueEdits[String(issue.id)] ?? issue.address).trim();
-      if (nextAddress && nextAddress !== issue.address) {
-        updates.set(String(issue.id), nextAddress);
-      }
-    });
-    if (updates.size === 0) {
-      if (shouldReoptimize) {
-        void startOptimization();
-      } else {
-        showToast('Edite ao menos um endereço para atualizar.', 'info');
-      }
-      return;
-    }
-    const nextItems = items.map((item) => (
-      updates.has(String(item.id))
-        ? {
-            ...item,
-            address: updates.get(String(item.id)),
-            displayAddress: updates.get(String(item.id)),
-            streetAddress: null,
-            neighborhood: null,
-            city: null,
-            state: null,
-            zipCode: null,
-            hasStreetNumber: undefined,
-            isSpecialZip: false,
-            isGenericZip: false,
-            coords: null,
-            status: 'pending'
-          }
-        : item
-    ));
-    setItems(nextItems);
-    setGeocodeIssues((prev) => prev.map((issue) => (
-      updates.has(String(issue.id))
-        ? { ...issue, address: updates.get(String(issue.id)) }
-        : issue
-    )));
-    if (shouldReoptimize) {
-      void startOptimization(nextItems);
-    } else {
-      showToast(`${updates.size} endereço(s) atualizado(s). Otimize novamente.`, 'success');
-    }
-  };
-
   const handleExportDiagnosticExcel = async () => {
     try {
-      const count = await exportEnrichedExcel(items, stopStatuses, { unresolvedItems: geocodeIssues, failureReasons });
+      const count = await exportEnrichedExcel(items, stopStatuses, {
+        unresolvedItems: geocodeIssues,
+        failureReasons,
+        deliveryProofs
+      });
       showToast(`Excel salvo (${count} registros).`, 'success');
     } catch {
       showToast('Não foi possível exportar o Excel.', 'error');
     }
   };
 
-  const startOptimization = async (itemsOverride = null) => {
-    const sourceItems = Array.isArray(itemsOverride) ? itemsOverride : items;
-    if (!sourceItems.length) return;
-    if (status === 'geocoding' || status === 'optimizing' || status === 'uploading') return;
-    reoptSeqRef.current += 1;
-    clearUndoSnapshot();
-    setProgress(0);
-    setShowMapGuideAlert(false);
-    setStatus('geocoding');
-    setGeocodeMetrics({ ...EMPTY_GEOCODE_METRICS, mode: geocodeMode, total: sourceItems.length });
-    let optimizeProgressTimer = null;
-    try {
-      const geo = await geocodeBatch(sourceItems, (c, t) => {
-        const geocodeProgress = t > 0 ? Math.round((c / t) * 80) : 0;
-        setProgress(Math.max(0, Math.min(80, geocodeProgress)));
-      }, {
-        mode: geocodeMode,
-        onMetrics: (metrics) => setGeocodeMetrics(metrics)
-      });
-      const unresolvedItems = geo.filter((item) => item.status === 'error').map((item) => ({
-        ...item,
-        observation: item.observation || ''
-      }));
-      setGeocodeIssues(unresolvedItems);
-      setGeocodeIssueEdits(Object.fromEntries(unresolvedItems.map((issue) => [String(issue.id), issue.address])));
-      const approximateCount = geo.filter((item) => item.status === 'success' && item.geocodeMeta?.approximate).length;
-      const notices = [];
-      if (unresolvedItems.length > 0) {
-        notices.push(`${unresolvedItems.length} não localizado(s)`);
-      } else if (approximateCount > 0) {
-        notices.push(`${approximateCount} pino(s) aproximado(s)`);
-      }
-      const validItemsRaw = geo.filter((item) => item.status === 'success' && hasValidCoords(item));
-      if (!validItemsRaw.length) throw new Error('Não foi possível localizar os endereços da planilha.');
-      const cleaned = cleanOptimizationItems(validItemsRaw);
-      const validItems = cleaned.items;
-      if (cleaned.removedDuplicates > 0) notices.push(`${cleaned.removedDuplicates} duplicidade(s) removida(s)`);
-      if (cleaned.removedOutliers > 0) notices.push(`${cleaned.removedOutliers} ponto(s) distante(s) removido(s)`);
-      if (validItems.length < 2) throw new Error('Não há pontos suficientes para otimizar após validação.');
-
-      setStatus('optimizing');
-      setProgress((prev) => Math.max(prev, 82));
-      optimizeProgressTimer = setInterval(() => {
-        setProgress((prev) => (prev < 97 ? prev + 1 : prev));
-      }, 120);
-
-      let res;
-      let orderedItems;
-      if (deliveryCountMode === 'stops') {
-        const chosenStartIdx = startPointId
-          ? validItems.findIndex((item) => String(item.id) === String(startPointId))
-          : -1;
-        const stopSourceItems = chosenStartIdx > 0
-          ? [validItems[chosenStartIdx], ...validItems.filter((_, i) => i !== chosenStartIdx)]
-          : validItems;
-        const startItem = stopSourceItems[0];
-        const groups = buildStopGroups(stopSourceItems);
-        const stopItems = [
-          { ...startItem, id: 'stop-origin', label: 'Início', isOrigin: true },
-          ...groups.map((group) => {
-            const markerItem = group.items.find(hasValidCoords) || group.items[0];
-            return { ...markerItem, id: `stop-${group.key}`, label: `Parada ${group.stopOrder}`, groupKey: group.key };
-          })
-        ];
-        const stopResult = await optimizeRoute(stopItems, { roundTrip, startIndex: 0, optimizeBy, routeProfile });
-        const groupsByKey = new Map(groups.map((group) => [group.key, group]));
-        orderedItems = stopResult.orderedItems.flatMap((stop) => {
-          if (stop.isOrigin) return [startItem];
-          return [...(groupsByKey.get(stop.groupKey)?.items || [])];
-        });
-        res = { ...stopResult, orderedItems };
-      } else {
-        const sIdx = validItems.findIndex((i) => String(i.id) === String(startPointId));
-        res = await optimizeRoute(validItems, { roundTrip, startIndex: sIdx >= 0 ? sIdx : -1, optimizeBy, routeProfile });
-        orderedItems = res.orderedItems;
-      }
-
-      const initialStatuses = buildInitialStopStatuses(orderedItems);
-      setProgress(100);
-      setItems(orderedItems);
-      setRouteInfo(res);
-      resetExecutionState(initialStatuses);
-      setShowStopList(false);
-      setShowReadyMore(false);
-      setShowRouteOptions(false);
-      setStatus('ready');
-      if (isMobile) {
-        setMobileView('panel');
-        setShowMapGuideAlert(true);
-      }
-      const now = new Date();
-      const autoHistoryEntry = {
-        id: `route_${now.getTime()}`,
-        createdAt: now.toISOString(),
-        title: `Rota ${now.toLocaleDateString('pt-BR')} ${now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`,
-        items: orderedItems,
-        routeInfo: res,
-        roundTrip,
-        optimizeBy,
-        routeProfile,
-        startPointId,
-        deliveryCountMode,
-        stopStatuses: initialStatuses,
-        failureReasons: {}
-      };
-      persistHistory([autoHistoryEntry, ...routeHistory].slice(0, 30));
-      const km = Number.isFinite(res?.distance) ? res.distance / 1000 : null;
-      const min = Number.isFinite(res?.duration) ? Math.round(res.duration / 60) : null;
-      if (km !== null && min !== null) {
-        const summaryPrefix = `Rota pronta: ${km.toFixed(1)} km · ${min} min`;
-        showToast(notices.length > 0 ? `${summaryPrefix} (${notices.join(', ')})` : summaryPrefix, 'success');
-      } else if (notices.length > 0) {
-        showToast(notices.join(' · '), 'info');
-      }
-      void import('canvas-confetti')
-        .then(({ default: confetti }) => confetti({ particleCount: 90, spread: 60, origin: { y: 0.72 } }))
-        .catch(() => {});
-    } catch (err) {
-      showToast(err.message, 'error');
-      setStatus('idle');
-    } finally {
-      if (optimizeProgressTimer) clearInterval(optimizeProgressTimer);
-    }
+  const handleApplySwUpdate = () => {
+    if (!swWaitingWorker) return;
+    navigator.serviceWorker?.addEventListener('controllerchange', () => {
+      window.location.reload();
+    }, { once: true });
+    swWaitingWorker.postMessage({ type: 'SKIP_WAITING' });
+    setSwWaitingWorker(null);
   };
 
   const baselineKm = routeInfo?.baseline?.distance ? routeInfo.baseline.distance / 1000 : null;
@@ -909,144 +486,6 @@ function App() {
   const optimizedMin = routeInfo?.duration ? Math.round(routeInfo.duration / 60) : null;
   const savedKm = baselineKm !== null && optimizedKm !== null ? Math.max(0, baselineKm - optimizedKm) : null;
   const estimatedFuelCost = optimizedKm !== null ? (optimizedKm / effectiveAutonomy) * effectiveFuelPrice : null;
-
-  const pendingMapsBlocks = useMemo(
-    () => buildPendingGoogleMapsBlocks(items, { stopStatuses, dedupeByPoint: true, omitOrigin: true }),
-    [items, stopStatuses]
-  );
-
-  const openCurrentNavigation = () => {
-    if (!currentItem) {
-      showToast('Não há entrega pendente.', 'info');
-      return;
-    }
-    const routeUrl = pendingMapsBlocks[0]?.url || buildSingleStopGoogleMapsUrl(currentItem);
-    window.open(routeUrl, '_blank', 'noopener,noreferrer');
-  };
-
-  const openSingleStopMaps = () => {
-    if (!currentItem) {
-      showToast('Não há entrega pendente.', 'info');
-      return;
-    }
-    window.open(buildSingleStopGoogleMapsUrl(currentItem), '_blank', 'noopener,noreferrer');
-  };
-
-  const openNavigationForItem = (item) => {
-    if (!item) return;
-    const url = navApp === 'waze'
-      ? buildSingleStopWazeUrl(item)
-      : buildSingleStopGoogleMapsUrl(item);
-    window.open(url, '_blank', 'noopener,noreferrer');
-  };
-
-  const openCurrentWaze = () => {
-    if (!currentItem) {
-      showToast('Não há entrega pendente.', 'info');
-      return;
-    }
-    if ((pendingMapsBlocks[0]?.stopCount || 0) > 1 && mapsNavMode === 'block') {
-      showToast('Waze navega 1 parada por vez. Para várias paradas, use o Google Maps.', 'info');
-    }
-    window.open(buildSingleStopWazeUrl(currentItem), '_blank', 'noopener,noreferrer');
-  };
-
-  const openPreferredNavigation = () => {
-    if (navApp === 'waze') return openCurrentWaze();
-    return mapsNavMode === 'block' ? openCurrentNavigation() : openSingleStopMaps();
-  };
-
-  const openAlternativeNavigation = () => (
-    navApp === 'waze' ? openSingleStopMaps() : openCurrentWaze()
-  );
-
-  const shareDaySummary = () => {
-    const url = buildDaySummaryWhatsAppUrl({
-      deliveryStats,
-      items,
-      stopStatuses,
-      failureReasons
-    });
-    window.open(url, '_blank', 'noopener,noreferrer');
-  };
-
-  const handleCreateDailyReminder = () => {
-    try {
-      const appUrl = typeof window !== 'undefined' ? window.location.origin : '';
-      const icsContent = buildDailyReminderIcs({ hour: 8, minute: 0, appUrl });
-      const blob = new Blob([icsContent], { type: 'text/calendar;charset=utf-8' });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = 'rotaboa-lembrete-diario.ics';
-      link.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-      showToast('Lembrete baixado. Abra o arquivo para salvar no calendário.', 'success');
-    } catch {
-      showToast('Não foi possível criar o lembrete.', 'error');
-    }
-  };
-
-  const handleAddManualStop = async ({ address, observation, trackingCode }) => {
-    if (!address || isAddingStop) return false;
-    setIsAddingStop(true);
-    try {
-      const candidate = {
-        id: `manual-${Date.now()}`,
-        label: trackingCode || address,
-        address,
-        displayAddress: address,
-        observation: observation || '',
-        trackingCode: trackingCode || '',
-        status: 'pending',
-        priorityWeight: 1
-      };
-      const geo = await geocodeBatch([candidate], () => {}, { mode: geocodeMode });
-      const resolved = geo?.[0];
-      if (!resolved || resolved.status !== 'success' || !hasValidCoords(resolved)) {
-        return false;
-      }
-
-      if (status === 'ready' && isOnline && items.length > 0) {
-        const fixedPart = items.filter((item, idx) => (
-          idx === 0 || (stopStatuses[String(item.id)] || 'pending') !== 'pending'
-        ));
-        const pendingTail = items.filter((item, idx) => (
-          idx > 0 && (stopStatuses[String(item.id)] || 'pending') === 'pending' && hasValidCoords(item)
-        ));
-        const anchor = fixedPart[fixedPart.length - 1] || items[0];
-        if (hasValidCoords(anchor)) {
-          const optimized = await optimizeRoute([anchor, ...pendingTail, resolved], {
-            roundTrip: false,
-            startIndex: 0,
-            optimizeBy,
-            routeProfile
-          });
-          setItems([...fixedPart, ...optimized.orderedItems.slice(1)]);
-          setRouteInfo((prev) => ({
-            ...prev,
-            geometry: optimized.geometry || prev?.geometry || null,
-            distance: Number.isFinite(optimized.distance) ? optimized.distance : prev?.distance,
-            duration: Number.isFinite(optimized.duration) ? optimized.duration : prev?.duration,
-            meta: { ...(prev?.meta || {}), liveReoptimized: true }
-          }));
-        } else {
-          setItems((prev) => [...prev, resolved]);
-        }
-      } else {
-        setItems((prev) => [...prev, resolved]);
-      }
-
-      setStopStatuses((prev) => ({ ...prev, [String(resolved.id)]: 'pending' }));
-      setShowAddStopModal(false);
-      showToast('Parada adicionada na rota.', 'success');
-      return true;
-    } catch {
-      return false;
-    } finally {
-      setIsAddingStop(false);
-    }
-  };
 
   const isProcessing = status === 'geocoding' || status === 'optimizing' || status === 'uploading';
   const processingLabel = status === 'uploading'
@@ -1070,6 +509,15 @@ function App() {
     });
     return map;
   }, [stopGroups]);
+
+  const pendingStopsCount = useMemo(() => {
+    if (deliveryCountMode === 'stops') {
+      return stopGroups.filter((group) => (
+        group.items.some((pkg) => (stopStatuses[String(pkg.id)] || 'pending') === 'pending')
+      )).length;
+    }
+    return deliveryStats.pending;
+  }, [deliveryCountMode, stopGroups, stopStatuses, deliveryStats.pending]);
 
   const currentStopInfo = currentItem ? stopInfoByItemId.get(String(currentItem.id)) : null;
   const currentStopItems = useMemo(() => {
@@ -1101,13 +549,19 @@ function App() {
   const remainingKm = optimizedKm !== null
     ? (isLiveTailMetric ? optimizedKm : (deliveryStats.pending < deliveryStats.total ? optimizedKm * remainingRatio : null))
     : null;
-  const remainingMin = optimizedMin !== null
-    ? (isLiveTailMetric ? optimizedMin : (deliveryStats.pending < deliveryStats.total ? Math.round(optimizedMin * remainingRatio) : null))
+  const baseDriveRemainingMin = optimizedMin !== null
+    ? (isLiveTailMetric ? optimizedMin : Math.round(optimizedMin * remainingRatio))
     : null;
+  const serviceExtraMin = pendingStopsCount * serviceMinutesPerStop;
+  const remainingMin = baseDriveRemainingMin !== null && (isLiveTailMetric || deliveryStats.pending < deliveryStats.total || serviceExtraMin > 0)
+    ? baseDriveRemainingMin + serviceExtraMin
+    : null;
+
   const routeSummaryLine = useMemo(() => {
     if (optimizedKm === null || optimizedMin === null) return '';
-    const parts = [`${optimizedKm.toFixed(1)} km`, `${optimizedMin} min`];
-    const etaMins = remainingMin !== null ? remainingMin : optimizedMin;
+    const totalWithServiceMin = optimizedMin + (routeCount * serviceMinutesPerStop);
+    const parts = [`${optimizedKm.toFixed(1)} km`, `${totalWithServiceMin} min`];
+    const etaMins = remainingMin !== null ? remainingMin : totalWithServiceMin;
     if (etaMins > 0) {
       const finishDate = new Date(nowTick + etaMins * 60000);
       parts.push(`Fim ~${String(finishDate.getHours()).padStart(2, '0')}:${String(finishDate.getMinutes()).padStart(2, '0')}`);
@@ -1120,7 +574,8 @@ function App() {
       parts.push(`~R$ ${estimatedFuelCost.toFixed(2)}`);
     }
     return parts.join(' · ');
-  }, [optimizedKm, optimizedMin, remainingMin, nowTick, savedKm, baselineKm, estimatedFuelCost]);
+  }, [optimizedKm, optimizedMin, routeCount, serviceMinutesPerStop, remainingMin, nowTick, savedKm, baselineKm, estimatedFuelCost]);
+
   const currentStopProgress = useMemo(() => {
     if (!currentStopInfo?.itemIds) return null;
     const total = currentStopInfo.itemIds.length;
@@ -1378,9 +833,22 @@ function App() {
                       <span className="processing-pct tabular-nums">{progress}%</span>
                     </div>
 
-                    <div className="progress-track">
+                    <div
+                      className="progress-track"
+                      role="progressbar"
+                      aria-label={processingLabel}
+                      aria-valuenow={progress}
+                      aria-valuemin={0}
+                      aria-valuemax={100}
+                    >
                       <div className="progress-fill" style={{ width: `${progress}%` }} />
                     </div>
+
+                    {status === 'geocoding' && (
+                      <Button variant="outline" size="sm" fullWidth onClick={cancelGeocoding}>
+                        <X size={14} /> Cancelar busca
+                      </Button>
+                    )}
                   </section>
                 )}
 
@@ -1461,7 +929,7 @@ function App() {
                           canUndo={canUndo}
                           isLocatingGps={isLocatingGps}
                           onUndo={handleUndoLastAction}
-                          onMarkDone={(idx) => markStatus(idx, 'done')}
+                          onMarkDone={(idx, proof) => markStatus(idx, 'done', proof)}
                           onRequestFail={requestFailItem}
                           onMarkItemByIdDone={handleMarkItemByIdDone}
                           onRequestItemByIdFail={handleRequestItemByIdFail}
@@ -1533,6 +1001,17 @@ function App() {
                             </Button>
                           </div>
                           <Button
+                            variant="outline"
+                            size="sm"
+                            fullWidth
+                            onClick={() => {
+                              setShowReadyMore(false);
+                              void handleShareRouteLink();
+                            }}
+                          >
+                            <ChevronRight size={14} /> Enviar link para outro celular
+                          </Button>
+                          <Button
                             variant="ghost"
                             size="sm"
                             fullWidth
@@ -1567,13 +1046,16 @@ function App() {
                           unresolvedItems={geocodeIssues}
                           stopStatuses={stopStatuses}
                           failureReasons={failureReasons}
+                          deliveryProofs={deliveryProofs}
                           nextStopIndex={currentIdx}
                           deliveryCountMode={deliveryCountMode}
                           onActionFeedback={showToast}
                           onMarkDone={(idx) => markStatus(idx, 'done')}
                           onMakeStopNext={handleMakeStopNext}
+                          onMoveStop={handleMoveStop}
                           onNavigateStop={openNavigationForItem}
                           onSetCargoZone={handleSetCargoZone}
+                          onShareRouteLink={handleShareRouteLink}
                         />
                       </Suspense>
                     )}
@@ -1620,6 +1102,12 @@ function App() {
                   onChangeConfirmMode={(val) => setConfirmMode(val === 'tap' ? 'tap' : 'swipe')}
                   keepScreenAwake={keepScreenAwake}
                   onChangeKeepScreenAwake={(val) => setKeepScreenAwake(Boolean(val))}
+                  geocodeMode={geocodeMode}
+                  onChangeGeocodeMode={(val) => setGeocodeMode(val === 'accurate' ? 'accurate' : 'fast')}
+                  serviceMinutesPerStop={serviceMinutesPerStop}
+                  onChangeServiceMinutesPerStop={setServiceMinutesPerStop}
+                  teamCode={teamCode}
+                  onChangeTeamCode={setTeamCode}
                 />
               </Suspense>
             )}
@@ -1838,6 +1326,23 @@ function App() {
             onClose={() => setShowPasteModal(false)}
           />
         </Suspense>
+      )}
+
+      {swWaitingWorker && !toast && (
+        <div className="app-toast app-toast-info no-print" role="status" aria-live="polite">
+          <span>Nova versão do RotaBoa disponível.</span>
+          <button type="button" className="toast-undo-btn" onClick={handleApplySwUpdate}>
+            Atualizar
+          </button>
+          <button
+            type="button"
+            className="toast-close-btn"
+            onClick={() => setSwWaitingWorker(null)}
+            aria-label="Dispensar atualização"
+          >
+            <X size={13} />
+          </button>
+        </div>
       )}
 
       {toast && (

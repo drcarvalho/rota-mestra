@@ -9,6 +9,33 @@ const COORDS_PATTERN = /^-?\d+(?:\.\d+)?,-?\d+(?:\.\d+)?(?:;-?\d+(?:\.\d+)?,-?\d
 const MAX_COORDS_POINTS = 120;
 const MAX_LOOKUP_KEYS = 200;
 const MAX_BATCH_GEOCODE = 100;
+const MAX_SHARE_ITEMS = 500;
+
+const logApiEvent = (level, event, fields = {}) => {
+    if (process.env.NODE_ENV === 'test' || process.env.API_SILENT_LOGS === '1') return;
+    try {
+        console.log(JSON.stringify({
+            ts: new Date().toISOString(),
+            level,
+            event,
+            ...fields
+        }));
+    } catch {
+        // noop
+    }
+};
+
+const getRequestId = (req) => {
+    const incoming = String(req?.headers?.['x-request-id'] || '').trim().slice(0, 64);
+    return incoming || crypto.randomUUID();
+};
+
+const timingSafeTokenMatch = (provided, expected) => {
+    const a = Buffer.from(String(provided || ''), 'utf8');
+    const b = Buffer.from(String(expected || ''), 'utf8');
+    if (!a.length || a.length !== b.length) return false;
+    return crypto.timingSafeEqual(a, b);
+};
 
 const memoryRateCounters = new Map();
 
@@ -40,8 +67,10 @@ const extractBrazilZip = (rawZip, rawQuery) => {
     return match ? `${match[1]}${match[2]}` : '';
 };
 
-const buildGeocodeCacheKey = ({ countrycodes, q, zipDigits, limit }) =>
-    `geocode:v3:${countrycodes}:${q.toLowerCase()}:${zipDigits || 'nozip'}:${limit}`;
+const buildGeocodeCacheKey = ({ countrycodes, q, zipDigits, limit }) => {
+    const normalizedQuery = String(q || '').trim().replace(/\s+/g, ' ').toLowerCase();
+    return `geocode:v3:${countrycodes}:${normalizedQuery}:${zipDigits || 'nozip'}:${limit}`;
+};
 
 const lookupHereGeocode = async (query, limit, hereApiKey) => {
     if (!hereApiKey) return [];
@@ -179,13 +208,18 @@ export const processGeocodeRequest = async ({
     }
 
     const rate = await checkStoreRateLimit(req, store, 'geocode', rateLimit);
+    const rateHeaders = { 'X-RateLimit-Remaining': String(rate.remaining) };
     if (!rate.allowed) {
-        return { status: 429, headers: { 'Cache-Control': 'no-store' }, body: { ok: false, error: 'rate_limit_exceeded' } };
+        return {
+            status: 429,
+            headers: { ...rateHeaders, 'Retry-After': '60', 'Cache-Control': 'no-store' },
+            body: { ok: false, error: 'rate_limit_exceeded' }
+        };
     }
 
     if (req.method === 'POST') {
         if (!store?.isConfigured?.()) {
-            return { status: 200, headers: { 'Cache-Control': 'no-store' }, body: { ok: true, configured: false, results: {} } };
+            return { status: 200, headers: { ...rateHeaders, 'Cache-Control': 'no-store' }, body: { ok: true, configured: false, results: {} } };
         }
         const rawQueries = Array.isArray(body?.queries) ? body.queries.slice(0, MAX_BATCH_GEOCODE) : [];
         const entries = rawQueries
@@ -204,7 +238,7 @@ export const processGeocodeRequest = async ({
             .filter(Boolean);
 
         if (entries.length === 0) {
-            return { status: 200, headers: { 'Cache-Control': 'no-store' }, body: { ok: true, configured: true, results: {} } };
+            return { status: 200, headers: { ...rateHeaders, 'Cache-Control': 'no-store' }, body: { ok: true, configured: true, results: {} } };
         }
 
         const uniqueCacheKeys = [...new Set(entries.map((entry) => entry.cacheKey))];
@@ -220,7 +254,7 @@ export const processGeocodeRequest = async ({
             const hit = byCacheKey.get(cacheKey);
             if (hit) results[id] = hit;
         });
-        return { status: 200, headers: { 'Cache-Control': 'no-store' }, body: { ok: true, configured: true, results } };
+        return { status: 200, headers: { ...rateHeaders, 'Cache-Control': 'no-store' }, body: { ok: true, configured: true, results } };
     }
 
     const q = String(query?.q || '').trim();
@@ -231,7 +265,7 @@ export const processGeocodeRequest = async ({
     const allowCepFallback = String(query?.cepFallback || '0') === '1';
 
     if (!q || q.length > 300) {
-        return { status: 400, headers: {}, body: { ok: false, error: 'invalid_or_missing_q' } };
+        return { status: 400, headers: rateHeaders, body: { ok: false, error: 'invalid_or_missing_q' } };
     }
 
     const cacheKey = buildGeocodeCacheKey({ countrycodes, q, zipDigits, limit });
@@ -239,7 +273,7 @@ export const processGeocodeRequest = async ({
     if (Array.isArray(cached) && cached.length > 0) {
         return {
             status: 200,
-            headers: { 'Cache-Control': EDGE_GEOCODE_CACHE_HEADER },
+            headers: { ...rateHeaders, 'Cache-Control': EDGE_GEOCODE_CACHE_HEADER },
             body: { ok: true, source: 'upstash-cache', data: cached }
         };
     }
@@ -274,7 +308,7 @@ export const processGeocodeRequest = async ({
         await store?.setJson?.(cacheKey, validData, cacheTtl);
         return {
             status: 200,
-            headers: { 'Cache-Control': EDGE_GEOCODE_CACHE_HEADER },
+            headers: { ...rateHeaders, 'Cache-Control': EDGE_GEOCODE_CACHE_HEADER },
             body: { ok: true, source: 'nominatim-api', data: validData, status: upstreamStatus }
         };
     }
@@ -285,7 +319,7 @@ export const processGeocodeRequest = async ({
             await store?.setJson?.(cacheKey, hereData, cacheTtl);
             return {
                 status: 200,
-                headers: { 'Cache-Control': EDGE_GEOCODE_CACHE_HEADER },
+                headers: { ...rateHeaders, 'Cache-Control': EDGE_GEOCODE_CACHE_HEADER },
                 body: { ok: true, source: 'here-geocode', data: hereData, status: 200 }
             };
         }
@@ -300,7 +334,7 @@ export const processGeocodeRequest = async ({
             await store?.setJson?.(cacheKey, cepData, cacheTtl);
             return {
                 status: 200,
-                headers: { 'Cache-Control': EDGE_GEOCODE_CACHE_HEADER },
+                headers: { ...rateHeaders, 'Cache-Control': EDGE_GEOCODE_CACHE_HEADER },
                 body: { ok: true, source: 'brasilapi-cep-v2', data: cepData, cepHint, status: 200 }
             };
         }
@@ -308,7 +342,7 @@ export const processGeocodeRequest = async ({
 
     return {
         status: upstreamOk ? 200 : upstreamStatus,
-        headers: { 'Cache-Control': 'no-store' },
+        headers: { ...rateHeaders, 'Cache-Control': 'no-store' },
         body: {
             ok: upstreamOk,
             source: 'nominatim-api',
@@ -436,10 +470,25 @@ const sanitizePinKey = (value) =>
         .replace(/[^a-z0-9|_-]/g, '')
         .slice(0, 180);
 
+const sanitizeTeamCode = (value) => {
+    const clean = String(value ?? '')
+        .trim()
+        .toLowerCase()
+        .replace(/[^a-z0-9_-]/g, '')
+        .slice(0, 40);
+    return clean.length >= 3 ? clean : 'public';
+};
+
+const buildPinStorageKey = (teamCode, pinKey) =>
+    (teamCode && teamCode !== 'public' ? `pin:v1:team:${teamCode}:${pinKey}` : `pin:v1:${pinKey}`);
+
 export const processPinsRequest = async ({ req, body = {}, store }) => {
-    const baseHeaders = { 'Cache-Control': 'no-store' };
+    const requestId = getRequestId(req);
+    const baseHeaders = { 'Cache-Control': 'no-store', 'X-Request-Id': requestId };
     const cacheTtl = parsePositiveIntEnv(process.env.PINS_CACHE_TTL_SECONDS, 15552000);
     const rateLimit = parsePositiveIntEnv(process.env.PINS_RATE_LIMIT_PER_MIN, 60);
+    const writeToken = String(process.env.PINS_WRITE_TOKEN || '').trim();
+    const teamCode = sanitizeTeamCode(body?.teamCode ?? req?.headers?.['x-team-code']);
 
     if (req.method !== 'POST') {
         return { status: 405, headers: baseHeaders, body: { ok: false, error: 'method_not_allowed' } };
@@ -467,9 +516,9 @@ export const processPinsRequest = async ({ req, body = {}, store }) => {
         const rawKeys = Array.isArray(body?.keys) ? body.keys.slice(0, MAX_LOOKUP_KEYS * 2) : [];
         const cleanKeys = [...new Set(rawKeys.map(sanitizePinKey).filter(Boolean))].slice(0, MAX_LOOKUP_KEYS);
         if (cleanKeys.length === 0) {
-            return { status: 200, headers, body: { ok: true, configured: true, pins: {} } };
+            return { status: 200, headers, body: { ok: true, configured: true, teamCode, pins: {} } };
         }
-        const values = await store.mGetJson(cleanKeys.map((key) => `pin:v1:${key}`));
+        const values = await store.mGetJson(cleanKeys.map((key) => buildPinStorageKey(teamCode, key)));
         const pins = {};
         cleanKeys.forEach((key, idx) => {
             const parsed = values[idx];
@@ -477,10 +526,18 @@ export const processPinsRequest = async ({ req, body = {}, store }) => {
                 pins[key] = parsed;
             }
         });
-        return { status: 200, headers, body: { ok: true, configured: true, pins } };
+        return { status: 200, headers, body: { ok: true, configured: true, teamCode, pins } };
     }
 
     if (action === 'save') {
+        if (writeToken) {
+            const authHeader = String(req?.headers?.authorization || '');
+            const bearer = authHeader.toLowerCase().startsWith('bearer ') ? authHeader.slice(7).trim() : '';
+            const customToken = String(req?.headers?.['x-pins-token'] || body?.token || '').trim();
+            if (!timingSafeTokenMatch(bearer || customToken, writeToken)) {
+                return { status: 401, headers, body: { ok: false, error: 'unauthorized_pin_write' } };
+            }
+        }
         const key = sanitizePinKey(body?.key);
         const lat = Number(body?.lat);
         const lon = Number(body?.lon);
@@ -499,11 +556,113 @@ export const processPinsRequest = async ({ req, body = {}, store }) => {
             lon: Number(lon.toFixed(6)),
             address: String(body?.address || '').trim().slice(0, 240),
             zipCode: String(body?.zipCode || '').trim().slice(0, 16),
+            teamCode,
             updatedAt: new Date().toISOString()
         };
-        await store.setJson(`pin:v1:${key}`, record, cacheTtl);
-        return { status: 200, headers, body: { ok: true, configured: true, key, pin: record } };
+        await store.setJson(buildPinStorageKey(teamCode, key), record, cacheTtl);
+        logApiEvent('info', 'pin_saved', { requestId, teamCode, keyPrefix: key.slice(0, 24) });
+        return { status: 200, headers, body: { ok: true, configured: true, teamCode, key, pin: record } };
     }
 
     return { status: 400, headers, body: { ok: false, error: 'invalid_action' } };
+};
+
+const compactSharedItem = (item) => ({
+    id: item?.id,
+    label: String(item?.label || '').slice(0, 120),
+    address: String(item?.address || '').slice(0, 280),
+    displayAddress: String(item?.displayAddress || '').slice(0, 280),
+    streetAddress: item?.streetAddress ? String(item.streetAddress).slice(0, 200) : null,
+    neighborhood: item?.neighborhood ? String(item.neighborhood).slice(0, 100) : null,
+    city: item?.city ? String(item.city).slice(0, 100) : null,
+    state: item?.state ? String(item.state).slice(0, 16) : null,
+    zipCode: item?.zipCode ? String(item.zipCode).slice(0, 16) : null,
+    trackingCode: item?.trackingCode ? String(item.trackingCode).slice(0, 64) : null,
+    taskId: item?.taskId ? String(item.taskId).slice(0, 64) : null,
+    observation: item?.observation ? String(item.observation).slice(0, 180) : null,
+    phone: item?.phone ? String(item.phone).slice(0, 24) : null,
+    cargoZone: item?.cargoZone ? String(item.cargoZone).slice(0, 32) : undefined,
+    priorityWeight: Number.isFinite(item?.priorityWeight) ? item.priorityWeight : 1,
+    platform: item?.platform || null,
+    timeWindowStartMin: Number.isFinite(item?.timeWindowStartMin) ? item.timeWindowStartMin : null,
+    timeWindowEndMin: Number.isFinite(item?.timeWindowEndMin) ? item.timeWindowEndMin : null,
+    coords: item?.coords && Number.isFinite(item.coords.lat) && Number.isFinite(item.coords.lon)
+        ? { lat: Number(item.coords.lat.toFixed(6)), lon: Number(item.coords.lon.toFixed(6)) }
+        : null,
+    status: item?.status || 'success',
+    cacheStatus: item?.cacheStatus || 'SHARED',
+    geocodeMeta: item?.geocodeMeta || undefined
+});
+
+export const processShareRequest = async ({ req, query = {}, body = {}, store }) => {
+    const requestId = getRequestId(req);
+    const baseHeaders = { 'Cache-Control': 'no-store', 'X-Request-Id': requestId };
+    const shareTtl = parsePositiveIntEnv(process.env.SHARE_CACHE_TTL_SECONDS, 604800);
+    const rateLimit = parsePositiveIntEnv(process.env.SHARE_RATE_LIMIT_PER_MIN, 30);
+
+    if (req.method !== 'GET' && req.method !== 'POST') {
+        return { status: 405, headers: baseHeaders, body: { ok: false, error: 'method_not_allowed' } };
+    }
+    if (!isOriginAllowed(req)) {
+        return { status: 403, headers: baseHeaders, body: { ok: false, error: 'origin_not_allowed' } };
+    }
+    if (!store?.isConfigured?.()) {
+        return { status: 503, headers: baseHeaders, body: { ok: false, error: 'share_storage_unconfigured' } };
+    }
+
+    const rate = await checkStoreRateLimit(req, store, 'share', rateLimit);
+    const headers = { ...baseHeaders, 'X-RateLimit-Remaining': String(rate.remaining) };
+    if (!rate.allowed) {
+        return {
+            status: 429,
+            headers: { ...headers, 'Retry-After': '60' },
+            body: { ok: false, error: 'rate_limit_exceeded' }
+        };
+    }
+
+    if (req.method === 'GET') {
+        const code = String(query?.code || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+        if (!/^[A-Z0-9]{6,12}$/.test(code)) {
+            return { status: 400, headers, body: { ok: false, error: 'invalid_share_code' } };
+        }
+        const saved = await store.getJson(`share:v1:${code}`);
+        if (!saved || !Array.isArray(saved.items) || saved.items.length === 0) {
+            return { status: 404, headers, body: { ok: false, error: 'share_not_found' } };
+        }
+        return { status: 200, headers, body: { ok: true, code, route: saved } };
+    }
+
+    const routePayload = body?.route;
+    const rawItems = Array.isArray(routePayload?.items) ? routePayload.items : [];
+    if (rawItems.length < 2 || rawItems.length > MAX_SHARE_ITEMS) {
+        return { status: 400, headers, body: { ok: false, error: 'invalid_route_items' } };
+    }
+
+    const code = `RB${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
+    const snapshot = {
+        code,
+        createdAt: new Date().toISOString(),
+        title: String(routePayload?.title || 'Rota compartilhada').trim().slice(0, 120),
+        items: rawItems.map(compactSharedItem),
+        routeInfo: routePayload?.routeInfo && typeof routePayload.routeInfo === 'object'
+            ? {
+                distance: Number(routePayload.routeInfo.distance || 0),
+                duration: Number(routePayload.routeInfo.duration || 0),
+                geometry: routePayload.routeInfo.geometry || null,
+                optimizeBy: routePayload.routeInfo.optimizeBy || 'distance',
+                routeProfile: routePayload.routeInfo.routeProfile || 'neutral',
+                baseline: routePayload.routeInfo.baseline || undefined,
+                meta: routePayload.routeInfo.meta || undefined
+            }
+            : null,
+        roundTrip: Boolean(routePayload?.roundTrip),
+        optimizeBy: routePayload?.optimizeBy === 'duration' ? 'duration' : 'distance',
+        routeProfile: routePayload?.routeProfile || 'neutral',
+        deliveryCountMode: routePayload?.deliveryCountMode === 'packages' ? 'packages' : 'stops',
+        startPointId: routePayload?.startPointId ?? null
+    };
+
+    await store.setJson(`share:v1:${code}`, snapshot, shareTtl);
+    logApiEvent('info', 'route_shared', { requestId, code, itemCount: snapshot.items.length });
+    return { status: 200, headers, body: { ok: true, code, expiresInSeconds: shareTtl } };
 };

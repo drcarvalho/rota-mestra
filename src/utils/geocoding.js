@@ -3,6 +3,7 @@ import { buildPinKey, hasValidCoords } from './navigation.js';
 
 const BACKEND_ENDPOINT = (import.meta?.env?.VITE_GEOCODE_API_URL || '/api/geocode').trim();
 const PINS_ENDPOINT = (import.meta?.env?.VITE_PINS_API_URL || '/api/pins').trim();
+const TEAM_CODE_KEY = 'rota_mestra_team_code_v1';
 const CACHE_KEY = 'geocode_cache_v4';
 const LEGACY_CACHE_KEY = 'geocode_cache_v3';
 const MANUAL_PINS_KEY = 'manual_pins_v1';
@@ -10,7 +11,36 @@ const CACHE_LIMIT = 3000;
 const DEFAULT_LOCALITY_HINT = (import.meta?.env?.VITE_DEFAULT_CITY_HINT || '').trim();
 const DEFAULT_CITY_TOKEN = DEFAULT_LOCALITY_HINT.split(',')[0].trim().toLowerCase();
 
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const createAbortError = () => {
+    const err = new Error('Operação cancelada.');
+    err.name = 'AbortError';
+    return err;
+};
+
+const sleep = (ms, signal) => new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+        reject(createAbortError());
+        return;
+    }
+    const timer = setTimeout(() => {
+        signal?.removeEventListener?.('abort', onAbort);
+        resolve();
+    }, ms);
+    const onAbort = () => {
+        clearTimeout(timer);
+        reject(createAbortError());
+    };
+    signal?.addEventListener?.('abort', onAbort, { once: true });
+});
+
+const readStoredTeamCode = () => {
+    if (typeof localStorage === 'undefined') return '';
+    try {
+        return String(localStorage.getItem(TEAM_CODE_KEY) || '').trim();
+    } catch {
+        return '';
+    }
+};
 
 const normalizeCacheKey = (value) =>
     String(value ?? '')
@@ -123,7 +153,7 @@ export const clearGeocodeCache = () => {
     }
 };
 
-export const lookupSharedManualPins = async (items) => {
+export const lookupSharedManualPins = async (items, { teamCode = readStoredTeamCode(), signal } = {}) => {
     if (typeof window === 'undefined' || !Array.isArray(items) || items.length === 0) return {};
     const keys = [...new Set(items.map(buildPinKey).filter(Boolean))];
     if (keys.length === 0) return {};
@@ -134,21 +164,23 @@ export const lookupSharedManualPins = async (items) => {
                 'Content-Type': 'application/json',
                 Accept: 'application/json'
             },
-            body: JSON.stringify({ action: 'lookup', keys })
-        }, 3000);
+            body: JSON.stringify({ action: 'lookup', keys, ...(teamCode ? { teamCode } : {}) })
+        }, 3000, signal);
         if (!res.ok) return {};
         const payload = await res.json().catch(() => null);
         return payload?.ok && payload.pins && typeof payload.pins === 'object' ? payload.pins : {};
-    } catch {
+    } catch (err) {
+        if (err?.name === 'AbortError' && signal?.aborted) throw err;
         return {};
     }
 };
 
-const lookupSharedGeocodeCache = async (groups) => {
+const lookupSharedGeocodeCache = async (groups, signal) => {
     if (typeof window === 'undefined' || !Array.isArray(groups) || groups.length === 0) return {};
     const combined = {};
     const chunkSize = 80;
     for (let offset = 0; offset < groups.length; offset += chunkSize) {
+        if (signal?.aborted) throw createAbortError();
         const chunk = groups.slice(offset, offset + chunkSize);
         const queries = chunk
             .map((group) => {
@@ -172,21 +204,22 @@ const lookupSharedGeocodeCache = async (groups) => {
                     Accept: 'application/json'
                 },
                 body: JSON.stringify({ queries })
-            }, 3500);
+            }, 3500, signal);
             if (!res.ok) break;
             const payload = await res.json().catch(() => null);
             if (!payload?.ok || !payload.configured || !payload.results || typeof payload.results !== 'object') {
                 break;
             }
             Object.assign(combined, payload.results);
-        } catch {
+        } catch (err) {
+            if (err?.name === 'AbortError' && signal?.aborted) throw err;
             break;
         }
     }
     return combined;
 };
 
-export const saveManualPin = async (item, coords) => {
+export const saveManualPin = async (item, coords, { teamCode = readStoredTeamCode() } = {}) => {
     if (!item || !coords || !Number.isFinite(coords.lat) || !Number.isFinite(coords.lon)) return false;
     const record = {
         lat: Number(coords.lat.toFixed(6)),
@@ -219,7 +252,8 @@ export const saveManualPin = async (item, coords) => {
                 lat: record.lat,
                 lon: record.lon,
                 address: item.address || '',
-                zipCode: item.zipCode || ''
+                zipCode: item.zipCode || '',
+                ...(teamCode ? { teamCode } : {})
             })
         }, 3000);
         if (!res.ok) return false;
@@ -230,13 +264,20 @@ export const saveManualPin = async (item, coords) => {
     }
 };
 
-const fetchJsonWithTimeout = async (url, options = {}, timeoutMs = 5000) => {
+const fetchJsonWithTimeout = async (url, options = {}, timeoutMs = 5000, externalSignal = null) => {
+    if (externalSignal?.aborted) throw createAbortError();
     const controller = new AbortController();
     const timerId = setTimeout(() => controller.abort(), timeoutMs);
+    const onExternalAbort = () => controller.abort();
+    externalSignal?.addEventListener?.('abort', onExternalAbort, { once: true });
     try {
         return await fetch(url, { ...options, signal: controller.signal });
+    } catch (err) {
+        if (externalSignal?.aborted) throw createAbortError();
+        throw err;
     } finally {
         clearTimeout(timerId);
+        externalSignal?.removeEventListener?.('abort', onExternalAbort);
     }
 };
 
@@ -396,7 +437,7 @@ const scoreResult = (candidate, query, item) => {
     return score;
 };
 
-const requestBackendGeocode = async (query, timeoutMs, { limit = 3, zipCode = '', cepFallback = false } = {}) => {
+const requestBackendGeocode = async (query, timeoutMs, { limit = 3, zipCode = '', cepFallback = false, signal } = {}) => {
     const params = new URLSearchParams({
         q: query,
         limit: String(limit),
@@ -410,7 +451,7 @@ const requestBackendGeocode = async (query, timeoutMs, { limit = 3, zipCode = ''
     const url = `${BACKEND_ENDPOINT}?${params.toString()}`;
     const response = await fetchJsonWithTimeout(url, {
         headers: { Accept: 'application/json' }
-    }, timeoutMs);
+    }, timeoutMs, signal);
     if (response.status === 403 || response.status === 429) {
         return { blocked: true, status: response.status, data: [], source: 'backend-blocked', cepHint: null };
     }
@@ -425,11 +466,11 @@ const requestBackendGeocode = async (query, timeoutMs, { limit = 3, zipCode = ''
     };
 };
 
-const requestDirectGeocode = async (query, timeoutMs, limit = 3) => {
+const requestDirectGeocode = async (query, timeoutMs, limit = 3, signal = null) => {
     const url = `${NOMINATIM_URL}?format=json&q=${encodeURIComponent(query)}&limit=${limit}&addressdetails=1&countrycodes=br`;
     const response = await fetchJsonWithTimeout(url, {
         headers: { 'Accept-Language': 'pt-BR' }
-    }, timeoutMs);
+    }, timeoutMs, signal);
     if (!response.ok) return null;
     const data = await response.json();
     if (!Array.isArray(data)) return null;
@@ -448,10 +489,11 @@ const resolveCacheStatus = (geocoded, fromLocalCache) => {
     return 'GEOCODED_STREET';
 };
 
-const geocodeAddress = async (item, settings, runtime, triedQueries) => {
+const geocodeAddress = async (item, settings, runtime, triedQueries, signal) => {
     let lastCepHint = null;
 
     const requestAndSelectBest = async (entry) => {
+        if (signal?.aborted) throw createAbortError();
         const dedupKey = `${entry.query.toLowerCase()}|cep:${entry.useCepFallback ? '1' : '0'}`;
         if (triedQueries.has(dedupKey)) return null;
         triedQueries.add(dedupKey);
@@ -459,14 +501,15 @@ const geocodeAddress = async (item, settings, runtime, triedQueries) => {
         // Only throttle when the previous request actually hit Nominatim (not Upstash/Redis/HERE/CEP cache).
         if (runtime.lastNominatimAt > 0) {
             const waitMs = Math.max(0, settings.minRequestIntervalMs - (Date.now() - runtime.lastNominatimAt));
-            if (waitMs > 0) await sleep(waitMs);
+            if (waitMs > 0) await sleep(waitMs, signal);
         }
 
         runtime.networkRequests += 1;
         try {
             let response = await requestBackendGeocode(entry.query, settings.timeoutMs, {
                 zipCode: item?.zipCode || '',
-                cepFallback: entry.useCepFallback
+                cepFallback: entry.useCepFallback,
+                signal
             });
 
             if (response?.blocked) {
@@ -482,9 +525,9 @@ const geocodeAddress = async (item, settings, runtime, triedQueries) => {
 
             if (!response) {
                 const directWaitMs = Math.max(0, settings.minRequestIntervalMs - (Date.now() - runtime.lastNominatimAt));
-                if (directWaitMs > 0) await sleep(directWaitMs);
+                if (directWaitMs > 0) await sleep(directWaitMs, signal);
                 runtime.networkRequests += 1;
-                response = await requestDirectGeocode(entry.query, settings.timeoutMs);
+                response = await requestDirectGeocode(entry.query, settings.timeoutMs, 3, signal);
                 runtime.lastNominatimAt = Date.now();
             }
 
@@ -505,7 +548,8 @@ const geocodeAddress = async (item, settings, runtime, triedQueries) => {
                 source: response.source,
                 score: scoreResult(best, entry.query, item)
             };
-        } catch {
+        } catch (err) {
+            if (err?.name === 'AbortError' && signal?.aborted) throw err;
             runtime.lastNominatimAt = Date.now();
             return null;
         }
@@ -545,6 +589,9 @@ const geocodeAddress = async (item, settings, runtime, triedQueries) => {
 
 export const geocodeBatch = async (items, onProgress, options = {}) => {
     const mode = options.mode === 'accurate' ? 'accurate' : 'fast';
+    const signal = options.signal || null;
+    const teamCode = options.teamCode ?? readStoredTeamCode();
+    if (signal?.aborted) throw createAbortError();
     const phaseOneSettings = toSettings(mode === 'accurate' ? 'accurate' : 'fast');
     const phaseTwoSettings = mode === 'fast' ? toSettings('accurate') : null;
     const onMetrics = typeof options.onMetrics === 'function' ? options.onMetrics : null;
@@ -613,7 +660,7 @@ export const geocodeBatch = async (items, onProgress, options = {}) => {
     emitMetrics(true);
 
     const pendingSamples = Array.from(addressGroups.values()).map((group) => group.sampleItem);
-    const sharedPins = await lookupSharedManualPins(pendingSamples);
+    const sharedPins = await lookupSharedManualPins(pendingSamples, { teamCode, signal });
 
     const unresolvedForBatchCache = [];
     for (const group of addressGroups.values()) {
@@ -625,9 +672,13 @@ export const geocodeBatch = async (items, onProgress, options = {}) => {
             unresolvedForBatchCache.push(group);
         }
     }
-    const sharedGeocodeCache = await lookupSharedGeocodeCache(unresolvedForBatchCache);
+    const sharedGeocodeCache = await lookupSharedGeocodeCache(unresolvedForBatchCache, signal);
 
     for (const group of addressGroups.values()) {
+        if (signal?.aborted) {
+            savePersistentCache(runCache);
+            throw createAbortError();
+        }
         const pinKey = buildPinKey(group.sampleItem);
         const sharedPin = pinKey ? sharedPins[pinKey] : null;
         const localPin = (pinKey && localManualPins.get(pinKey)) || localManualPins.get(group.cacheKey) || null;
@@ -701,11 +752,11 @@ export const geocodeBatch = async (items, onProgress, options = {}) => {
         const triedQueries = new Set();
         let geocoded = fromLocalCache
             ? localCachedValue
-            : (batchGeocoded || await geocodeAddress(group.sampleItem, phaseOneSettings, runtime, triedQueries));
+            : (batchGeocoded || await geocodeAddress(group.sampleItem, phaseOneSettings, runtime, triedQueries, signal));
 
         if (!geocoded && phaseTwoSettings) {
             metrics.secondPassLookups += 1;
-            geocoded = await geocodeAddress(group.sampleItem, phaseTwoSettings, runtime, triedQueries);
+            geocoded = await geocodeAddress(group.sampleItem, phaseTwoSettings, runtime, triedQueries, signal);
         }
 
         if (!fromLocalCache && geocoded) {

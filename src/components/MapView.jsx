@@ -319,6 +319,7 @@ const MapView = ({
     const [driverFocusNonce, setDriverFocusNonce] = useState(0);
     const [manualModeState, setManualModeState] = useState({ mode: 'auto', forFocusId: null });
     const tileErrorCountRef = useRef(0);
+    const autoCycledProvidersRef = useRef(0);
 
     const currentFocusId = isRouteActive && hasValidCoords(focusStop) ? String(focusStop.id) : null;
     const hasFocusTarget = Boolean(currentFocusId);
@@ -394,6 +395,7 @@ const MapView = ({
 
     const handleCycleProvider = () => {
         tileErrorCountRef.current = 0;
+        autoCycledProvidersRef.current = 0;
         setHasLoadedTile(false);
         setProviderIdx((idx) => (idx + 1) % TILE_PROVIDERS.length);
     };
@@ -401,7 +403,11 @@ const MapView = ({
     const handleTileError = () => {
         tileErrorCountRef.current += 1;
         if (tileErrorCountRef.current < 8) return;
-        handleCycleProvider();
+        if (autoCycledProvidersRef.current >= TILE_PROVIDERS.length - 1) return;
+        autoCycledProvidersRef.current += 1;
+        tileErrorCountRef.current = 0;
+        setHasLoadedTile(false);
+        setProviderIdx((idx) => (idx + 1) % TILE_PROVIDERS.length);
     };
 
     return (
@@ -637,7 +643,7 @@ const MapView = ({
                 </div>
             )}
 
-            {(coords.length > 0 || hasDriverLocation) && hasLoadedTile && (
+            {(coords.length > 0 || hasDriverLocation) && (
                 <div className="map-overlay-controls">
                     {hasDriverLocation && (
                         <button

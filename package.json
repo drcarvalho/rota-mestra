@@ -14,8 +14,10 @@
     "test:address": "node test-address-sanitization.cjs",
     "test:cleanup": "node test-route-cleanup.cjs",
     "test:spx": "node test-spx-parser.cjs",
-    "test": "npm run test:logic && npm run test:stops && npm run test:address && npm run test:cleanup && npm run test:spx && npm run test:upgrades",
+    "test": "npm run test:logic && npm run test:stops && npm run test:address && npm run test:cleanup && npm run test:spx && npm run test:upgrades && npm run test:improvements && npm run test:pro",
     "test:upgrades": "node test-free-upgrades.cjs",
+    "test:improvements": "node test-improvements.cjs",
+    "test:pro": "node test-pro-features.cjs",
     "test:e2e": "playwright test"
   },
   "dependencies": {

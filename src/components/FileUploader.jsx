@@ -73,7 +73,7 @@ const FileUploader = ({ onUpload, onValidationError }) => {
                 Enviar planilha <ArrowRight size={17} aria-hidden="true" />
             </span>
 
-            <p className="upload-subtitle" aria-label="Formatos aceitos">
+            <p className="upload-subtitle">
                 Aceita CSV ou Excel
             </p>
 

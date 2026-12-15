@@ -54,6 +54,7 @@ const PasteAddressesModal = ({ isOpen, onApplyAddresses, onClose }) => {
 
                 <form onSubmit={handleSubmit} className="panel-stack">
                     <textarea
+                        aria-label="Lista de endereços, um por linha"
                         className="field-control paste-textarea"
                         rows={7}
                         value={rawText}

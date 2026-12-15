@@ -1,5 +1,5 @@
-const STATIC_CACHE = 'rota-mestra-static-v5';
-const RUNTIME_CACHE = 'rota-mestra-runtime-v5';
+const STATIC_CACHE = 'rota-mestra-static-v6';
+const RUNTIME_CACHE = 'rota-mestra-runtime-v6';
 const ACTIVE_CACHES = new Set([STATIC_CACHE, RUNTIME_CACHE]);
 const MAX_RUNTIME_ENTRIES = 60;
 
@@ -22,7 +22,12 @@ self.addEventListener('install', (event) => {
       ])
     )
   );
-  self.skipWaiting();
+});
+
+self.addEventListener('message', (event) => {
+  if (event.data?.type === 'SKIP_WAITING') {
+    self.skipWaiting();
+  }
 });
 
 self.addEventListener('activate', (event) => {

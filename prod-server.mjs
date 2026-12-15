@@ -5,7 +5,7 @@ import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { createClient } from 'redis';
 import { parseRequestBody } from './api/_upstash.js';
-import { processGeocodeRequest, processPinsRequest, processRouteRequest } from './api/_handlers.js';
+import { processGeocodeRequest, processPinsRequest, processRouteRequest, processShareRequest } from './api/_handlers.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DIST_DIR = path.resolve(__dirname, 'dist');
@@ -154,13 +154,46 @@ const sendJson = (res, statusCode, body, extraHeaders = {}, req = null) => {
     res.end(payload);
 };
 
-const server = http.createServer(async (req, res) => {
+const checkRedisHealth = async () => {
+    if (!REDIS_URL) return 'disabled';
+    if (!redisClient?.isOpen) return 'degraded';
     try {
-        const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
+        await Promise.race([
+            redisClient.ping(),
+            new Promise((_, reject) => setTimeout(() => reject(new Error('ping timeout')), 1500))
+        ]);
+        return 'connected';
+    } catch {
+        return 'degraded';
+    }
+};
+
+const logHttpEvent = (event, fields = {}) => {
+    try {
+        console.log(JSON.stringify({
+            ts: new Date().toISOString(),
+            service: 'rotaboa-prod',
+            event,
+            ...fields
+        }));
+    } catch {
+        // noop
+    }
+};
+
+const server = http.createServer(async (req, res) => {
+    const startedAt = Date.now();
+    try {
+        const url = new URL(req.url || '/', 'http://localhost');
 
         if (url.pathname === '/health') {
-            const redisStatus = redisClient?.isOpen ? 'connected' : 'disabled';
-            sendJson(res, 200, { ok: true, service: 'rotaboa-prod', redis: redisStatus });
+            const redisStatus = await checkRedisHealth();
+            sendJson(res, 200, {
+                ok: true,
+                service: 'rotaboa-prod',
+                redis: redisStatus,
+                uptimeSec: Math.round(process.uptime())
+            }, { 'Cache-Control': 'no-store' });
             return;
         }
 
@@ -173,6 +206,7 @@ const server = http.createServer(async (req, res) => {
                 store: redisStore,
                 userAgent: USER_AGENT
             });
+            logHttpEvent('api_request', { path: url.pathname, method: req.method, status: result.status, source: result.body?.source, durationMs: Date.now() - startedAt });
             sendJson(res, result.status, result.body, result.headers, req);
             return;
         }
@@ -186,6 +220,7 @@ const server = http.createServer(async (req, res) => {
                 input,
                 store: redisStore
             });
+            logHttpEvent('api_request', { path: url.pathname, method: req.method, status: result.status, source: result.body?.source, durationMs: Date.now() - startedAt });
             sendJson(res, result.status, result.body, result.headers, req);
             return;
         }
@@ -197,6 +232,20 @@ const server = http.createServer(async (req, res) => {
                 body,
                 store: redisStore
             });
+            logHttpEvent('api_request', { path: url.pathname, method: req.method, status: result.status, durationMs: Date.now() - startedAt });
+            sendJson(res, result.status, result.body, result.headers, req);
+            return;
+        }
+
+        if (url.pathname === '/api/share') {
+            const body = req.method === 'POST' ? await parseRequestBody(req, 512 * 1024) : {};
+            const result = await processShareRequest({
+                req,
+                query: Object.fromEntries(url.searchParams.entries()),
+                body,
+                store: redisStore
+            });
+            logHttpEvent('api_request', { path: url.pathname, method: req.method, status: result.status, durationMs: Date.now() - startedAt });
             sendJson(res, result.status, result.body, result.headers, req);
             return;
         }
@@ -225,31 +274,38 @@ const server = http.createServer(async (req, res) => {
             return;
         }
 
-        if (!fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
+        let targetStat = await fs.promises.stat(filePath).catch(() => null);
+        if (!targetStat || targetStat.isDirectory()) {
+            const requestedExt = path.extname(decodedPath).toLowerCase();
+            if (decodedPath.startsWith('/assets/') || (requestedExt && requestedExt !== '.html')) {
+                res.writeHead(404, { ...SECURITY_HEADERS, 'Cache-Control': 'no-store' });
+                res.end('Not Found');
+                return;
+            }
             filePath = path.join(DIST_DIR, 'index.html');
+            targetStat = await fs.promises.stat(filePath).catch(() => null);
+            if (!targetStat || !targetStat.isFile()) {
+                res.writeHead(404, { ...SECURITY_HEADERS, 'Cache-Control': 'no-store' });
+                res.end('Not Found');
+                return;
+            }
         }
 
         const ext = path.extname(filePath).toLowerCase();
         const isHtml = ext === '.html';
         const isAsset = filePath.startsWith(path.join(DIST_DIR, 'assets') + path.sep);
 
-        fs.readFile(filePath, (err, content) => {
-            if (err) {
-                res.writeHead(500, SECURITY_HEADERS);
-                res.end('Error loading file');
-                return;
-            }
-            const headers = {
-                'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
-                ...SECURITY_HEADERS
-            };
-            if (isHtml || decodedPath === '/sw.js') {
-                headers['Cache-Control'] = 'no-cache, no-store, must-revalidate';
-            } else if (isAsset) {
-                headers['Cache-Control'] = 'public, max-age=31536000, immutable';
-            }
-            sendBuffer(req, res, 200, content, headers);
-        });
+        const content = await fs.promises.readFile(filePath);
+        const headers = {
+            'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
+            ...SECURITY_HEADERS
+        };
+        if (isHtml || decodedPath === '/sw.js') {
+            headers['Cache-Control'] = 'no-cache, no-store, must-revalidate';
+        } else if (isAsset) {
+            headers['Cache-Control'] = 'public, max-age=31536000, immutable';
+        }
+        sendBuffer(req, res, 200, content, headers);
     } catch (error) {
         console.error('Unhandled request error:', error);
         sendJson(res, 500, { ok: false, error: 'internal_error' });

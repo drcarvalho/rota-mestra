@@ -24,12 +24,12 @@ export const formatPrecisionLabel = (item) => {
     return PRECISION_LABELS.none;
 };
 
-const sanitizeSpreadsheetCell = (value) => {
+export const sanitizeSpreadsheetCell = (value) => {
     if (typeof value !== 'string') return value;
     return /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
 };
 
-const buildExportRow = (item, sequenceNumber, deliveryStatus, failureReason = '') => {
+const buildExportRow = (item, sequenceNumber, deliveryStatus, failureReason = '', proof = null) => {
     const base = item?.originalData && typeof item.originalData === 'object'
         ? { ...item.originalData }
         : {
@@ -55,6 +55,10 @@ const buildExportRow = (item, sequenceNumber, deliveryStatus, failureReason = ''
     base['Precisão Geocoding'] = formatPrecisionLabel(item);
     base['Status Entrega'] = DELIVERY_STATUS_LABELS[deliveryStatus] || deliveryStatus || 'Pendente';
     base['Motivo Falha'] = sanitizeSpreadsheetCell(deliveryStatus === 'failed' ? (failureReason || '') : '');
+    base['Horário Conclusão'] = proof?.resolvedAt ? String(proof.resolvedAt) : '';
+    base['Comprovante / Recebedor'] = sanitizeSpreadsheetCell(
+        [proof?.recipient, proof?.note].filter(Boolean).join(' · ')
+    );
 
     Object.keys(base).forEach((key) => {
         if (typeof base[key] === 'string') {
@@ -65,7 +69,7 @@ const buildExportRow = (item, sequenceNumber, deliveryStatus, failureReason = ''
     return base;
 };
 
-export const exportEnrichedExcel = async (routeItems, stopStatuses = {}, { unresolvedItems = [], failureReasons = {}, filename = 'rota_cache_atualizado.xlsx' } = {}) => {
+export const exportEnrichedExcel = async (routeItems, stopStatuses = {}, { unresolvedItems = [], failureReasons = {}, deliveryProofs = {}, filename = 'rota_cache_atualizado.xlsx' } = {}) => {
     const XLSX = await import('xlsx');
     const safeRoute = Array.isArray(routeItems) ? routeItems : [];
     const includedIds = new Set(safeRoute.map((item) => String(item.id)));
@@ -75,7 +79,7 @@ export const exportEnrichedExcel = async (routeItems, stopStatuses = {}, { unres
     const rows = [
         ...safeRoute.map((item, idx) => {
             const st = idx === 0 ? 'partida' : (stopStatuses[String(item.id)] || 'pending');
-            return buildExportRow(item, idx + 1, st, failureReasons[String(item.id)] || '');
+            return buildExportRow(item, idx + 1, st, failureReasons[String(item.id)] || '', deliveryProofs[String(item.id)] || null);
         }),
         ...safeUnresolved.map((item) => buildExportRow(item, null, 'pending'))
     ];

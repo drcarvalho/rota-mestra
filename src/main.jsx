@@ -12,8 +12,8 @@ createRoot(document.getElementById('root')).render(
   </StrictMode>
 );
 
-// Load web fonts asynchronously after initial render so external font CDN never blocks First Paint.
-if (typeof document !== 'undefined') {
+// Load web fonts asynchronously after initial render only when online so offline boot never stalls.
+if (typeof document !== 'undefined' && (typeof navigator === 'undefined' || navigator.onLine !== false)) {
   const loadFonts = () => {
     const link = document.createElement('link');
     link.rel = 'stylesheet';
@@ -30,7 +30,25 @@ if (typeof document !== 'undefined') {
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   window.addEventListener('load', () => {
     const swUrl = `${import.meta.env.BASE_URL}sw.js`;
-    navigator.serviceWorker.register(swUrl).catch((err) => {
+    const notifyUpdate = (worker) => {
+      if (!worker) return;
+      window.dispatchEvent(new CustomEvent('rotaboa:sw-update', { detail: { worker } }));
+    };
+
+    navigator.serviceWorker.register(swUrl).then((registration) => {
+      if (registration.waiting) {
+        notifyUpdate(registration.waiting);
+      }
+      registration.addEventListener('updatefound', () => {
+        const nextWorker = registration.installing;
+        if (!nextWorker) return;
+        nextWorker.addEventListener('statechange', () => {
+          if (nextWorker.state === 'installed' && navigator.serviceWorker.controller) {
+            notifyUpdate(nextWorker);
+          }
+        });
+      });
+    }).catch((err) => {
       console.error('Falha ao registrar service worker:', err);
     });
   });

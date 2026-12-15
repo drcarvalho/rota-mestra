@@ -8,14 +8,17 @@ import {
     Share2,
     Printer,
     Play,
-    ArrowUpDown
+    ArrowUpDown,
+    ArrowUp,
+    ArrowDown,
+    Smartphone
 } from 'lucide-react';
 import Card from './ui/Card';
 import Button from './ui/Button';
 import SectionHeader from './ui/SectionHeader';
 import StatusBadge from './ui/StatusBadge';
 import { buildStopGroups } from '../utils/stopGrouping';
-import { exportEnrichedExcel, formatPrecisionLabel } from '../utils/cacheExport';
+import { exportEnrichedExcel, formatPrecisionLabel, sanitizeSpreadsheetCell } from '../utils/cacheExport';
 import {
     CARGO_ZONES,
     buildGoogleMapsBlocks,
@@ -32,12 +35,15 @@ const RouteDetails = ({
     unresolvedItems = [],
     stopStatuses = {},
     failureReasons = {},
+    deliveryProofs = {},
     nextStopIndex = -1,
     deliveryCountMode = 'packages',
     onMarkDone,
     onMakeStopNext,
+    onMoveStop,
     onNavigateStop,
     onSetCargoZone,
+    onShareRouteLink,
     onActionFeedback
 }) => {
     const [searchTerm, setSearchTerm] = useState('');
@@ -106,16 +112,20 @@ const RouteDetails = ({
     };
 
     const exportCSV = () => {
-        const esc = (val) => `"${String(val ?? '').replace(/"/g, '""')}"`;
-        const headers = ['Ordem', 'SPX TN', 'AT ID', 'Status', 'Motivo Falha', 'Endereço', 'Bairro', 'CEP', 'Observação', 'Lat', 'Lon', 'Cache Status', 'Precisão'];
+        const esc = (val) => `"${String(sanitizeSpreadsheetCell(val ?? '')).replace(/"/g, '""')}"`;
+        const headers = ['Ordem', 'SPX TN', 'AT ID', 'Status', 'Motivo Falha', 'Horário Conclusão', 'Comprovante', 'Endereço', 'Bairro', 'CEP', 'Observação', 'Lat', 'Lon', 'Cache Status', 'Precisão'];
         const rows = routeItems.map((item, idx) => {
             const st = idx === 0 ? 'partida' : (stopStatuses[String(item.id)] || 'pending');
+            const proof = deliveryProofs[String(item.id)];
+            const proofText = [proof?.recipient, proof?.note].filter(Boolean).join(' · ');
             return [
                 idx + 1,
                 esc(item.trackingCode || ''),
                 esc(item.taskId || ''),
                 st,
                 esc(st === 'failed' ? (failureReasons[String(item.id)] || '') : ''),
+                esc(proof?.resolvedAt || ''),
+                esc(proofText),
                 esc(item.address || ''),
                 esc(item.neighborhood || ''),
                 esc(item.zipCode || ''),
@@ -144,7 +154,7 @@ const RouteDetails = ({
 
     const handleExportExcel = async () => {
         try {
-            const count = await exportEnrichedExcel(routeItems, stopStatuses, { unresolvedItems, failureReasons });
+            const count = await exportEnrichedExcel(routeItems, stopStatuses, { unresolvedItems, failureReasons, deliveryProofs });
             onActionFeedback?.(`Excel com cache salvo (${count} registros).`, 'success');
         } catch {
             onActionFeedback?.('Não foi possível exportar o Excel.', 'error');
@@ -239,6 +249,7 @@ const RouteDetails = ({
                         <Search size={14} className="route-search-icon" aria-hidden="true" />
                         <input
                             type="text"
+                            aria-label="Buscar entrega na lista"
                             placeholder="Buscar rua, bairro, CEP, SPX TN ou motivo..."
                             value={searchTerm}
                             onChange={(e) => {
@@ -411,6 +422,32 @@ const RouteDetails = ({
                                                         <Play size={13} /> Próxima
                                                     </button>
                                                 )}
+                                                {onMoveStop && itemStatus === 'pending' && !loadingOrder && (
+                                                    <>
+                                                        {idx > 1 && (
+                                                            <button
+                                                                type="button"
+                                                                className="mini-action-btn"
+                                                                onClick={() => onMoveStop(idx, 'up')}
+                                                                aria-label={`Subir entrega ${idx} na ordem`}
+                                                                title="Subir na ordem"
+                                                            >
+                                                                <ArrowUp size={13} />
+                                                            </button>
+                                                        )}
+                                                        {idx < routeItems.length - 1 && (
+                                                            <button
+                                                                type="button"
+                                                                className="mini-action-btn"
+                                                                onClick={() => onMoveStop(idx, 'down')}
+                                                                aria-label={`Descer entrega ${idx} na ordem`}
+                                                                title="Descer na ordem"
+                                                            >
+                                                                <ArrowDown size={13} />
+                                                            </button>
+                                                        )}
+                                                    </>
+                                                )}
                                                 <button
                                                     type="button"
                                                     className={`mini-action-btn mini-action-success ${itemStatus === 'done' ? 'mini-action-success-active' : ''}`}
@@ -503,6 +540,17 @@ const RouteDetails = ({
                                 <Download size={14} /> Excel (.xlsx)
                             </Button>
                         </div>
+                        {onShareRouteLink && hasRouteToOpen && (
+                            <Button
+                                variant="outline"
+                                size="sm"
+                                fullWidth
+                                onClick={onShareRouteLink}
+                                style={{ marginTop: '0.45rem' }}
+                            >
+                                <Smartphone size={14} /> Enviar link para outro celular
+                            </Button>
+                        )}
                         <Button
                             variant="outline"
                             size="sm"

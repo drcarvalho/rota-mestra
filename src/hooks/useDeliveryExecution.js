@@ -26,9 +26,11 @@ export const useDeliveryExecution = ({
     showToast
 }) => {
     const undoSnapshotRef = useRef(null);
+    const reoptTimerRef = useRef(null);
     const [canUndo, setCanUndo] = useState(false);
     const [stopStatuses, setStopStatuses] = useState({});
     const [failureReasons, setFailureReasons] = useState({});
+    const [deliveryProofs, setDeliveryProofs] = useState({});
     const [failureTarget, setFailureTarget] = useState(null);
     const [pendingActions, setPendingActions] = useState(() => {
         if (typeof window === 'undefined') return [];
@@ -49,6 +51,10 @@ export const useDeliveryExecution = ({
         }
     }, [pendingActions]);
 
+    useEffect(() => () => {
+        if (reoptTimerRef.current) clearTimeout(reoptTimerRef.current);
+    }, []);
+
     const triggerLiveReoptimize = useCallback((anchorIdx, nextStatuses) => {
         if (!autoReoptimize || status !== 'ready' || anchorIdx < 0 || !isOnline) return false;
         const currentAnchor = items[anchorIdx];
@@ -65,10 +71,18 @@ export const useDeliveryExecution = ({
             && (nextStatuses[String(item.id)] || 'pending') === 'pending'
             && hasValidCoords(item)
         ));
+        const pendingWithoutCoords = items.filter((item, itemIdx) => (
+            itemIdx > 0
+            && String(item.id) !== anchorId
+            && (nextStatuses[String(item.id)] || 'pending') === 'pending'
+            && !hasValidCoords(item)
+        ));
         if (pendingTail.length < 2) return false;
 
+        if (reoptTimerRef.current) clearTimeout(reoptTimerRef.current);
         const seq = ++reoptSeqRef.current;
-        setTimeout(async () => {
+        reoptTimerRef.current = setTimeout(async () => {
+            reoptTimerRef.current = null;
             try {
                 const optimizedTail = await optimizeRoute([currentAnchor, ...pendingTail], {
                     roundTrip: false,
@@ -77,7 +91,7 @@ export const useDeliveryExecution = ({
                     routeProfile
                 });
                 if (seq !== reoptSeqRef.current) return;
-                setItems([...fixedPart, ...optimizedTail.orderedItems.slice(1)]);
+                setItems([...fixedPart, ...optimizedTail.orderedItems.slice(1), ...pendingWithoutCoords]);
                 setRouteInfo((prev) => ({
                     ...prev,
                     geometry: optimizedTail.geometry || prev?.geometry || null,
@@ -121,6 +135,7 @@ export const useDeliveryExecution = ({
             items,
             stopStatuses,
             failureReasons,
+            deliveryProofs,
             routeInfo
         };
         setCanUndo(true);
@@ -129,21 +144,31 @@ export const useDeliveryExecution = ({
     const handleUndoLastAction = () => {
         const snap = undoSnapshotRef.current;
         if (!snap) return;
+        if (reoptTimerRef.current) {
+            clearTimeout(reoptTimerRef.current);
+            reoptTimerRef.current = null;
+        }
         reoptSeqRef.current += 1;
         undoSnapshotRef.current = null;
         setCanUndo(false);
         setItems(snap.items);
         setStopStatuses(snap.stopStatuses);
         setFailureReasons(snap.failureReasons);
+        setDeliveryProofs(snap.deliveryProofs || {});
         setRouteInfo(snap.routeInfo);
         showToast('Alteração desfeita.', 'info');
     };
 
-    const resetExecutionState = (nextStatuses = {}, nextFailureReasons = {}) => {
+    const resetExecutionState = (nextStatuses = {}, nextFailureReasons = {}, nextDeliveryProofs = {}) => {
+        if (reoptTimerRef.current) {
+            clearTimeout(reoptTimerRef.current);
+            reoptTimerRef.current = null;
+        }
         undoSnapshotRef.current = null;
         setCanUndo(false);
         setStopStatuses(nextStatuses);
         setFailureReasons(nextFailureReasons);
+        setDeliveryProofs(nextDeliveryProofs);
         setFailureTarget(null);
         setPendingActions([]);
         try {
@@ -153,16 +178,31 @@ export const useDeliveryExecution = ({
         }
     };
 
-    const markStatus = (idx, nextStatus, reason = '') => {
+    const markStatus = (idx, nextStatus, reasonOrProof = '') => {
         if (!items[idx]) return;
         captureUndoSnapshot();
         const stopId = String(items[idx].id);
         const nextStatuses = { ...stopStatuses, [stopId]: nextStatus };
+        const reason = typeof reasonOrProof === 'string' ? reasonOrProof : '';
+        const proof = typeof reasonOrProof === 'object' && reasonOrProof !== null ? reasonOrProof : null;
         setStopStatuses(nextStatuses);
         setFailureReasons((prev) => {
             const next = { ...prev };
             if (nextStatus === 'failed' && reason) next[stopId] = reason;
             else delete next[stopId];
+            return next;
+        });
+        setDeliveryProofs((prev) => {
+            const next = { ...prev };
+            if (nextStatus === 'done') {
+                next[stopId] = {
+                    resolvedAt: new Date().toISOString(),
+                    ...(proof?.recipient ? { recipient: String(proof.recipient).trim().slice(0, 100) } : {}),
+                    ...(proof?.note ? { note: String(proof.note).trim().slice(0, 180) } : {})
+                };
+            } else {
+                delete next[stopId];
+            }
             return next;
         });
         if (!isOnline) {
@@ -179,10 +219,12 @@ export const useDeliveryExecution = ({
         triggerLiveReoptimize(idx, nextStatuses);
     };
 
-    const markStopByItemIds = (itemIds, nextStatus, reason = '') => {
+    const markStopByItemIds = (itemIds, nextStatus, reasonOrProof = '') => {
         if (!Array.isArray(itemIds) || itemIds.length === 0) return;
         captureUndoSnapshot();
         const nextStatuses = { ...stopStatuses };
+        const reason = typeof reasonOrProof === 'string' ? reasonOrProof : '';
+        const proof = typeof reasonOrProof === 'object' && reasonOrProof !== null ? reasonOrProof : null;
         itemIds.forEach((id) => { nextStatuses[String(id)] = nextStatus; });
         setStopStatuses(nextStatuses);
         setFailureReasons((prev) => {
@@ -190,6 +232,22 @@ export const useDeliveryExecution = ({
             itemIds.forEach((id) => {
                 if (nextStatus === 'failed' && reason) next[String(id)] = reason;
                 else delete next[String(id)];
+            });
+            return next;
+        });
+        setDeliveryProofs((prev) => {
+            const next = { ...prev };
+            const resolvedAt = new Date().toISOString();
+            itemIds.forEach((id) => {
+                if (nextStatus === 'done') {
+                    next[String(id)] = {
+                        resolvedAt,
+                        ...(proof?.recipient ? { recipient: String(proof.recipient).trim().slice(0, 100) } : {}),
+                        ...(proof?.note ? { note: String(proof.note).trim().slice(0, 180) } : {})
+                    };
+                } else {
+                    delete next[String(id)];
+                }
             });
             return next;
         });
@@ -335,6 +393,20 @@ export const useDeliveryExecution = ({
         showToast('Definida como próxima entrega.', 'success', { canUndo: true });
     };
 
+    const handleMoveStop = (idx, direction) => {
+        const targetIdx = direction === 'up' ? idx - 1 : idx + 1;
+        if (idx <= 0 || targetIdx <= 0 || idx >= items.length || targetIdx >= items.length) return;
+        captureUndoSnapshot();
+        reoptSeqRef.current += 1;
+        setItems((prev) => {
+            if (idx <= 0 || targetIdx <= 0 || idx >= prev.length || targetIdx >= prev.length) return prev;
+            const next = [...prev];
+            [next[idx], next[targetIdx]] = [next[targetIdx], next[idx]];
+            return next;
+        });
+        showToast('Ordem atualizada.', 'info', { canUndo: true });
+    };
+
     const postponeFailureTarget = () => {
         if (!failureTarget) return;
         const target = failureTarget;
@@ -375,6 +447,8 @@ export const useDeliveryExecution = ({
         setStopStatuses,
         failureReasons,
         setFailureReasons,
+        deliveryProofs,
+        setDeliveryProofs,
         failureTarget,
         setFailureTarget,
         pendingActions,
@@ -391,6 +465,7 @@ export const useDeliveryExecution = ({
         handleSkipToEnd,
         handlePostponeStop,
         handleMakeStopNext,
+        handleMoveStop,
         currentIdx,
         currentItem,
         upcomingStops,

@@ -697,8 +697,8 @@ select {
 }
 
 .step-guide-btn:hover {
-  background: var(--surface-alt);
-  color: var(--text-main);
+  background: var(--surface-subtle);
+  color: var(--text);
 }
 
 .step-guide-dot {

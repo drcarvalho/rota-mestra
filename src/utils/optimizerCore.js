@@ -567,12 +567,14 @@ export const solveOptimizationCore = ({
 }) => {
     const candidates = [];
     const baselineOrder = buildBaselineOrder(items.length, startIdx);
+    let hasExactRoadSolution = false;
 
     if (items.length <= 14 && !advancedConstraints && roadTable) {
         const costMatrix = selectCostMatrix(roadTable, optimizeBy);
         if (costMatrix) {
             const exactRoute = heldKarp(costMatrix, startIdx, roundTrip);
             if (exactRoute && exactRoute.length === items.length) {
+                hasExactRoadSolution = true;
                 candidates.push({
                     indexRoute: exactRoute,
                     meta: {
@@ -652,21 +654,23 @@ export const solveOptimizationCore = ({
         }
     }
 
-    if (items.length >= 18) {
+    if (!hasExactRoadSolution && items.length >= 18) {
         const clustered = solveClusterHybridIndices(items, startIdx, roundTrip);
         if (clustered) candidates.push(clustered);
     }
 
-    const fallbackRoute = getBestSequence(items, startIdx, roundTrip);
-    candidates.push({
-        indexRoute: fallbackRoute,
-        meta: {
-            solver: 'local-haversine',
-            exact: false,
-            costBasis: optimizeBy,
-            profile: routeProfile
-        }
-    });
+    if (!hasExactRoadSolution) {
+        const fallbackRoute = getBestSequence(items, startIdx, roundTrip);
+        candidates.push({
+            indexRoute: fallbackRoute,
+            meta: {
+                solver: 'local-haversine',
+                exact: false,
+                costBasis: optimizeBy,
+                profile: routeProfile
+            }
+        });
+    }
 
     return candidates;
 };

@@ -1,12 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
-    Check, CheckCircle2, ChevronDown, ChevronUp,
+    Check, CheckCircle2, ChevronDown, ChevronUp, Clock,
     Copy, Crosshair, Download, MoreHorizontal, Navigation, Package,
     RotateCcw, Share2, SkipForward, X
 } from 'lucide-react';
 import Button from '../ui/Button';
 import SwipeConfirmButton from '../ui/SwipeConfirmButton';
 import StopPackagesPreview from './StopPackagesPreview';
+import { formatTimeWindow } from '../../utils/navigation';
 
 const ActiveDeliveryCard = ({
     currentItem,
@@ -42,14 +43,24 @@ const ActiveDeliveryCard = ({
     onResetWorkspace
 }) => {
     const [showMoreActions, setShowMoreActions] = useState(false);
+    const [recipientName, setRecipientName] = useState('');
     const [confirmingId, setConfirmingId] = useState(null);
     const confirmTimerRef = useRef(null);
+
+    useEffect(() => {
+        setRecipientName('');
+    }, [currentItem?.id]);
 
     useEffect(() => () => {
         if (confirmTimerRef.current) clearTimeout(confirmTimerRef.current);
     }, []);
 
     const isConfirmingDone = confirmingId !== null && confirmingId === currentItem?.id;
+
+    const completeCurrentDelivery = () => {
+        const cleanRecipient = recipientName.trim();
+        onMarkDone(currentIdx, cleanRecipient ? { recipient: cleanRecipient } : '');
+    };
 
     const handleInteractiveDone = () => {
         if (!currentItem || isConfirmingDone) return;
@@ -64,7 +75,7 @@ const ActiveDeliveryCard = ({
         if (confirmTimerRef.current) clearTimeout(confirmTimerRef.current);
         confirmTimerRef.current = setTimeout(() => {
             setConfirmingId(null);
-            onMarkDone(currentIdx);
+            completeCurrentDelivery();
         }, 170);
     };
 
@@ -76,6 +87,7 @@ const ActiveDeliveryCard = ({
         : 1;
     const primaryNavLabel = navApp === 'waze' ? 'Abrir no Waze' : 'Abrir no Maps';
     const altNavLabel = navApp === 'waze' ? 'Google Maps' : 'Waze';
+    const timeWindowLabel = currentItem ? formatTimeWindow(currentItem) : null;
 
     if (!currentItem) {
         return (
@@ -148,7 +160,7 @@ const ActiveDeliveryCard = ({
                 </p>
             )}
 
-            {(currentItem.trackingCode || currentItem.cargoZone || currentItem.geocodeMeta?.approximate) && (
+            {(currentItem.trackingCode || currentItem.cargoZone || timeWindowLabel || currentItem.geocodeMeta?.approximate) && (
                 <div className="meta-chip-row">
                     {currentItem.trackingCode && (
                         <button
@@ -163,6 +175,11 @@ const ActiveDeliveryCard = ({
                     {currentItem.cargoZone && (
                         <span className="meta-chip meta-chip-info">
                             <Package size={11} aria-hidden="true" /> {currentItem.cargoZone}
+                        </span>
+                    )}
+                    {timeWindowLabel && (
+                        <span className="meta-chip tabular-nums">
+                            <Clock size={11} aria-hidden="true" /> {timeWindowLabel}
                         </span>
                     )}
                     {currentItem.geocodeMeta?.approximate && (
@@ -220,7 +237,7 @@ const ActiveDeliveryCard = ({
                             key={`swipe-${currentItem.id}`}
                             label="Deslize para entregar"
                             confirmedLabel="Entregue!"
-                            onConfirm={() => onMarkDone(currentIdx)}
+                            onConfirm={completeCurrentDelivery}
                         />
                         <div className="delivery-footer-row">
                             <Button
@@ -283,6 +300,17 @@ const ActiveDeliveryCard = ({
 
                 {showMoreActions && (
                     <div className="delivery-more-drawer">
+                        <label className="field-group" style={{ marginBottom: '0.45rem' }}>
+                            <span className="field-label">Recebedor / comprovante (opcional)</span>
+                            <input
+                                type="text"
+                                className="field-control"
+                                value={recipientName}
+                                onChange={(e) => setRecipientName(e.target.value)}
+                                placeholder="Ex.: Portaria / João"
+                                maxLength={100}
+                            />
+                        </label>
                         <div className="delivery-more-grid">
                             {onOpenAlternativeNav && (
                                 <Button variant="outline" size="sm" fullWidth onClick={onOpenAlternativeNav}>

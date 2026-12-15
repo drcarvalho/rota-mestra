@@ -11,7 +11,8 @@ Aplicação web/PWA em **React 19 + Vite** para importar planilhas de entregas (
 - `api/route.js`: proxy serverless de roteirização (`route`, `table`, `trip`) com mirror gratuito e cache de 24h.
 - `api/pins.js`: lookup (`MGET`) e salvamento compartilhado de correções manuais de pinos no mapa.
 - `src/App.jsx`: orquestração principal, GPS, estado da rota, histórico e persistência local.
-- `src/components/app/`: `PlannerPanel.jsx`, `ActiveDeliveryCard.jsx`, `DriverModeOverlay.jsx`, `FailureReasonModal.jsx`, `ColumnMapperModal.jsx`, `HistoryPanel.jsx`, `SettingsPanel.jsx`.
+- `api/share.js`: compartilhamento temporário (7 dias) de rotas por código curto para abrir no celular.
+- `src/components/app/`: `PlannerPanel.jsx`, `ActiveDeliveryCard.jsx`, `FailureReasonModal.jsx`, `ColumnMapperModal.jsx`, `HistoryPanel.jsx`, `SettingsPanel.jsx`.
 - `src/utils/navigation.js`: URLs Google Maps/Waze, geração de blocos de 9 waypoints, `buildPinKey` e motivos rápidos de falha.
 - `src/utils/fileParser.js`: leitura de CSV/Excel, `inspectFileColumns`, overrides manuais, detecção SPX/bairro e inferência de UF pelo CEP.
 - `src/utils/geocoding.js`: geocodificação em lote, lookup/salvamento de pinos manuais compartilhados e cache incremental (`geocode_cache_v4`).

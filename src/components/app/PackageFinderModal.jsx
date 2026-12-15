@@ -156,6 +156,7 @@ const PackageFinderModal = ({
                         <Search size={14} className="route-search-icon" aria-hidden="true" />
                         <input
                             type="text"
+                            aria-label="Buscar pacote por código ou endereço"
                             className="field-control route-search-input"
                             value={query}
                             onChange={(e) => setQuery(e.target.value)}

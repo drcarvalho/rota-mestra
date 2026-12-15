@@ -33,6 +33,7 @@ export const useWorkspacePersistence = ({
     routeProfile,
     stopStatuses,
     failureReasons,
+    deliveryProofs,
     status,
     deliveryCountMode,
     setItems,
@@ -43,6 +44,7 @@ export const useWorkspacePersistence = ({
     setRouteProfile,
     setStopStatuses,
     setFailureReasons,
+    setDeliveryProofs,
     setStatus,
     setDeliveryCountMode
 }) => {
@@ -61,6 +63,7 @@ export const useWorkspacePersistence = ({
             if (parsed.routeProfile === 'neutral' || parsed.routeProfile === 'shopee' || parsed.routeProfile === 'mercado_livre') setRouteProfile(parsed.routeProfile);
             if (parsed.stopStatuses && typeof parsed.stopStatuses === 'object') setStopStatuses(parsed.stopStatuses);
             if (parsed.failureReasons && typeof parsed.failureReasons === 'object') setFailureReasons(parsed.failureReasons);
+            if (parsed.deliveryProofs && typeof parsed.deliveryProofs === 'object') setDeliveryProofs(parsed.deliveryProofs);
             if (parsed.deliveryCountMode === 'stops' || parsed.deliveryCountMode === 'packages') setDeliveryCountMode(parsed.deliveryCountMode);
             if (parsed.status === 'ready' && parsed.routeInfo && Array.isArray(parsed.items) && parsed.items.length > 0) {
                 setStatus('ready');
@@ -104,6 +107,7 @@ export const useWorkspacePersistence = ({
         setRouteProfile,
         setStopStatuses,
         setFailureReasons,
+        setDeliveryProofs,
         setStatus,
         setDeliveryCountMode
     ]);
@@ -121,6 +125,7 @@ export const useWorkspacePersistence = ({
             routeProfile,
             stopStatuses,
             failureReasons,
+            deliveryProofs,
             deliveryCountMode,
             status: status === 'ready' ? 'ready' : 'idle'
         };
@@ -153,12 +158,14 @@ export const useWorkspacePersistence = ({
         routeProfile,
         stopStatuses,
         failureReasons,
+        deliveryProofs,
         deliveryCountMode,
         status
     ]);
 };
 
 export const useRouteHistory = (historyKey) => {
+    const hasMutatedRef = useRef(false);
     const [routeHistory, setRouteHistory] = useState(() => {
         const savedHistory = safeStorageRead(historyKey);
         if (!savedHistory) return [];
@@ -172,6 +179,7 @@ export const useRouteHistory = (historyKey) => {
     });
 
     const persistHistory = (nextHistory) => {
+        hasMutatedRef.current = true;
         setRouteHistory(nextHistory);
         void setIdbItem(historyKey, nextHistory);
         safeStorageWriteBounded(historyKey, JSON.stringify(nextHistory));
@@ -180,7 +188,7 @@ export const useRouteHistory = (historyKey) => {
     useEffect(() => {
         let active = true;
         getIdbItem(historyKey).then((stored) => {
-            if (active && Array.isArray(stored) && stored.length > 0) {
+            if (active && !hasMutatedRef.current && Array.isArray(stored) && stored.length > 0) {
                 setRouteHistory(stored);
             }
         });

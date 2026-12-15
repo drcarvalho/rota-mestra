@@ -89,6 +89,7 @@ export const parseRequestBody = async (req, maxBytes = 128 * 1024) => {
             totalBytes += buf.length;
             if (totalBytes > maxBytes) {
                 finish({});
+                req.destroy?.();
                 return;
             }
             chunks.push(buf);
@@ -109,26 +110,6 @@ export const parseRequestBody = async (req, maxBytes = 128 * 1024) => {
         });
         req.on('error', () => finish({}));
     });
-};
-
-export const checkRateLimit = async (req, namespace, maxPerMinute = 120) => {
-    if (!isUpstashConfigured() || !Number.isFinite(maxPerMinute) || maxPerMinute <= 0) {
-        return { allowed: true, remaining: maxPerMinute };
-    }
-    const ip = getClientIp(req);
-    const windowBucket = Math.floor(Date.now() / 60000);
-    const key = `rl:${namespace}:${ip}:${windowBucket}`;
-    const count = await upstashCommand(['INCR', key], 1500);
-    if (typeof count !== 'number') {
-        return { allowed: true, remaining: maxPerMinute };
-    }
-    if (count === 1) {
-        await upstashCommand(['EXPIRE', key, 70], 1500);
-    }
-    return {
-        allowed: count <= maxPerMinute,
-        remaining: Math.max(0, maxPerMinute - count)
-    };
 };
 
 export const isOriginAllowed = (req, allowedOriginsEnv = process.env.ALLOWED_ORIGINS || '') => {

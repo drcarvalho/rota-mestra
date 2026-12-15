@@ -43,6 +43,16 @@ const redisStore = {
         return values.map((raw) => {
             try { return raw ? JSON.parse(raw) : null; } catch { return null; }
         });
+    },
+    incrRateLimit: async (key, ttlSeconds = 70) => {
+        if (!redisClient.isOpen) return null;
+        try {
+            const count = await redisClient.incr(key);
+            if (count === 1) await redisClient.expire(key, ttlSeconds);
+            return count;
+        } catch {
+            return null;
+        }
     }
 };
 
@@ -53,7 +63,7 @@ const sendJson = (res, statusCode, body, extraHeaders = {}) => {
 
 const server = http.createServer(async (req, res) => {
     try {
-        const requestUrl = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
+        const requestUrl = new URL(req.url || '/', 'http://localhost');
 
         if (requestUrl.pathname === '/health') {
             sendJson(res, 200, { ok: true, service: 'geocode-server', redis: redisClient.isOpen ? 'connected' : 'disconnected' });
@@ -83,3 +93,16 @@ const server = http.createServer(async (req, res) => {
 server.listen(PORT, HOST, () => {
     console.log(`Geocode server running at http://${HOST}:${PORT}`);
 });
+
+const shutdown = async () => {
+    server.close(async () => {
+        if (redisClient.isOpen) {
+            await redisClient.quit().catch(() => {});
+        }
+        process.exit(0);
+    });
+    setTimeout(() => process.exit(0), 5000).unref();
+};
+
+process.on('SIGINT', shutdown);
+process.on('SIGTERM', shutdown);

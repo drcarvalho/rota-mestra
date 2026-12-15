@@ -4,11 +4,15 @@ import { removeIdbItem } from '../utils/idbStorage';
 class ErrorBoundary extends React.Component {
     constructor(props) {
         super(props);
-        this.state = { hasError: false };
+        this.state = { hasError: false, errorMessage: '', occurredAt: '', copiedDiag: false };
     }
 
-    static getDerivedStateFromError() {
-        return { hasError: true };
+    static getDerivedStateFromError(error) {
+        return {
+            hasError: true,
+            errorMessage: String(error?.message || 'Erro desconhecido').slice(0, 200),
+            occurredAt: new Date().toISOString()
+        };
     }
 
     componentDidCatch(error, info) {
@@ -17,6 +21,21 @@ class ErrorBoundary extends React.Component {
 
     handleReload = () => {
         window.location.reload();
+    };
+
+    handleCopyDiagnostic = async () => {
+        const report = [
+            'RotaBoa — Diagnóstico de erro',
+            `Data: ${this.state.occurredAt || new Date().toISOString()}`,
+            `Erro: ${this.state.errorMessage || 'N/A'}`,
+            `URL: ${typeof window !== 'undefined' ? window.location.pathname : ''}`
+        ].join('\n');
+        try {
+            await navigator.clipboard?.writeText(report);
+            this.setState({ copiedDiag: true });
+        } catch {
+            // noop
+        }
     };
 
     handleResetWorkspace = () => {
@@ -71,6 +90,13 @@ class ErrorBoundary extends React.Component {
                                 className="btn btn-outline btn-sm"
                             >
                                 Limpar rota local
+                            </button>
+                            <button
+                                type="button"
+                                onClick={this.handleCopyDiagnostic}
+                                className="btn btn-ghost btn-sm"
+                            >
+                                {this.state.copiedDiag ? 'Diagnóstico copiado' : 'Copiar diagnóstico'}
                             </button>
                         </div>
                     </div>

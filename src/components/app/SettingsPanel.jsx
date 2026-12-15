@@ -27,7 +27,13 @@ const SettingsPanel = ({
     confirmMode = 'tap',
     onChangeConfirmMode,
     keepScreenAwake = true,
-    onChangeKeepScreenAwake
+    onChangeKeepScreenAwake,
+    geocodeMode = 'fast',
+    onChangeGeocodeMode,
+    serviceMinutesPerStop = 2,
+    onChangeServiceMinutesPerStop,
+    teamCode = '',
+    onChangeTeamCode
 }) => {
     const [showAdvanced, setShowAdvanced] = useState(false);
 
@@ -175,6 +181,33 @@ const SettingsPanel = ({
                             </div>
                         )}
 
+                        <div className="field-group">
+                            <span className="field-label">Busca de endereços</span>
+                            <div className="segmented-control" role="group" aria-label="Precisão da busca de endereços">
+                                <button
+                                    type="button"
+                                    className={`segmented-btn ${geocodeMode === 'fast' ? 'segmented-btn-active' : ''}`}
+                                    onClick={() => onChangeGeocodeMode?.('fast')}
+                                    aria-pressed={geocodeMode === 'fast'}
+                                >
+                                    Rápida (padrão)
+                                </button>
+                                <button
+                                    type="button"
+                                    className={`segmented-btn ${geocodeMode === 'accurate' ? 'segmented-btn-active' : ''}`}
+                                    onClick={() => onChangeGeocodeMode?.('accurate')}
+                                    aria-pressed={geocodeMode === 'accurate'}
+                                >
+                                    Precisa
+                                </button>
+                            </div>
+                            <span className="field-hint">
+                                {geocodeMode === 'accurate'
+                                    ? 'Tenta mais variações de número e bairro quando o endereço não é encontrado.'
+                                    : 'Prioriza velocidade e faz segunda tentativa apenas nos endereços que falharem.'}
+                            </span>
+                        </div>
+
                         <div className="field-grid-2">
                             <label className="field-group">
                                 <span className="field-label">Combustível (R$/L)</span>
@@ -198,6 +231,32 @@ const SettingsPanel = ({
                                     value={autonomy}
                                     onChange={(e) => onChangeAutonomy(e.target.value)}
                                     className="field-control tabular-nums"
+                                />
+                            </label>
+                        </div>
+
+                        <div className="field-grid-2">
+                            <label className="field-group">
+                                <span className="field-label">Tempo/parada (min)</span>
+                                <input
+                                    type="number"
+                                    step="1"
+                                    min="0"
+                                    max="20"
+                                    value={serviceMinutesPerStop}
+                                    onChange={(e) => onChangeServiceMinutesPerStop?.(Math.min(20, Math.max(0, Number.parseInt(e.target.value || '0', 10) || 0)))}
+                                    className="field-control tabular-nums"
+                                />
+                            </label>
+                            <label className="field-group">
+                                <span className="field-label">Código da equipe</span>
+                                <input
+                                    type="text"
+                                    value={teamCode}
+                                    onChange={(e) => onChangeTeamCode?.(e.target.value)}
+                                    placeholder="Ex.: equipe-bauru"
+                                    maxLength={40}
+                                    className="field-control"
                                 />
                             </label>
                         </div>
