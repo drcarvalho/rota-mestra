@@ -1,7 +1,6 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { X } from 'lucide-react';
+import React, { useState } from 'react';
 import Button from '../ui/Button';
-import { useModalAccessibility } from '../../hooks/useModalAccessibility';
+import Modal from '../ui/Modal';
 
 const MAPPER_FIELDS = [
     { key: 'address', label: 'Endereço / Logradouro *' },
@@ -18,18 +17,8 @@ const MAPPER_FIELDS = [
     { key: 'lon', label: 'Longitude' }
 ];
 
-const ColumnMapperModal = ({ inspection, onApply, onCancel }) => {
+const ColumnMapperForm = ({ inspection, onApply, onCancel }) => {
     const [mapping, setMapping] = useState(() => ({ ...(inspection?.suggestedMapping || {}) }));
-    const modalRef = useRef(null);
-
-    useEffect(() => {
-        setMapping({ ...(inspection?.suggestedMapping || {}) });
-    }, [inspection]);
-
-    useModalAccessibility(Boolean(inspection), onCancel, modalRef);
-
-    if (!inspection) return null;
-
     const headers = inspection.headers || [];
     const sampleRow = inspection.sampleRows?.[0] || {};
     const canConfirm = Boolean(mapping.address);
@@ -41,66 +30,69 @@ const ColumnMapperModal = ({ inspection, onApply, onCancel }) => {
     };
 
     return (
-        <div
-            className="sheet-backdrop"
-            role="dialog"
-            aria-modal="true"
-            aria-label="Mapear colunas da planilha"
-            onClick={(e) => {
-                if (e.target === e.currentTarget) onCancel();
-            }}
-        >
-            <div className="sheet-modal sheet-modal-lg" ref={modalRef} tabIndex={-1}>
-                <div className="sheet-handle" aria-hidden="true" />
-                <div className="sheet-modal-head">
-                    <h3 className="sheet-modal-title">
-                        Mapear colunas <span className="sheet-count tabular-nums">{inspection.totalRows || 0} linhas</span>
-                    </h3>
-                    <button type="button" className="sheet-close-btn" onClick={onCancel} aria-label="Fechar">
-                        <X size={16} />
-                    </button>
+        <>
+            <p className="sheet-modal-subtitle">
+                Associe as colunas da planilha aos campos do RotaBoa. Apenas endereço é obrigatório.
+            </p>
+
+            <form onSubmit={handleSubmit}>
+                <div className="mapper-grid">
+                    {MAPPER_FIELDS.map((field) => {
+                        const selected = mapping[field.key] || '';
+                        const sampleVal = selected ? String(sampleRow[selected] ?? '').trim() : '';
+                        return (
+                            <label key={field.key} className="field-group">
+                                <span className="field-label">{field.label}</span>
+                                <select
+                                    className="field-control"
+                                    value={selected}
+                                    onChange={(e) => setMapping((prev) => ({ ...prev, [field.key]: e.target.value }))}
+                                >
+                                    <option value="">Não usar</option>
+                                    {headers.map((header) => (
+                                        <option key={header} value={header}>{header}</option>
+                                    ))}
+                                </select>
+                                {sampleVal && (
+                                    <span className="field-hint mapper-sample">Ex.: {sampleVal.slice(0, 65)}</span>
+                                )}
+                            </label>
+                        );
+                    })}
                 </div>
-                <p className="sheet-modal-subtitle">
-                    Associe as colunas da planilha aos campos do RotaBoa. Apenas endereço é obrigatório.
-                </p>
 
-                <form onSubmit={handleSubmit}>
-                    <div className="mapper-grid">
-                        {MAPPER_FIELDS.map((field) => {
-                            const selected = mapping[field.key] || '';
-                            const sampleVal = selected ? String(sampleRow[selected] ?? '').trim() : '';
-                            return (
-                                <label key={field.key} className="field-group">
-                                    <span className="field-label">{field.label}</span>
-                                    <select
-                                        className="field-control"
-                                        value={selected}
-                                        onChange={(e) => setMapping((prev) => ({ ...prev, [field.key]: e.target.value }))}
-                                    >
-                                        <option value="">Não usar</option>
-                                        {headers.map((header) => (
-                                            <option key={header} value={header}>{header}</option>
-                                        ))}
-                                    </select>
-                                    {sampleVal && (
-                                        <span className="field-hint mapper-sample">Ex.: {sampleVal.slice(0, 65)}</span>
-                                    )}
-                                </label>
-                            );
-                        })}
-                    </div>
+                <div className="field-grid-2 mapper-actions">
+                    <Button type="button" variant="outline" size="sm" fullWidth onClick={onCancel}>
+                        Cancelar
+                    </Button>
+                    <Button type="submit" variant="primary" size="sm" fullWidth disabled={!canConfirm}>
+                        Aplicar mapeamento
+                    </Button>
+                </div>
+            </form>
+        </>
+    );
+};
 
-                    <div className="field-grid-2 mapper-actions">
-                        <Button type="button" variant="outline" size="sm" fullWidth onClick={onCancel}>
-                            Cancelar
-                        </Button>
-                        <Button type="submit" variant="primary" size="sm" fullWidth disabled={!canConfirm}>
-                            Aplicar mapeamento
-                        </Button>
-                    </div>
-                </form>
-            </div>
-        </div>
+const ColumnMapperModal = ({ inspection, onApply, onCancel }) => {
+    return (
+        <Modal
+            isOpen={Boolean(inspection)}
+            onClose={onCancel}
+            title="Mapear colunas"
+            countLabel={inspection ? `${inspection.totalRows || 0} linhas` : null}
+            ariaLabel="Mapear colunas da planilha"
+            size="lg"
+        >
+            {inspection && (
+                <ColumnMapperForm
+                    key={`${inspection.fileName}-${inspection.openedAt}`}
+                    inspection={inspection}
+                    onApply={onApply}
+                    onCancel={onCancel}
+                />
+            )}
+        </Modal>
     );
 };
 

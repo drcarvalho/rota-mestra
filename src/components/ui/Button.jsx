@@ -3,6 +3,7 @@ import React from 'react';
 const VARIANT_MAP = {
     primary: 'btn-primary',
     p: 'btn-primary',
+    secondary: 'btn-secondary',
     success: 'btn-success',
     'success-soft': 'btn-success-soft',
     outline: 'btn-outline',

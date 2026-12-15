@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { MapContainer, TileLayer, Marker, Popup, Polyline, Circle, useMap } from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { Check, Crosshair, LocateFixed, Maximize2, Navigation, Play, X } from 'lucide-react';
+import { Check, Crosshair, LocateFixed, MapPin, Maximize2, Navigation, Play, X } from 'lucide-react';
 import { buildStopGroups } from '../utils/stopGrouping';
 import { hasValidCoords } from '../utils/navigation';
 
@@ -80,6 +80,8 @@ function StopPopupActions({
 function MapViewportController({
     bounds,
     focusStop,
+    manualFocusStop,
+    manualFocusNonce,
     driverLocation,
     followMode,
     hasBottomOverlay,
@@ -93,6 +95,7 @@ function MapViewportController({
     const lastBoundsKeyRef = useRef('');
     const lastFocusKeyRef = useRef('');
     const lastDriverNonceRef = useRef(0);
+    const lastManualNonceRef = useRef(0);
 
     useEffect(() => {
         if (!onUserDrag) return undefined;
@@ -102,6 +105,25 @@ function MapViewportController({
             map.off('dragstart', handleDrag);
         };
     }, [map, onUserDrag]);
+
+    useEffect(() => {
+        if (!isVisible || !manualFocusNonce || manualFocusNonce === lastManualNonceRef.current) return;
+        if (!hasValidCoords(manualFocusStop)) return;
+        lastManualNonceRef.current = manualFocusNonce;
+        try {
+            const zoom = 17;
+            const targetLatLng = L.latLng(manualFocusStop.coords.lat, manualFocusStop.coords.lon);
+            if (hasBottomOverlay) {
+                const projected = map.project(targetLatLng, zoom);
+                const shifted = map.unproject(projected.add([0, 95]), zoom);
+                map.flyTo(shifted, zoom, { duration: 0.55 });
+            } else {
+                map.flyTo(targetLatLng, zoom, { duration: 0.55 });
+            }
+        } catch {
+            // noop
+        }
+    }, [manualFocusNonce, manualFocusStop, hasBottomOverlay, isVisible, map]);
 
     useEffect(() => {
         if (!isVisible || !driverFocusNonce || driverFocusNonce === lastDriverNonceRef.current) return;
@@ -151,8 +173,8 @@ function MapViewportController({
             lastBoundsKeyRef.current = boundsKey;
             try {
                 map.fitBounds(bounds, {
-                    paddingTopLeft: [36, 36],
-                    paddingBottomRight: [36, hasBottomOverlay ? 210 : 36]
+                    paddingTopLeft: [42, 48],
+                    paddingBottomRight: [42, hasBottomOverlay ? 215 : 42]
                 });
             } catch (err) {
                 console.warn('Map fitBounds error:', err);
@@ -224,19 +246,22 @@ const TILE_PROVIDERS = [
 const PIN_ICON_CACHE = new Map();
 const PIN_ICON_CACHE_LIMIT = 500;
 
-const createPinIcon = ({ label, color, size, isNext = false }) => {
+const createPinIcon = ({ label, color, size, isNext = false, isFocused = false, isDestination = false }) => {
     const safeLabel = String(label ?? '').replace(/[<>&"']/g, '').slice(0, 6);
-    const safeColor = /^#[0-9a-fA-F]{3,8}$/.test(String(color || '')) ? color : '#1d4ed8';
-    const cacheKey = `${safeLabel}|${safeColor}|${size}|${isNext ? 1 : 0}`;
+    const safeColor = /^#[0-9a-fA-F]{3,8}$/.test(String(color || '')) ? color : '#2563eb';
+    const cacheKey = `${safeLabel}|${safeColor}|${size}|${isNext ? 1 : 0}|${isFocused ? 1 : 0}|${isDestination ? 1 : 0}`;
     if (PIN_ICON_CACHE.has(cacheKey)) {
         return PIN_ICON_CACHE.get(cacheKey);
     }
+    const borderColor = isDestination ? '#0f1f3d' : '#ffffff';
     const ring = isNext
-        ? '0 0 0 5px rgba(217, 119, 6, 0.28), 0 3px 8px rgba(0, 0, 0, 0.32)'
-        : '0 2px 6px rgba(0, 0, 0, 0.28)';
+        ? '0 0 0 5px rgba(217, 119, 6, 0.28), 0 4px 10px rgba(15, 23, 42, 0.34)'
+        : isFocused
+            ? '0 0 0 5px rgba(37, 99, 235, 0.34), 0 4px 12px rgba(15, 23, 42, 0.34)'
+            : '0 2px 6px rgba(15, 23, 42, 0.28)';
     const icon = L.divIcon({
         className: 'custom-div-icon',
-        html: `<div class="${isNext ? 'map-pin-next' : ''}" style="background:${safeColor};color:#fff;width:${size}px;height:${size}px;border-radius:999px;display:flex;align-items:center;justify-content:center;font-family:Manrope,system-ui,sans-serif;font-variant-numeric:tabular-nums;font-weight:800;font-size:${isNext ? 13 : 11}px;border:2.5px solid #fff;box-shadow:${ring};">${safeLabel}</div>`,
+        html: `<div class="${isNext ? 'map-pin-next' : ''}" style="background:${safeColor};color:#fff;width:${size}px;height:${size}px;border-radius:999px;display:flex;align-items:center;justify-content:center;font-family:Inter,system-ui,sans-serif;font-variant-numeric:tabular-nums;font-weight:800;font-size:${isNext || isFocused ? 13 : 11}px;border:2.5px solid ${borderColor};box-shadow:${ring};">${safeLabel}</div>`,
         iconSize: [size, size],
         iconAnchor: [size / 2, size / 2]
     });
@@ -258,7 +283,7 @@ const getMarkerColor = (status) => {
     if (status === 'start' || status === 'done') return '#059669';
     if (status === 'failed') return '#dc2626';
     if (status === 'next') return '#d97706';
-    return '#1d4ed8';
+    return '#2563eb';
 };
 
 const renderPackageCard = (pkg, pkgIdx, stopStatuses, keyPrefix = '') => {
@@ -283,11 +308,15 @@ const renderPackageCard = (pkg, pkgIdx, stopStatuses, keyPrefix = '') => {
 const MapView = ({
     items,
     routeGeometry,
+    routeSummary = null,
     stopStatuses = {},
     nextStopIndex = -1,
     focusStop = null,
+    manualFocusStop = null,
+    manualFocusNonce = 0,
     driverLocation = null,
     isRouteActive = false,
+    roundTrip = false,
     hasBottomOverlay = false,
     deliveryCountMode = 'packages',
     isVisible = true,
@@ -303,17 +332,18 @@ const MapView = ({
 }) => {
     const canDragMarkers = typeof onUpdateCoords === 'function';
     const [providerIdx, setProviderIdx] = useState(0);
-    const [hasLoadedTile, setHasLoadedTile] = useState(false);
-    const [showSlowTileHint, setShowSlowTileHint] = useState(false);
+    const [loadedProviderIdx, setLoadedProviderIdx] = useState(-1);
+    const [slowProviderIdx, setSlowProviderIdx] = useState(-1);
 
     useEffect(() => {
-        if (hasLoadedTile) {
-            setShowSlowTileHint(false);
-            return undefined;
-        }
-        const timer = setTimeout(() => setShowSlowTileHint(true), 2500);
+        if (loadedProviderIdx === providerIdx) return undefined;
+        const timer = setTimeout(() => setSlowProviderIdx(providerIdx), 2500);
         return () => clearTimeout(timer);
-    }, [hasLoadedTile, providerIdx]);
+    }, [loadedProviderIdx, providerIdx]);
+
+    const hasLoadedTile = loadedProviderIdx === providerIdx;
+    const showSlowTileHint = slowProviderIdx === providerIdx && !hasLoadedTile;
+
     const [recenterNonce, setRecenterNonce] = useState(0);
     const [focusNonce, setFocusNonce] = useState(0);
     const [driverFocusNonce, setDriverFocusNonce] = useState(0);
@@ -396,7 +426,8 @@ const MapView = ({
     const handleCycleProvider = () => {
         tileErrorCountRef.current = 0;
         autoCycledProvidersRef.current = 0;
-        setHasLoadedTile(false);
+        setLoadedProviderIdx(-1);
+        setSlowProviderIdx(-1);
         setProviderIdx((idx) => (idx + 1) % TILE_PROVIDERS.length);
     };
 
@@ -406,9 +437,12 @@ const MapView = ({
         if (autoCycledProvidersRef.current >= TILE_PROVIDERS.length - 1) return;
         autoCycledProvidersRef.current += 1;
         tileErrorCountRef.current = 0;
-        setHasLoadedTile(false);
+        setLoadedProviderIdx(-1);
+        setSlowProviderIdx(-1);
         setProviderIdx((idx) => (idx + 1) % TILE_PROVIDERS.length);
     };
+
+    const manualFocusId = manualFocusStop ? String(manualFocusStop.id) : null;
 
     return (
         <div className="map-canvas-wrap">
@@ -425,7 +459,7 @@ const MapView = ({
                     {...(provider.subdomains ? { subdomains: provider.subdomains } : {})}
                     eventHandlers={{
                         tileerror: handleTileError,
-                        tileload: () => setHasLoadedTile(true)
+                        tileload: () => setLoadedProviderIdx(providerIdx)
                     }}
                 />
                 <EnsureMapResize isVisible={isVisible} />
@@ -443,19 +477,26 @@ const MapView = ({
                                         onUpdateCoords([items[0].id], { lat: pos.lat, lon: pos.lng });
                                     }
                                 } : undefined}
-                                icon={createPinIcon({ label: 'S', color: getMarkerColor('start'), size: 28 })}
+                                icon={createPinIcon({
+                                    label: 'P',
+                                    color: getMarkerColor('start'),
+                                    size: 30,
+                                    isFocused: manualFocusId === String(items[0].id)
+                                })}
                             >
                                 <Popup>
                                     <div className="map-popup">
-                                        <strong className="map-popup-title" style={{ color: getMarkerColor('start') }}>Partida</strong>
+                                        <strong className="map-popup-title" style={{ color: getMarkerColor('start') }}>Partida (Origem)</strong>
                                         <p className="map-popup-addr">{items[0].displayAddress || items[0].address}</p>
                                     </div>
                                 </Popup>
                             </Marker>
                         )}
-                        {groupedStops.map((stop) => {
+                        {groupedStops.map((stop, groupIdx) => {
                             const markerColor = getMarkerColor(stop.status);
                             const isNext = stop.status === 'next';
+                            const isDestination = isRouteActive && !roundTrip && groupIdx === groupedStops.length - 1;
+                            const isFocused = stop.packages.some((pkg) => String(pkg.id) === manualFocusId);
                             const pendingPackages = stop.packages.filter(
                                 (pkg) => (stopStatuses[String(pkg.id)] || 'pending') === 'pending'
                             );
@@ -473,14 +514,17 @@ const MapView = ({
                                     icon={createPinIcon({
                                         label: stop.stopOrder,
                                         color: markerColor,
-                                        size: isNext ? 34 : 28,
-                                        isNext
+                                        size: isNext || isFocused ? 34 : 28,
+                                        isNext,
+                                        isFocused,
+                                        isDestination
                                     })}
                                 >
                                     <Popup>
                                         <div className="map-popup map-popup-wide">
                                             <strong className="map-popup-title tabular-nums" style={{ color: markerColor }}>
                                                 Parada {stop.stopOrder} · {stop.packages.length} pacote(s)
+                                                {isDestination ? ' · Destino final' : ''}
                                             </strong>
                                             <p className="map-popup-addr">{stop.markerItem.displayAddress || stop.markerItem.address}</p>
                                             <p className="map-popup-meta tabular-nums">Pendentes: {pendingPackages.length}</p>
@@ -520,6 +564,8 @@ const MapView = ({
                         if (!hasValidCoords(item)) return null;
                         const status = idx === 0 ? 'start' : (idx === nextStopIndex ? 'next' : (stopStatuses[String(item.id)] || 'pending'));
                         const isNext = status === 'next';
+                        const isDestination = isRouteActive && !roundTrip && idx === items.length - 1 && idx > 0;
+                        const isFocused = String(item.id) === manualFocusId;
                         const markerColor = getMarkerColor(status);
 
                         return (
@@ -534,16 +580,24 @@ const MapView = ({
                                     }
                                 } : undefined}
                                 icon={createPinIcon({
-                                    label: idx + 1,
+                                    label: idx === 0 ? 'P' : idx,
                                     color: markerColor,
-                                    size: isNext ? 34 : 26,
-                                    isNext
+                                    size: isNext || isFocused ? 34 : 26,
+                                    isNext,
+                                    isFocused,
+                                    isDestination
                                 })}
                             >
                                 <Popup>
                                     <div className="map-popup">
                                         <strong className="map-popup-title tabular-nums" style={{ color: markerColor }}>
-                                            {idx === 0 ? 'Partida' : isNext ? `Próxima · #${idx + 1}` : `Entrega #${idx + 1}`}
+                                            {idx === 0
+                                                ? 'Partida (Origem)'
+                                                : isNext
+                                                    ? `Próxima · #${idx}`
+                                                    : isDestination
+                                                        ? `Destino final · #${idx}`
+                                                        : `Entrega #${idx}`}
                                         </strong>
                                         {item.trackingCode && (
                                             <p className="map-popup-pkg-title tabular-nums">{item.trackingCode}</p>
@@ -576,17 +630,17 @@ const MapView = ({
                     <>
                         <Polyline
                             positions={polyline}
-                            color={isDarkMode ? '#0c0f14' : '#ffffff'}
-                            weight={7}
-                            opacity={0.85}
+                            color={isDarkMode ? '#09111e' : '#ffffff'}
+                            weight={8}
+                            opacity={0.9}
                             lineCap="round"
                             lineJoin="round"
                         />
                         <Polyline
                             positions={polyline}
-                            color={isDarkMode ? '#60a5fa' : '#1d4ed8'}
-                            weight={4}
-                            opacity={0.95}
+                            color={isDarkMode ? '#60a5fa' : '#2563eb'}
+                            weight={4.5}
+                            opacity={0.96}
                             lineCap="round"
                             lineJoin="round"
                         />
@@ -601,7 +655,7 @@ const MapView = ({
                             pathOptions={{
                                 color: '#2563eb',
                                 fillColor: '#3b82f6',
-                                fillOpacity: 0.12,
+                                fillOpacity: 0.14,
                                 weight: 1,
                                 opacity: 0.35
                             }}
@@ -613,7 +667,7 @@ const MapView = ({
                         >
                             <Popup>
                                 <div className="map-popup">
-                                    <strong className="map-popup-title" style={{ color: '#1d4ed8' }}>Sua localização</strong>
+                                    <strong className="map-popup-title" style={{ color: '#2563eb' }}>Sua localização</strong>
                                     <p className="map-popup-meta tabular-nums">
                                         Precisão ~{driverLocation.accuracy || 30} m
                                     </p>
@@ -626,6 +680,8 @@ const MapView = ({
                 <MapViewportController
                     bounds={coords}
                     focusStop={focusStop}
+                    manualFocusStop={manualFocusStop}
+                    manualFocusNonce={manualFocusNonce}
                     driverLocation={driverLocation}
                     followMode={followMode}
                     hasBottomOverlay={hasBottomOverlay}
@@ -639,7 +695,29 @@ const MapView = ({
 
             {items.length === 0 && (
                 <div className="map-overlay-card map-overlay-empty">
-                    <p>O trajeto aparecerá aqui após importar a planilha.</p>
+                    <span className="map-overlay-empty-icon" aria-hidden="true">
+                        <MapPin size={18} />
+                    </span>
+                    <div>
+                        <p className="map-overlay-empty-title">Visualização de rota</p>
+                        <p className="map-overlay-empty-sub">Importe sua planilha ou adicione endereços para visualizar o trajeto no mapa.</p>
+                    </div>
+                </div>
+            )}
+
+            {isRouteActive && coords.length > 0 && (
+                <div className="map-overlay-card map-overlay-legend hide-mobile" aria-label="Resumo e legenda do mapa">
+                    {routeSummary && (
+                        <div className="map-legend-summary tabular-nums">
+                            <strong>{routeSummary}</strong>
+                        </div>
+                    )}
+                    <div className="map-legend-items">
+                        <span className="map-legend-item"><i className="legend-dot legend-dot-start" /> Partida / Entregue</span>
+                        <span className="map-legend-item"><i className="legend-dot legend-dot-next" /> Próxima</span>
+                        <span className="map-legend-item"><i className="legend-dot legend-dot-pending" /> Pendente</span>
+                        <span className="map-legend-item"><i className="legend-dot legend-dot-fail" /> Falha</span>
+                    </div>
                 </div>
             )}
 
@@ -703,7 +781,7 @@ const MapView = ({
                 Mapa: {providerDisplayName} ↻
             </button>
 
-            {!hasLoadedTile && showSlowTileHint && (
+            {showSlowTileHint && (
                 <div className="map-overlay-card map-overlay-warning">
                     <p>Carregando mapa...</p>
                     <button type="button" className="chip-btn" onClick={handleCycleProvider}>

@@ -62,20 +62,26 @@ const FileUploader = ({ onUpload, onValidationError }) => {
             className={`upload-zone ${isDragActive ? 'upload-zone-active' : ''}`}
         >
             <div className="upload-icon-box" aria-hidden="true">
-                {isDragActive ? <FileSpreadsheet size={24} /> : <Upload size={22} />}
+                {isDragActive ? <FileSpreadsheet size={22} /> : <Upload size={20} />}
             </div>
 
             <p className="upload-title">
-                {isDragActive ? 'Solte a planilha aqui' : 'Envie suas entregas'}
+                {isDragActive ? 'Solte a planilha aqui' : 'Importar planilha de entregas'}
+            </p>
+            <p className="upload-subtitle">
+                Arraste o arquivo ou toque para selecionar no dispositivo
             </p>
 
-            <span className="upload-cta btn-guided-cta">
-                Enviar planilha <ArrowRight size={17} aria-hidden="true" />
+            <span className="upload-cta">
+                Selecionar planilha <ArrowRight size={16} aria-hidden="true" />
             </span>
 
-            <p className="upload-subtitle">
-                Aceita CSV ou Excel
-            </p>
+            <div className="upload-formats" aria-hidden="true">
+                <span>XLSX</span>
+                <span>CSV</span>
+                <span>XLS</span>
+                <span>SPX / ML</span>
+            </div>
 
             <input
                 type="file"

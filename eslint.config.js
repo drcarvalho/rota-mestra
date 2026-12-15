@@ -27,7 +27,7 @@ export default defineConfig([
     },
   },
   {
-    files: ['api/**/*.js', 'server/**/*.mjs', 'prod-server.mjs'],
+    files: ['api/**/*.js', 'server/**/*.mjs', 'prod-server.mjs', 'playwright.config.js'],
     languageOptions: {
       globals: globals.node,
     },

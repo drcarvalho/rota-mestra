@@ -11,7 +11,11 @@ import {
     ArrowUpDown,
     ArrowUp,
     ArrowDown,
-    Smartphone
+    Smartphone,
+    MapPin,
+    Pencil,
+    Trash2,
+    X
 } from 'lucide-react';
 import Card from './ui/Card';
 import Button from './ui/Button';
@@ -25,6 +29,7 @@ import {
     buildSingleStopGoogleMapsUrl,
     buildSingleStopWazeUrl,
     formatStopAddressParts,
+    hasValidCoords,
     pluralize,
     splitTrackingCode
 } from '../utils/navigation';
@@ -38,19 +43,28 @@ const RouteDetails = ({
     deliveryProofs = {},
     nextStopIndex = -1,
     deliveryCountMode = 'packages',
+    focusedStopId = null,
     onMarkDone,
     onMakeStopNext,
     onMoveStop,
+    onEditStop,
+    onRemoveStop,
+    onFocusStopOnMap,
     onNavigateStop,
     onSetCargoZone,
     onShareRouteLink,
-    onActionFeedback
+    onActionFeedback,
+    defaultExportOpen = false
 }) => {
     const [searchTerm, setSearchTerm] = useState('');
     const [statusFilter, setStatusFilter] = useState('all');
     const [loadingOrder, setLoadingOrder] = useState(false);
     const [blocksOnlyPending, setBlocksOnlyPending] = useState(true);
     const [visibleCount, setVisibleCount] = useState(40);
+    const [editingId, setEditingId] = useState(null);
+    const [editingAddress, setEditingAddress] = useState('');
+    const [editingObs, setEditingObs] = useState('');
+
     const routeItems = useMemo(() => (Array.isArray(items) ? items : []), [items]);
 
     const mapsBlocks = useMemo(
@@ -162,12 +176,34 @@ const RouteDetails = ({
     };
 
     const statusMeta = (item, idx) => {
-        if (idx === 0) return { label: 'Partida', tone: 'info', dotClass: 'stop-num-start', rowClass: 'stop-row-start' };
+        if (idx === 0) return { label: 'Partida', tone: 'success', dotClass: 'stop-num-start', rowClass: 'stop-row-start' };
         const value = stopStatuses[String(item.id)] || 'pending';
         if (value === 'done') return { label: 'Entregue', tone: 'success', dotClass: 'stop-num-done', rowClass: 'stop-row-done' };
         if (value === 'failed') return { label: 'Não entregue', tone: 'error', dotClass: 'stop-num-failed', rowClass: 'stop-row-failed' };
         if (idx === nextStopIndex) return { label: 'Próxima', tone: 'warning', dotClass: 'stop-num-next', rowClass: 'stop-row-next' };
         return { label: 'Pendente', tone: 'neutral', dotClass: 'stop-num-pending', rowClass: '' };
+    };
+
+    const beginEdit = (item) => {
+        setEditingId(String(item.id));
+        setEditingAddress(item.address || item.displayAddress || '');
+        setEditingObs(item.observation || '');
+    };
+
+    const cancelEdit = () => {
+        setEditingId(null);
+        setEditingAddress('');
+        setEditingObs('');
+    };
+
+    const saveEdit = (itemId) => {
+        const trimmed = editingAddress.trim();
+        if (trimmed.length < 3) return;
+        onEditStop?.(itemId, {
+            address: trimmed,
+            observation: editingObs.trim()
+        });
+        cancelEdit();
     };
 
     const normalizedSearch = searchTerm.trim().toLowerCase();
@@ -225,8 +261,10 @@ const RouteDetails = ({
         <div className="route-details-wrap">
             <Card>
                 <SectionHeader
-                    title={loadingOrder ? 'Ordem de carregamento' : 'Lista operacional'}
-                    subtitle={loadingOrder ? 'Do último ao 1º para colocar os últimos no fundo do veículo.' : undefined}
+                    title={loadingOrder ? 'Ordem de carregamento' : 'Sequência de paradas'}
+                    subtitle={loadingOrder
+                        ? 'Do último ao 1º para organizar os últimos no fundo do veículo.'
+                        : `${filterCounts.pending} pendente(s) · ${filterCounts.done} concluída(s)`}
                     actions={(
                         <div className="route-header-actions">
                             <Button
@@ -351,11 +389,22 @@ const RouteDetails = ({
                                 const reason = itemStatus === 'failed' ? failureReasons[String(item.id)] : '';
                                 const parts = formatStopAddressParts(item);
                                 const codeSplit = splitTrackingCode(item.trackingCode);
+                                const isFocused = focusedStopId !== null && String(focusedStopId) === String(item.id);
+                                const isEditing = editingId === String(item.id);
+                                const canPinOnMap = hasValidCoords(item) && Boolean(onFocusStopOnMap);
+
                                 return (
-                                    <div key={item.id} className={`route-stop-item ${meta.rowClass}`}>
+                                    <div
+                                        key={item.id}
+                                        className={[
+                                            'route-stop-item',
+                                            meta.rowClass,
+                                            isFocused ? 'stop-row-focused' : ''
+                                        ].filter(Boolean).join(' ')}
+                                    >
                                         <div className="route-stop-top">
                                             <span className={`route-stop-number tabular-nums ${meta.dotClass}`}>
-                                                {idx === 0 ? 'S' : idx}
+                                                {idx === 0 ? 'P' : idx}
                                             </span>
                                             <div className="route-stop-copy">
                                                 <p className="route-stop-addr">
@@ -380,6 +429,9 @@ const RouteDetails = ({
                                                 )}
                                                 <div className="badge-row">
                                                     <StatusBadge tone={meta.tone} label={meta.label} />
+                                                    {idx === routeItems.length - 1 && idx > 0 && itemStatus === 'pending' && (
+                                                        <StatusBadge tone="neutral" label="Última" />
+                                                    )}
                                                     {item.cargoZone && <StatusBadge tone="info" label={item.cargoZone} />}
                                                     {item.geocodeMeta?.approximate && <StatusBadge tone="warning" label="Aprox." />}
                                                     {item.geocodeMeta?.precision === 'manual' && <StatusBadge tone="info" label="Manual" />}
@@ -399,8 +451,75 @@ const RouteDetails = ({
                                                     </div>
                                                 )}
                                             </div>
+                                            {idx > 0 && (
+                                                <div className="route-stop-quick-icons">
+                                                    {canPinOnMap && (
+                                                        <button
+                                                            type="button"
+                                                            className={`stop-icon-btn ${isFocused ? 'stop-icon-btn-active' : ''}`}
+                                                            onClick={() => onFocusStopOnMap(item)}
+                                                            title="Localizar no mapa"
+                                                            aria-label={`Localizar entrega ${idx} no mapa`}
+                                                        >
+                                                            <MapPin size={13} />
+                                                        </button>
+                                                    )}
+                                                    {onEditStop && (
+                                                        <button
+                                                            type="button"
+                                                            className="stop-icon-btn"
+                                                            onClick={() => (isEditing ? cancelEdit() : beginEdit(item))}
+                                                            title="Editar parada"
+                                                            aria-label={`Editar parada ${idx}`}
+                                                        >
+                                                            <Pencil size={13} />
+                                                        </button>
+                                                    )}
+                                                    {onRemoveStop && routeItems.length > 2 && (
+                                                        <button
+                                                            type="button"
+                                                            className="stop-icon-btn stop-icon-btn-danger"
+                                                            onClick={() => onRemoveStop(item.id)}
+                                                            title="Remover parada"
+                                                            aria-label={`Remover parada ${idx}`}
+                                                        >
+                                                            <Trash2 size={13} />
+                                                        </button>
+                                                    )}
+                                                </div>
+                                            )}
                                         </div>
-                                        {idx > 0 && (
+
+                                        {isEditing && (
+                                            <div className="planner-stop-edit-box">
+                                                <input
+                                                    type="text"
+                                                    className="field-control"
+                                                    value={editingAddress}
+                                                    onChange={(e) => setEditingAddress(e.target.value)}
+                                                    placeholder="Endereço completo"
+                                                    aria-label="Editar endereço da parada"
+                                                />
+                                                <input
+                                                    type="text"
+                                                    className="field-control"
+                                                    value={editingObs}
+                                                    onChange={(e) => setEditingObs(e.target.value)}
+                                                    placeholder="Referência / observação (opcional)"
+                                                    aria-label="Editar referência da parada"
+                                                />
+                                                <div className="field-grid-2">
+                                                    <Button variant="outline" size="sm" fullWidth onClick={cancelEdit}>
+                                                        <X size={13} /> Cancelar
+                                                    </Button>
+                                                    <Button variant="primary" size="sm" fullWidth onClick={() => saveEdit(item.id)}>
+                                                        <Check size={13} /> Salvar
+                                                    </Button>
+                                                </div>
+                                            </div>
+                                        )}
+
+                                        {idx > 0 && !isEditing && (
                                             <div className="route-stop-actions">
                                                 {onNavigateStop && (
                                                     <button
@@ -486,7 +605,7 @@ const RouteDetails = ({
             </Card>
 
             <Card className="no-print">
-                <details>
+                <details open={defaultExportOpen}>
                     <summary className="disclosure-row" style={{ border: 'none', background: 'transparent', padding: '0.2rem 0' }}>
                         <span>Exportar e blocos do Maps</span>
                     </summary>

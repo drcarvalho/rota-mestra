@@ -141,13 +141,86 @@
   top: 50%;
   left: 50%;
   transform: translate(-50%, -50%);
-  padding: 0.7rem 1rem;
-  font-size: 0.82rem;
+  padding: 0.9rem 1.15rem;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  max-width: 340px;
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-md);
+}
+
+.map-overlay-empty-icon {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  background: var(--primary-soft);
+  border: 1px solid var(--primary-border);
+  color: var(--primary);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.map-overlay-empty-title {
+  font-family: var(--font-display);
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.map-overlay-empty-sub {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  line-height: 1.38;
+  margin-top: 0.14rem;
+}
+
+.map-overlay-legend {
+  left: 12px;
+  bottom: 24px;
+  padding: 0.55rem 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-md);
+  max-width: 340px;
+}
+
+.map-legend-summary {
+  font-size: 0.76rem;
+  color: var(--text);
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 0.3rem;
+}
+
+.map-legend-items {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.75rem;
+  font-size: 0.7rem;
   font-weight: 600;
   color: var(--text-secondary);
-  text-align: center;
-  max-width: 280px;
 }
+
+.map-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.legend-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  display: inline-block;
+}
+
+.legend-dot-start { background: var(--success); }
+.legend-dot-next { background: var(--warning); }
+.legend-dot-pending { background: var(--primary); }
+.legend-dot-fail { background: var(--danger); }
 
 .map-overlay-provider {
   right: 10px;
@@ -656,8 +729,7 @@
   background: var(--primary-soft);
   color: var(--primary);
   border: 1.5px solid var(--primary);
-  font-weight: 800;
-  animation: mapBtnPulse 1.7s ease-in-out infinite;
+  font-weight: 700;
 }
 
 .mobile-nav-btn-alert:hover {
@@ -669,12 +741,11 @@
   position: absolute;
   top: -3px;
   right: -5px;
-  width: 9px;
-  height: 9px;
+  width: 8px;
+  height: 8px;
   border-radius: 999px;
-  background: var(--warning);
+  background: var(--success);
   border: 1.5px solid var(--surface);
-  animation: mapBadgePing 1.4s ease-in-out infinite;
 }
 
 @keyframes mapBtnPulse {
@@ -699,7 +770,7 @@
 .mobile-map-callout {
   position: absolute;
   right: 2px;
-  bottom: calc(100% + 12px);
+  bottom: calc(100% + 10px);
   z-index: 120;
   display: inline-flex;
   align-items: center;
@@ -708,11 +779,10 @@
   max-width: min(260px, 82vw);
   padding: 0.22rem;
   border-radius: 999px;
-  background: linear-gradient(135deg, #1d4ed8 0%, #1e40af 100%);
+  background: var(--navy-900);
   color: #ffffff;
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  box-shadow: 0 12px 26px rgba(29, 78, 216, 0.36), 0 3px 8px rgba(17, 24, 39, 0.2);
-  animation: mapCalloutFloat 1.8s ease-in-out infinite;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: var(--shadow-md);
 }
 
 .mobile-map-callout::after {
@@ -722,7 +792,7 @@
   top: 100%;
   border-width: 7px 7px 0 7px;
   border-style: solid;
-  border-color: #1e40af transparent transparent transparent;
+  border-color: var(--navy-900) transparent transparent transparent;
 }
 
 .mobile-map-callout-trigger {

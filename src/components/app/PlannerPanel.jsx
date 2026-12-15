@@ -1,9 +1,27 @@
-import React from 'react';
-import { ArrowRight, Crosshair, SlidersHorizontal, Upload, Zap } from 'lucide-react';
+import React, { useState } from 'react';
+import {
+    ArrowRight,
+    Check,
+    ChevronDown,
+    ChevronUp,
+    Crosshair,
+    Flag,
+    MapPin,
+    Pencil,
+    Plus,
+    SlidersHorizontal,
+    Trash2,
+    Upload,
+    X,
+    Zap
+} from 'lucide-react';
 import Button from '../ui/Button';
+import StatCard from '../ui/StatCard';
+import StatusBadge from '../ui/StatusBadge';
+import { formatStopAddressParts, hasValidCoords } from '../../utils/navigation';
 
 const PlannerPanel = ({
-    items,
+    items = [],
     routeCountLabel,
     importStats,
     detectedCity,
@@ -12,8 +30,13 @@ const PlannerPanel = ({
     isLocatingGps,
     roundTrip,
     startPointId,
+    onChangeStartPointId,
     deliveryCountMode,
     onOpenOptions,
+    onOpenAddStop,
+    onEditStop,
+    onRemoveStop,
+    onFocusStopOnMap,
     onStartOptimization,
     geocodeIssues,
     geocodeIssueEdits,
@@ -23,6 +46,11 @@ const PlannerPanel = ({
     onClearGeocodeIssues,
     onExportDiagnosticExcel
 }) => {
+    const [showStopsPreview, setShowStopsPreview] = useState(() => items.length <= 15);
+    const [editingId, setEditingId] = useState(null);
+    const [editingAddress, setEditingAddress] = useState('');
+    const [editingObs, setEditingObs] = useState('');
+
     const hasGpsOrigin = items.some((item) => String(item.id) === 'gps-origin');
 
     const activeOptionTags = [];
@@ -36,11 +64,34 @@ const PlannerPanel = ({
         ...activeOptionTags
     ].filter(Boolean);
 
+    const beginEdit = (item) => {
+        setEditingId(String(item.id));
+        setEditingAddress(item.address || item.displayAddress || '');
+        setEditingObs(item.observation || '');
+    };
+
+    const cancelEdit = () => {
+        setEditingId(null);
+        setEditingAddress('');
+        setEditingObs('');
+    };
+
+    const saveEdit = (itemId) => {
+        const trimmed = editingAddress.trim();
+        if (trimmed.length < 3) return;
+        onEditStop?.(itemId, {
+            address: trimmed,
+            observation: editingObs.trim()
+        });
+        cancelEdit();
+    };
+
     return (
         <div className="animate-fade-in panel-stack">
             <section className="card planner-card">
                 <div className="card-head-row">
                     <div>
+                        <span className="eyebrow-tag eyebrow-tag-info">Planejamento da rota</span>
                         <h2 className="panel-heading tabular-nums">{routeCountLabel}</h2>
                         <p className="clean-muted">
                             {subtitleParts.length > 0 ? subtitleParts.join(' · ') : 'Pronta para calcular o trajeto'}
@@ -51,9 +102,30 @@ const PlannerPanel = ({
                     </Button>
                 </div>
 
+                <div className="kpi-grid kpi-grid-3">
+                    <StatCard
+                        label="Registros"
+                        value={importStats.total}
+                        subtle
+                    />
+                    <StatCard
+                        label="Com GPS"
+                        value={importStats.withCoords}
+                        tone={importStats.withCoords > 0 ? 'success' : 'neutral'}
+                        subtle
+                    />
+                    <StatCard
+                        label="A localizar"
+                        value={importStats.pendingGeocode}
+                        tone={importStats.pendingGeocode > 0 ? 'primary' : 'neutral'}
+                        subtle
+                    />
+                </div>
+
                 {hasGpsOrigin ? (
                     <div className="planner-origin-hint planner-origin-hint-ok">
-                        Saída definida pelo seu GPS atual ✓
+                        <Crosshair size={14} aria-hidden="true" />
+                        <span>Saída definida pelo seu GPS atual ✓</span>
                     </div>
                 ) : !startPointId ? (
                     <button
@@ -62,13 +134,20 @@ const PlannerPanel = ({
                         onClick={onUseGpsStart}
                         disabled={isLocatingGps}
                     >
-                        Quer sair de onde você está? Toque para usar <strong>Partida GPS</strong>
+                        <Crosshair size={14} aria-hidden="true" />
+                        <span>Quer sair de onde você está? Toque para usar <strong>Partida GPS</strong></span>
                     </button>
                 ) : null}
 
                 <div className="planner-form-grid">
                     <div className="sticky-cta-bar">
-                        <Button variant="primary" fullWidth size="lg" className="btn-guided-cta" onClick={onStartOptimization}>
+                        <Button
+                            variant="primary"
+                            fullWidth
+                            size="lg"
+                            onClick={onStartOptimization}
+                            disabled={items.length < 2}
+                        >
                             <Zap size={18} /> Otimizar rota <ArrowRight size={17} aria-hidden="true" />
                         </Button>
                     </div>
@@ -94,7 +173,138 @@ const PlannerPanel = ({
                             <SlidersHorizontal size={14} /> Editar opções
                         </Button>
                     </div>
+
+                    {onOpenAddStop && (
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            fullWidth
+                            onClick={onOpenAddStop}
+                        >
+                            <Plus size={14} /> Adicionar endereço na lista
+                        </Button>
+                    )}
                 </div>
+
+                {items.length > 0 && (
+                    <div className="planner-stops-section">
+                        <button
+                            type="button"
+                            className="disclosure-row"
+                            onClick={() => setShowStopsPreview((v) => !v)}
+                            aria-expanded={showStopsPreview}
+                        >
+                            <span>Paradas carregadas ({items.length})</span>
+                            {showStopsPreview ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
+                        </button>
+
+                        {showStopsPreview && (
+                            <div className="planner-stops-list">
+                                {items.map((item, idx) => {
+                                    const idStr = String(item.id);
+                                    const isStart = startPointId ? String(startPointId) === idStr : idx === 0;
+                                    const isEditing = editingId === idStr;
+                                    const parts = formatStopAddressParts(item);
+                                    const hasCoords = hasValidCoords(item);
+
+                                    if (isEditing) {
+                                        return (
+                                            <div key={`plan-edit-${idStr}`} className="planner-stop-edit-box">
+                                                <input
+                                                    type="text"
+                                                    className="field-control"
+                                                    value={editingAddress}
+                                                    onChange={(e) => setEditingAddress(e.target.value)}
+                                                    placeholder="Endereço completo"
+                                                    aria-label="Editar endereço"
+                                                />
+                                                <input
+                                                    type="text"
+                                                    className="field-control"
+                                                    value={editingObs}
+                                                    onChange={(e) => setEditingObs(e.target.value)}
+                                                    placeholder="Referência / observação (opcional)"
+                                                    aria-label="Editar referência"
+                                                />
+                                                <div className="field-grid-2">
+                                                    <Button variant="outline" size="sm" fullWidth onClick={cancelEdit}>
+                                                        <X size={13} /> Cancelar
+                                                    </Button>
+                                                    <Button variant="primary" size="sm" fullWidth onClick={() => saveEdit(item.id)}>
+                                                        <Check size={13} /> Salvar
+                                                    </Button>
+                                                </div>
+                                            </div>
+                                        );
+                                    }
+
+                                    return (
+                                        <div key={`plan-item-${idStr}`} className={`planner-stop-row ${isStart ? 'planner-stop-row-start' : ''}`}>
+                                            <span className={`planner-stop-index tabular-nums ${isStart ? 'planner-stop-index-start' : ''}`}>
+                                                {isStart ? 'P' : idx + 1}
+                                            </span>
+                                            <div className="planner-stop-copy">
+                                                <p className="planner-stop-addr">{parts.primary || item.address}</p>
+                                                <div className="planner-stop-meta">
+                                                    {parts.secondary && <span>{parts.secondary}</span>}
+                                                    {item.trackingCode && <span className="tabular-nums">{item.trackingCode}</span>}
+                                                    {isStart && <StatusBadge tone="success" label="Partida" />}
+                                                    {hasCoords && !isStart && <StatusBadge tone="info" label="Localizado" />}
+                                                </div>
+                                            </div>
+                                            <div className="planner-stop-actions">
+                                                {hasCoords && onFocusStopOnMap && (
+                                                    <button
+                                                        type="button"
+                                                        className="stop-icon-btn"
+                                                        onClick={() => onFocusStopOnMap(item)}
+                                                        title="Ver no mapa"
+                                                        aria-label={`Ver parada ${idx + 1} no mapa`}
+                                                    >
+                                                        <MapPin size={13} />
+                                                    </button>
+                                                )}
+                                                {onChangeStartPointId && !isStart && (
+                                                    <button
+                                                        type="button"
+                                                        className="stop-icon-btn"
+                                                        onClick={() => onChangeStartPointId(idStr)}
+                                                        title="Definir como partida"
+                                                        aria-label={`Definir parada ${idx + 1} como partida`}
+                                                    >
+                                                        <Flag size={13} />
+                                                    </button>
+                                                )}
+                                                {onEditStop && idStr !== 'gps-origin' && (
+                                                    <button
+                                                        type="button"
+                                                        className="stop-icon-btn"
+                                                        onClick={() => beginEdit(item)}
+                                                        title="Editar endereço"
+                                                        aria-label={`Editar parada ${idx + 1}`}
+                                                    >
+                                                        <Pencil size={13} />
+                                                    </button>
+                                                )}
+                                                {onRemoveStop && items.length > 1 && (
+                                                    <button
+                                                        type="button"
+                                                        className="stop-icon-btn stop-icon-btn-danger"
+                                                        onClick={() => onRemoveStop(item.id)}
+                                                        title="Remover parada"
+                                                        aria-label={`Remover parada ${idx + 1}`}
+                                                    >
+                                                        <Trash2 size={13} />
+                                                    </button>
+                                                )}
+                                            </div>
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        )}
+                    </div>
+                )}
 
                 {geocodeIssues.length > 0 && (
                     <div className="geocode-issues-card">

@@ -1,26 +1,56 @@
-import React from 'react';
-import { Clock, Trash2, ChevronRight, X } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import { Clock, Trash2, ChevronRight, X, Search } from 'lucide-react';
 import Card from '../ui/Card';
 import SectionHeader from '../ui/SectionHeader';
 import Button from '../ui/Button';
+import EmptyState from '../ui/EmptyState';
+import StatusBadge from '../ui/StatusBadge';
 
 const formatRouteMeta = (entry) => {
-    const count = Math.max(0, (entry.items?.length || 0) - 1);
-    const parts = [`${count || entry.items?.length || 0} entrega${count === 1 ? '' : 's'}`];
+    const items = Array.isArray(entry?.items) ? entry.items : [];
+    const count = Math.max(0, items.length - 1);
+    const parts = [`${count || items.length || 0} entrega${count === 1 ? '' : 's'}`];
     if (Number.isFinite(entry.routeInfo?.distance) && entry.routeInfo.distance > 0) {
         parts.push(`${(entry.routeInfo.distance / 1000).toFixed(1)} km`);
     }
     if (Number.isFinite(entry.routeInfo?.duration) && entry.routeInfo.duration > 0) {
         parts.push(`${Math.round(entry.routeInfo.duration / 60)} min`);
     }
-    return parts.join(' · ');
+
+    const statuses = entry?.stopStatuses || {};
+    let done = 0;
+    let failed = 0;
+    items.forEach((item, idx) => {
+        if (idx === 0) return;
+        const st = statuses[String(item.id)] || 'pending';
+        if (st === 'done') done += 1;
+        else if (st === 'failed') failed += 1;
+    });
+
+    return {
+        line: parts.join(' · '),
+        total: count,
+        done,
+        failed
+    };
 };
 
 const HistoryPanel = ({ routeHistory, onClear, onDeleteEntry, onLoad }) => {
+    const [searchQuery, setSearchQuery] = useState('');
+
     const handleClearAll = () => {
         if (routeHistory.length === 0) return;
         onClear();
     };
+
+    const filteredHistory = useMemo(() => {
+        const term = searchQuery.trim().toLowerCase();
+        if (!term) return routeHistory;
+        return routeHistory.filter((entry) => (
+            String(entry.title || '').toLowerCase().includes(term)
+            || (entry.items || []).some((it) => String(it.address || '').toLowerCase().includes(term))
+        ));
+    }, [routeHistory, searchQuery]);
 
     return (
         <Card className="animate-fade-in">
@@ -34,49 +64,73 @@ const HistoryPanel = ({ routeHistory, onClear, onDeleteEntry, onLoad }) => {
                 ) : null}
             />
 
-            {routeHistory.length === 0 ? (
-                <div className="empty-inline-state">
-                    <span className="empty-inline-badge" aria-hidden="true">
-                        <Clock size={24} />
-                    </span>
-                    <p className="empty-inline-title">Nenhuma rota salva ainda</p>
-                    <p className="clean-muted">
-                        Suas rotas otimizadas aparecem aqui automaticamente para você reabrir quando precisar.
-                    </p>
+            {routeHistory.length > 4 && (
+                <div className="route-search-wrap">
+                    <Search size={14} className="route-search-icon" aria-hidden="true" />
+                    <input
+                        type="text"
+                        aria-label="Filtrar histórico de rotas"
+                        placeholder="Buscar por data ou endereço..."
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                        className="field-control route-search-input"
+                    />
                 </div>
+            )}
+
+            {routeHistory.length === 0 ? (
+                <EmptyState
+                    icon={<Clock size={22} />}
+                    title="Nenhuma rota salva ainda"
+                    description="Suas rotas otimizadas aparecem aqui automaticamente para você reabrir quando precisar."
+                />
+            ) : filteredHistory.length === 0 ? (
+                <p className="clean-muted route-empty-filter">Nenhuma rota encontrada para "{searchQuery.trim()}".</p>
             ) : (
                 <div className="history-list">
-                    {routeHistory.map((entry) => (
-                        <div key={entry.id} className="history-row">
-                            <button
-                                type="button"
-                                className="history-item-btn"
-                                onClick={() => onLoad(entry)}
-                            >
-                                <span className="history-item-leading">
-                                    <span className="last-route-icon-pill" aria-hidden="true">
-                                        <Clock size={14} />
-                                    </span>
-                                    <span className="history-item-copy">
-                                        <span className="history-item-title">{entry.title}</span>
-                                        <span className="history-item-meta tabular-nums">{formatRouteMeta(entry)}</span>
-                                    </span>
-                                </span>
-                                <ChevronRight size={16} className="history-item-arrow" aria-hidden="true" />
-                            </button>
-                            {onDeleteEntry && (
+                    {filteredHistory.map((entry) => {
+                        const meta = formatRouteMeta(entry);
+                        const isCompleted = meta.total > 0 && meta.done + meta.failed >= meta.total;
+                        return (
+                            <div key={entry.id} className="history-row">
                                 <button
                                     type="button"
-                                    className="history-delete-btn"
-                                    onClick={() => onDeleteEntry(entry.id)}
-                                    aria-label={`Remover ${entry.title}`}
-                                    title="Remover do histórico"
+                                    className="history-item-btn"
+                                    onClick={() => onLoad(entry)}
                                 >
-                                    <X size={14} />
+                                    <span className="history-item-leading">
+                                        <span className="last-route-icon-pill" aria-hidden="true">
+                                            <Clock size={14} />
+                                        </span>
+                                        <span className="history-item-copy">
+                                            <span className="history-item-title">{entry.title}</span>
+                                            <span className="history-item-meta tabular-nums">{meta.line}</span>
+                                        </span>
+                                    </span>
+                                    <span className="history-item-trailing">
+                                        {meta.done > 0 && (
+                                            <StatusBadge
+                                                tone={isCompleted ? 'success' : 'info'}
+                                                label={`${meta.done}/${meta.total}`}
+                                            />
+                                        )}
+                                        <ChevronRight size={16} className="history-item-arrow" aria-hidden="true" />
+                                    </span>
                                 </button>
-                            )}
-                        </div>
-                    ))}
+                                {onDeleteEntry && (
+                                    <button
+                                        type="button"
+                                        className="history-delete-btn"
+                                        onClick={() => onDeleteEntry(entry.id)}
+                                        aria-label={`Remover ${entry.title}`}
+                                        title="Remover do histórico"
+                                    >
+                                        <X size={14} />
+                                    </button>
+                                )}
+                            </div>
+                        );
+                    })}
                 </div>
             )}
         </Card>

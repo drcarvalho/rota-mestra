@@ -1,23 +1,21 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
     Check, CheckCircle2, ChevronDown, ChevronUp, Clock,
-    Copy, Crosshair, Download, MoreHorizontal, Navigation, Package,
+    Copy, Crosshair, Download, MapPin, MoreHorizontal, Navigation, Package,
     RotateCcw, Share2, SkipForward, X
 } from 'lucide-react';
 import Button from '../ui/Button';
 import SwipeConfirmButton from '../ui/SwipeConfirmButton';
 import StopPackagesPreview from './StopPackagesPreview';
-import { formatTimeWindow } from '../../utils/navigation';
+import { formatTimeWindow, hasValidCoords } from '../../utils/navigation';
 
-const ActiveDeliveryCard = ({
+const ActiveStopCardBody = ({
     currentItem,
     currentIdx,
     stopStatuses = {},
     deliveryStats,
-    deliveryProgressPercent,
     remainingKm,
     remainingMin,
-    routeSummaryLine,
     nextStopPreview,
     navApp = 'maps',
     confirmMode = 'tap',
@@ -35,21 +33,15 @@ const ActiveDeliveryCard = ({
     onSkipToEnd,
     onPostponeStop,
     onSnapStopToGps,
+    onFocusStopOnMap,
     onCopyText,
     onOpenNavigation,
-    onOpenAlternativeNav,
-    onExportExcel,
-    onShareDaySummary,
-    onResetWorkspace
+    onOpenAlternativeNav
 }) => {
     const [showMoreActions, setShowMoreActions] = useState(false);
     const [recipientName, setRecipientName] = useState('');
     const [confirmingId, setConfirmingId] = useState(null);
     const confirmTimerRef = useRef(null);
-
-    useEffect(() => {
-        setRecipientName('');
-    }, [currentItem?.id]);
 
     useEffect(() => () => {
         if (confirmTimerRef.current) clearTimeout(confirmTimerRef.current);
@@ -87,48 +79,7 @@ const ActiveDeliveryCard = ({
         : 1;
     const primaryNavLabel = navApp === 'waze' ? 'Abrir no Waze' : 'Abrir no Maps';
     const altNavLabel = navApp === 'waze' ? 'Google Maps' : 'Waze';
-    const timeWindowLabel = currentItem ? formatTimeWindow(currentItem) : null;
-
-    if (!currentItem) {
-        return (
-            <section className="card finished-card">
-                <div className="finished-icon" aria-hidden="true">
-                    <CheckCircle2 size={28} />
-                </div>
-                <h2 className="panel-heading">Rota concluída</h2>
-                <div className="metric-strip metric-strip-2">
-                    <div className="metric-cell">
-                        <span className="metric-value metric-value-success tabular-nums">{deliveryStats.done}</span>
-                        <span className="metric-label">Entregues</span>
-                    </div>
-                    <div className="metric-cell">
-                        <span className="metric-value metric-value-danger tabular-nums">{deliveryStats.failed}</span>
-                        <span className="metric-label">Não entregues</span>
-                    </div>
-                </div>
-                <div className="finished-actions">
-                    <Button variant="primary" size="lg" fullWidth onClick={onResetWorkspace}>
-                        <RotateCcw size={16} /> Nova rota
-                    </Button>
-                    <div className="field-grid-2">
-                        {onShareDaySummary && (
-                            <Button variant="success-soft" size="sm" fullWidth onClick={onShareDaySummary}>
-                                <Share2 size={14} /> WhatsApp
-                            </Button>
-                        )}
-                        <Button variant="outline" size="sm" fullWidth onClick={onExportExcel}>
-                            <Download size={14} /> Excel
-                        </Button>
-                    </div>
-                    {canUndo && onUndo && (
-                        <Button variant="outline" size="sm" fullWidth onClick={onUndo}>
-                            <RotateCcw size={14} /> Desfazer última ação
-                        </Button>
-                    )}
-                </div>
-            </section>
-        );
-    }
+    const timeWindowLabel = formatTimeWindow(currentItem);
 
     return (
         <section className="card active-stop-card" aria-label="Entrega atual">
@@ -141,24 +92,23 @@ const ActiveDeliveryCard = ({
                     {remainingMin !== null ? ` · ${remainingMin} min` : ''}
                 </span>
                 <div className="active-stop-head-right">
+                    {hasValidCoords(currentItem) && onFocusStopOnMap && (
+                        <button
+                            type="button"
+                            className="chip-btn"
+                            onClick={() => onFocusStopOnMap(currentItem)}
+                            title="Focar no mapa"
+                        >
+                            <MapPin size={11} aria-hidden="true" /> Mapa
+                        </button>
+                    )}
                     {canUndo && onUndo && (
                         <button type="button" className="chip-btn chip-btn-undo" onClick={onUndo}>
                             <RotateCcw size={10} aria-hidden="true" /> Desfazer
                         </button>
                     )}
-                    <span className="active-stop-pct tabular-nums">{deliveryProgressPercent}%</span>
                 </div>
             </div>
-
-            <div className="progress-track" role="progressbar" aria-valuenow={deliveryProgressPercent} aria-valuemin={0} aria-valuemax={100}>
-                <div className="progress-fill progress-fill-success" style={{ width: `${deliveryProgressPercent}%` }} />
-            </div>
-
-            {routeSummaryLine && (
-                <p className="clean-muted tabular-nums" style={{ fontSize: '0.75rem' }}>
-                    {routeSummaryLine}
-                </p>
-            )}
 
             {(currentItem.trackingCode || currentItem.cargoZone || timeWindowLabel || currentItem.geocodeMeta?.approximate) && (
                 <div className="meta-chip-row">
@@ -358,6 +308,61 @@ const ActiveDeliveryCard = ({
             </div>
         </section>
     );
+};
+
+const ActiveDeliveryCard = (props) => {
+    const {
+        currentItem,
+        deliveryStats,
+        canUndo = false,
+        onUndo,
+        onExportExcel,
+        onShareDaySummary,
+        onResetWorkspace
+    } = props;
+
+    if (!currentItem) {
+        return (
+            <section className="card finished-card">
+                <div className="finished-icon" aria-hidden="true">
+                    <CheckCircle2 size={28} />
+                </div>
+                <h2 className="panel-heading">Rota concluída</h2>
+                <div className="metric-strip metric-strip-2">
+                    <div className="metric-cell">
+                        <span className="metric-value metric-value-success tabular-nums">{deliveryStats.done}</span>
+                        <span className="metric-label">Entregues</span>
+                    </div>
+                    <div className="metric-cell">
+                        <span className="metric-value metric-value-danger tabular-nums">{deliveryStats.failed}</span>
+                        <span className="metric-label">Não entregues</span>
+                    </div>
+                </div>
+                <div className="finished-actions">
+                    <Button variant="primary" size="lg" fullWidth onClick={onResetWorkspace}>
+                        <RotateCcw size={16} /> Nova rota
+                    </Button>
+                    <div className="field-grid-2">
+                        {onShareDaySummary && (
+                            <Button variant="success-soft" size="sm" fullWidth onClick={onShareDaySummary}>
+                                <Share2 size={14} /> WhatsApp
+                            </Button>
+                        )}
+                        <Button variant="outline" size="sm" fullWidth onClick={onExportExcel}>
+                            <Download size={14} /> Excel
+                        </Button>
+                    </div>
+                    {canUndo && onUndo && (
+                        <Button variant="outline" size="sm" fullWidth onClick={onUndo}>
+                            <RotateCcw size={14} /> Desfazer última ação
+                        </Button>
+                    )}
+                </div>
+            </section>
+        );
+    }
+
+    return <ActiveStopCardBody key={currentItem.id} {...props} />;
 };
 
 export default ActiveDeliveryCard;

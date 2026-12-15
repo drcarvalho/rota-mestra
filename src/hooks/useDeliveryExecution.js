@@ -107,7 +107,7 @@ export const useDeliveryExecution = ({
     }, [autoReoptimize, status, isOnline, items, reoptSeqRef, optimizeBy, routeProfile, setItems, setRouteInfo]);
 
     useEffect(() => {
-        if (!isOnline || pendingActions.length === 0) return;
+        if (!isOnline || pendingActions.length === 0) return undefined;
         let anchorIdx = 0;
         for (let i = items.length - 1; i > 0; i -= 1) {
             if (isStopResolved(stopStatuses[String(items[i].id)]) && hasValidCoords(items[i])) {
@@ -116,13 +116,16 @@ export const useDeliveryExecution = ({
             }
         }
         const didReoptimize = triggerLiveReoptimize(anchorIdx, stopStatuses);
-        setPendingActions([]);
-        showToast(
-            didReoptimize
-                ? 'Conexão restaurada. Rota restante reotimizada.'
-                : 'Conexão restaurada. Alterações mantidas localmente.',
-            'success'
-        );
+        const timer = setTimeout(() => {
+            setPendingActions([]);
+            showToast(
+                didReoptimize
+                    ? 'Conexão restaurada. Rota restante reotimizada.'
+                    : 'Conexão restaurada. Alterações mantidas localmente.',
+                'success'
+            );
+        }, 0);
+        return () => clearTimeout(timer);
     }, [isOnline, pendingActions.length, items, stopStatuses, triggerLiveReoptimize, showToast]);
 
     const clearUndoSnapshot = () => {

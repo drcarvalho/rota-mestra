@@ -3,7 +3,7 @@ import {
   RefreshCw, Crosshair, Map as MapIcon,
   Truck, LayoutGrid, Settings as SettingsIcon, History,
   Sun, Moon, RotateCcw, ArrowDown, X, Check,
-  ChevronRight, List, Clock, Search, Plus, ClipboardList
+  ChevronRight, List, Search, Plus, Share2, Navigation
 } from 'lucide-react';
 
 import { clearGeocodeCache } from './utils/geocoding';
@@ -18,8 +18,8 @@ import {
 import { removeIdbItem } from './utils/idbStorage';
 import { handleTabListKeyDown } from './utils/a11y';
 
-import FileUploader from './components/FileUploader';
 import Button from './components/ui/Button';
+import OperationalDashboard from './components/app/OperationalDashboard';
 import { useAppSettings } from './hooks/useAppSettings';
 import { useWorkspacePersistence, useRouteHistory } from './hooks/useRoutePersistence';
 import { useDeliveryExecution, buildInitialStopStatuses } from './hooks/useDeliveryExecution';
@@ -31,6 +31,7 @@ import { useLiveDriverPosition } from './hooks/useLiveDriverPosition';
 
 const MapView = lazy(() => import('./components/MapView'));
 const RouteDetails = lazy(() => import('./components/RouteDetails'));
+const RouteSummaryDashboard = lazy(() => import('./components/app/RouteSummaryDashboard'));
 const HistoryPanel = lazy(() => import('./components/app/HistoryPanel'));
 const SettingsPanel = lazy(() => import('./components/app/SettingsPanel'));
 const PlannerPanel = lazy(() => import('./components/app/PlannerPanel'));
@@ -104,7 +105,9 @@ function App() {
       return 'optimizer';
     }
   });
-  const [showStopList, setShowStopList] = useState(false);
+  const [readyView, setReadyView] = useState('active'); // 'active' | 'list' | 'export'
+  const [focusedMapStop, setFocusedMapStop] = useState(null);
+  const [manualFocusNonce, setManualFocusNonce] = useState(0);
   const [showReadyMore, setShowReadyMore] = useState(false);
   const [showPackageFinder, setShowPackageFinder] = useState(false);
   const [showAddStopModal, setShowAddStopModal] = useState(false);
@@ -219,7 +222,7 @@ function App() {
     setMobileView,
     setActiveTab,
     setShowMapGuideAlert,
-    setShowStopList,
+    setShowStopList: (open) => setReadyView(open ? 'list' : 'active'),
     setShowReadyMore,
     setShowPackageFinder,
     setShowAddStopModal,
@@ -362,7 +365,8 @@ function App() {
     setRouteProfile('neutral');
     setDeliveryCountMode('stops');
     resetExecutionState();
-    setShowStopList(false);
+    setReadyView('active');
+    setFocusedMapStop(null);
     setShowReadyMore(false);
     setShowPackageFinder(false);
     setShowAddStopModal(false);
@@ -425,7 +429,8 @@ function App() {
       entry.deliveryProofs && typeof entry.deliveryProofs === 'object' ? entry.deliveryProofs : {}
     );
     setStatus(entry.routeInfo ? 'ready' : 'idle');
-    setShowStopList(false);
+    setReadyView('active');
+    setFocusedMapStop(null);
     setShowReadyMore(false);
     setShowPackageFinder(false);
     setShowAddStopModal(false);
@@ -458,6 +463,54 @@ function App() {
     const idx = items.findIndex((item) => String(item.id) === String(itemId));
     if (idx > 0) requestFailItem(idx);
   };
+
+  const handleFocusStopOnMap = useCallback((stopItem) => {
+    if (!stopItem || !hasValidCoords(stopItem)) return;
+    setFocusedMapStop(stopItem);
+    setManualFocusNonce((n) => n + 1);
+    if (isMobile) {
+      setActiveTab('optimizer');
+      setMobileView('map');
+    }
+  }, [isMobile]);
+
+  const handleEditStop = useCallback((itemId, { address, observation }) => {
+    const idStr = String(itemId);
+    const trimmedAddr = String(address || '').trim();
+    if (!trimmedAddr) return;
+    setItems((prev) => prev.map((item) => {
+      if (String(item.id) !== idStr) return item;
+      const addrChanged = trimmedAddr !== String(item.address || '').trim();
+      return {
+        ...item,
+        address: trimmedAddr,
+        displayAddress: trimmedAddr,
+        streetAddress: addrChanged ? trimmedAddr : item.streetAddress,
+        observation: observation !== undefined ? observation : item.observation,
+        ...(addrChanged && status === 'idle' ? { coords: null, status: 'pending' } : {})
+      };
+    }));
+    showToast('Parada atualizada.', 'success');
+  }, [status, showToast]);
+
+  const handleRemoveStop = useCallback((itemId) => {
+    const idStr = String(itemId);
+    if (items.length <= 1) return;
+    setItems((prev) => prev.filter((item) => String(item.id) !== idStr));
+    setStopStatuses((prev) => {
+      const next = { ...prev };
+      delete next[idStr];
+      return next;
+    });
+    setGeocodeIssues((prev) => prev.filter((issue) => String(issue.id) !== idStr));
+    if (String(startPointId) === idStr) {
+      setStartPointId(null);
+    }
+    if (focusedMapStop && String(focusedMapStop.id) === idStr) {
+      setFocusedMapStop(null);
+    }
+    showToast('Parada removida.', 'info');
+  }, [items.length, startPointId, focusedMapStop, setStopStatuses, setGeocodeIssues, showToast]);
 
   const handleExportDiagnosticExcel = async () => {
     try {
@@ -557,24 +610,30 @@ function App() {
     ? baseDriveRemainingMin + serviceExtraMin
     : null;
 
+  const etaClock = useMemo(() => {
+    if (optimizedKm === null || optimizedMin === null) return null;
+    const totalWithServiceMin = optimizedMin + (routeCount * serviceMinutesPerStop);
+    const etaMins = remainingMin !== null ? remainingMin : totalWithServiceMin;
+    if (etaMins <= 0) return null;
+    const finishDate = new Date(nowTick + etaMins * 60000);
+    return `${String(finishDate.getHours()).padStart(2, '0')}:${String(finishDate.getMinutes()).padStart(2, '0')}`;
+  }, [optimizedKm, optimizedMin, routeCount, serviceMinutesPerStop, remainingMin, nowTick]);
+
+  const totalWithServiceMin = optimizedMin !== null ? optimizedMin + (routeCount * serviceMinutesPerStop) : null;
+  const savedPct = baselineKm > 0 && savedKm !== null ? Math.round((savedKm / baselineKm) * 100) : 0;
+
   const routeSummaryLine = useMemo(() => {
     if (optimizedKm === null || optimizedMin === null) return '';
-    const totalWithServiceMin = optimizedMin + (routeCount * serviceMinutesPerStop);
     const parts = [`${optimizedKm.toFixed(1)} km`, `${totalWithServiceMin} min`];
-    const etaMins = remainingMin !== null ? remainingMin : totalWithServiceMin;
-    if (etaMins > 0) {
-      const finishDate = new Date(nowTick + etaMins * 60000);
-      parts.push(`Fim ~${String(finishDate.getHours()).padStart(2, '0')}:${String(finishDate.getMinutes()).padStart(2, '0')}`);
-    }
-    if (savedKm !== null && savedKm >= 0.3 && baselineKm > 0) {
-      const pct = Math.round((savedKm / baselineKm) * 100);
-      parts.push(`−${savedKm.toFixed(1)} km (${pct}%)`);
+    if (etaClock) parts.push(`Fim ~${etaClock}`);
+    if (savedKm !== null && savedKm >= 0.3 && savedPct > 0) {
+      parts.push(`−${savedKm.toFixed(1)} km (${savedPct}%)`);
     }
     if (estimatedFuelCost !== null) {
       parts.push(`~R$ ${estimatedFuelCost.toFixed(2)}`);
     }
     return parts.join(' · ');
-  }, [optimizedKm, optimizedMin, routeCount, serviceMinutesPerStop, remainingMin, nowTick, savedKm, baselineKm, estimatedFuelCost]);
+  }, [optimizedKm, optimizedMin, totalWithServiceMin, etaClock, savedKm, savedPct, estimatedFuelCost]);
 
   const currentStopProgress = useMemo(() => {
     if (!currentStopInfo?.itemIds) return null;
@@ -656,17 +715,29 @@ function App() {
     <div className="app-shell">
       <header className="topbar no-print">
         <div className="brand">
-          <span className="brand-mark" aria-hidden="true"><Truck size={17} /></span>
-          <span className="brand-name">RotaBoa</span>
+          <span className="brand-mark" aria-hidden="true">
+            <Truck size={17} />
+            <span className="brand-mark-accent" />
+          </span>
+          <div className="brand-text-wrap">
+            <span className="brand-name">RotaBoa</span>
+            <span className="brand-tagline hide-mobile">Gestão de entregas</span>
+          </div>
         </div>
 
         <div className="topbar-status hide-mobile">
-          <span className={`status-dot ${status === 'ready' ? 'dot-success' : isProcessing ? 'dot-busy' : ''}`} />
+          <span className={`status-dot ${status === 'ready' ? 'dot-success' : isProcessing ? 'dot-busy' : routeCount > 0 ? 'dot-ready' : ''}`} />
           <span>{headerStageLabel}</span>
           {routeCount > 0 && (
             <>
               <span className="topbar-sep" aria-hidden="true">·</span>
               <span className="tabular-nums">{routeCountLabel}</span>
+            </>
+          )}
+          {detectedCity && (
+            <>
+              <span className="topbar-sep" aria-hidden="true">·</span>
+              <span>{detectedCity}</span>
             </>
           )}
           {!isOnline && (
@@ -677,9 +748,9 @@ function App() {
         <div className="topbar-actions">
           {!isOnline && isMobile && <span className="offline-pill">Offline</span>}
           {items.length > 0 && (
-            <Button variant="outline" size="sm" onClick={resetWorkspace}>
+            <button type="button" className="topbar-btn" onClick={resetWorkspace}>
               Nova rota
-            </Button>
+            </button>
           )}
           <button
             type="button"
@@ -688,7 +759,7 @@ function App() {
             aria-label={isDarkMode ? 'Ativar tema claro' : 'Ativar tema escuro'}
             title={isDarkMode ? 'Ativar tema claro' : 'Ativar tema escuro'}
           >
-            {isDarkMode ? <Sun size={17} /> : <Moon size={17} />}
+            {isDarkMode ? <Sun size={16} /> : <Moon size={16} />}
           </button>
         </div>
       </header>
@@ -769,36 +840,16 @@ function App() {
                 })()}
 
                 {status === 'idle' && items.length === 0 && (
-                  <section className="animate-fade-in onboarding-stack">
-                    <FileUploader
+                  <div className="panel-stack">
+                    <OperationalDashboard
+                      routeHistory={routeHistory}
                       onUpload={handleUpload}
                       onValidationError={(m) => showToast(m, 'error')}
+                      onOpenPasteModal={() => setShowPasteModal(true)}
+                      onOpenAddStopModal={() => setShowAddStopModal(true)}
+                      onLoadHistoryEntry={loadHistoryEntry}
+                      onOpenHistoryTab={() => switchToTab('history')}
                     />
-
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      fullWidth
-                      onClick={() => setShowPasteModal(true)}
-                    >
-                      <ClipboardList size={14} /> Ou colar lista de endereços
-                    </Button>
-
-                    {routeHistory.length > 0 && (
-                      <button
-                        type="button"
-                        className="last-route-shortcut"
-                        onClick={() => loadHistoryEntry(routeHistory[0])}
-                      >
-                        <span className="last-route-copy">
-                          <span className="last-route-icon-pill" aria-hidden="true">
-                            <Clock size={14} />
-                          </span>
-                          <span>Retomar: <strong>{routeHistory[0].title}</strong></span>
-                        </span>
-                        <ChevronRight size={15} aria-hidden="true" style={{ flexShrink: 0 }} />
-                      </button>
-                    )}
 
                     {!isAppInstalled && !isInstallBannerDismissed && (
                       <Suspense fallback={null}>
@@ -813,7 +864,7 @@ function App() {
                         />
                       </Suspense>
                     )}
-                  </section>
+                  </div>
                 )}
 
                 {isProcessing && (
@@ -864,8 +915,13 @@ function App() {
                       isLocatingGps={isLocatingGps}
                       roundTrip={roundTrip}
                       startPointId={startPointId}
+                      onChangeStartPointId={setStartPointId}
                       deliveryCountMode={deliveryCountMode}
                       onOpenOptions={() => setShowRouteOptions(true)}
+                      onOpenAddStop={() => setShowAddStopModal(true)}
+                      onEditStop={handleEditStop}
+                      onRemoveStop={handleRemoveStop}
+                      onFocusStopOnMap={handleFocusStopOnMap}
                       onStartOptimization={() => startOptimization()}
                       geocodeIssues={geocodeIssues}
                       geocodeIssueEdits={geocodeIssueEdits}
@@ -909,123 +965,166 @@ function App() {
                         </div>
                       </div>
                     )}
+
                     <div className="no-print panel-stack">
-                      <Suspense fallback={<div className="card processing-card"><div className="loading-spinner" /></div>}>
-                        <ActiveDeliveryCard
-                          stopStatuses={stopStatuses}
-                          currentItem={currentItem}
-                          currentIdx={currentIdx}
+                      <Suspense fallback={null}>
+                        <RouteSummaryDashboard
                           deliveryStats={deliveryStats}
                           deliveryProgressPercent={deliveryProgressPercent}
+                          optimizedKm={optimizedKm}
                           remainingKm={remainingKm}
+                          totalWithServiceMin={totalWithServiceMin}
                           remainingMin={remainingMin}
-                          routeSummaryLine={routeSummaryLine}
-                          nextStopPreview={nextStopPreview}
-                          navApp={navApp}
-                          confirmMode={confirmMode}
-                          deliveryCountMode={deliveryCountMode}
-                          currentStopInfo={currentStopInfo}
-                          currentStopItems={currentStopItems}
-                          canUndo={canUndo}
-                          isLocatingGps={isLocatingGps}
-                          onUndo={handleUndoLastAction}
-                          onMarkDone={(idx, proof) => markStatus(idx, 'done', proof)}
-                          onRequestFail={requestFailItem}
-                          onMarkItemByIdDone={handleMarkItemByIdDone}
-                          onRequestItemByIdFail={handleRequestItemByIdFail}
-                          onMarkStopDone={(itemIds) => markStopByItemIds(itemIds, 'done')}
-                          onSkipToEnd={handleSkipToEnd}
-                          onPostponeStop={handlePostponeStop}
-                          onSnapStopToGps={handleSnapStopToCurrentGps}
-                          onCopyText={handleCopyText}
-                          onOpenNavigation={openPreferredNavigation}
-                          onOpenAlternativeNav={openAlternativeNavigation}
-                          onExportExcel={handleExportDiagnosticExcel}
-                          onShareDaySummary={shareDaySummary}
-                          onResetWorkspace={resetWorkspace}
+                          etaClock={etaClock}
+                          savedKm={savedKm}
+                          savedPct={savedPct}
+                          estimatedFuelCost={estimatedFuelCost}
+                          routeCountLabel={routeCountLabel}
                         />
                       </Suspense>
 
-                      <div className="ready-tools-row-3">
-                        <Button
-                          variant={showStopList ? 'primary' : 'outline'}
-                          size="sm"
-                          fullWidth
-                          onClick={() => setShowStopList((v) => !v)}
+                      <div className="workspace-subtabs" role="tablist" aria-label="Modo de trabalho da rota">
+                        <button
+                          type="button"
+                          role="tab"
+                          aria-selected={readyView === 'active'}
+                          className={`subtab-btn ${readyView === 'active' ? 'subtab-btn-active' : ''}`}
+                          onClick={() => setReadyView('active')}
                         >
-                          <List size={14} />
-                          {showStopList ? 'Fechar lista' : `Lista (${routeCount})`}
-                        </Button>
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          fullWidth
-                          onClick={() => setShowPackageFinder(true)}
+                          <Navigation size={13} aria-hidden="true" />
+                          <span>Em entrega</span>
+                        </button>
+                        <button
+                          type="button"
+                          role="tab"
+                          aria-selected={readyView === 'list'}
+                          className={`subtab-btn ${readyView === 'list' ? 'subtab-btn-active' : ''}`}
+                          onClick={() => setReadyView('list')}
                         >
-                          <Search size={14} /> Achar
-                        </Button>
-                        <Button
-                          variant={showReadyMore ? 'primary' : 'outline'}
-                          size="sm"
-                          fullWidth
-                          onClick={() => setShowReadyMore((v) => !v)}
-                          aria-expanded={showReadyMore}
+                          <List size={13} aria-hidden="true" />
+                          <span className="tabular-nums">Paradas ({routeCount})</span>
+                        </button>
+                        <button
+                          type="button"
+                          role="tab"
+                          aria-selected={readyView === 'export'}
+                          className={`subtab-btn ${readyView === 'export' ? 'subtab-btn-active' : ''}`}
+                          onClick={() => setReadyView('export')}
                         >
-                          <Plus size={14} /> Mais
-                        </Button>
+                          <Share2 size={13} aria-hidden="true" />
+                          <span>Exportar</span>
+                        </button>
                       </div>
 
-                      {showReadyMore && (
-                        <div className="delivery-more-drawer">
-                          <div className="field-grid-2">
+                      {readyView === 'active' && (
+                        <>
+                          <Suspense fallback={<div className="card processing-card"><div className="loading-spinner" /></div>}>
+                            <ActiveDeliveryCard
+                              stopStatuses={stopStatuses}
+                              currentItem={currentItem}
+                              currentIdx={currentIdx}
+                              deliveryStats={deliveryStats}
+                              deliveryProgressPercent={deliveryProgressPercent}
+                              remainingKm={remainingKm}
+                              remainingMin={remainingMin}
+                              routeSummaryLine={routeSummaryLine}
+                              nextStopPreview={nextStopPreview}
+                              navApp={navApp}
+                              confirmMode={confirmMode}
+                              deliveryCountMode={deliveryCountMode}
+                              currentStopInfo={currentStopInfo}
+                              currentStopItems={currentStopItems}
+                              canUndo={canUndo}
+                              isLocatingGps={isLocatingGps}
+                              onUndo={handleUndoLastAction}
+                              onMarkDone={(idx, proof) => markStatus(idx, 'done', proof)}
+                              onRequestFail={requestFailItem}
+                              onMarkItemByIdDone={handleMarkItemByIdDone}
+                              onRequestItemByIdFail={handleRequestItemByIdFail}
+                              onMarkStopDone={(itemIds) => markStopByItemIds(itemIds, 'done')}
+                              onSkipToEnd={handleSkipToEnd}
+                              onPostponeStop={handlePostponeStop}
+                              onSnapStopToGps={handleSnapStopToCurrentGps}
+                              onFocusStopOnMap={handleFocusStopOnMap}
+                              onCopyText={handleCopyText}
+                              onOpenNavigation={openPreferredNavigation}
+                              onOpenAlternativeNav={openAlternativeNavigation}
+                              onExportExcel={handleExportDiagnosticExcel}
+                              onShareDaySummary={shareDaySummary}
+                              onResetWorkspace={resetWorkspace}
+                            />
+                          </Suspense>
+
+                          <div className="ready-tools-row-3">
                             <Button
                               variant="outline"
                               size="sm"
                               fullWidth
-                              onClick={() => {
-                                setShowReadyMore(false);
-                                setShowAddStopModal(true);
-                              }}
+                              onClick={() => setShowAddStopModal(true)}
                             >
-                              <Plus size={14} /> Parada avulsa
+                              <Plus size={14} /> Parada
                             </Button>
                             <Button
                               variant="outline"
                               size="sm"
                               fullWidth
-                              onClick={handleReoptimizeFromGps}
-                              disabled={isLocatingGps || deliveryStats.pending < 2}
+                              onClick={() => setShowPackageFinder(true)}
                             >
-                              <Crosshair size={14} />
-                              {isLocatingGps ? 'GPS...' : 'Reotimizar GPS'}
+                              <Search size={14} /> Achar
+                            </Button>
+                            <Button
+                              variant={showReadyMore ? 'primary' : 'outline'}
+                              size="sm"
+                              fullWidth
+                              onClick={() => setShowReadyMore((v) => !v)}
+                              aria-expanded={showReadyMore}
+                            >
+                              <RefreshCw size={13} /> Ações
                             </Button>
                           </div>
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            fullWidth
-                            onClick={() => {
-                              setShowReadyMore(false);
-                              void handleShareRouteLink();
-                            }}
-                          >
-                            <ChevronRight size={14} /> Enviar link para outro celular
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            fullWidth
-                            onClick={() => {
-                              setShowReadyMore(false);
-                              setStatus('idle');
-                            }}
-                          >
-                            <RefreshCw size={13} /> Voltar e editar opções
-                          </Button>
-                        </div>
+
+                          {showReadyMore && (
+                            <div className="delivery-more-drawer">
+                              <div className="field-grid-2">
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  fullWidth
+                                  onClick={handleReoptimizeFromGps}
+                                  disabled={isLocatingGps || deliveryStats.pending < 2}
+                                >
+                                  <Crosshair size={14} />
+                                  {isLocatingGps ? 'GPS...' : 'Reotimizar GPS'}
+                                </Button>
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  fullWidth
+                                  onClick={() => {
+                                    setShowReadyMore(false);
+                                    void handleShareRouteLink();
+                                  }}
+                                >
+                                  <ChevronRight size={14} /> Enviar link
+                                </Button>
+                              </div>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                fullWidth
+                                onClick={() => {
+                                  setShowReadyMore(false);
+                                  setStatus('idle');
+                                }}
+                              >
+                                <RefreshCw size={13} /> Voltar e editar opções
+                              </Button>
+                            </div>
+                          )}
+                        </>
                       )}
 
-                      {!isAppInstalled && !isInstallBannerDismissed && !showMapGuideAlert && (
+                      {!isAppInstalled && !isInstallBannerDismissed && !showMapGuideAlert && readyView === 'active' && (
                         <Suspense fallback={null}>
                           <InstallShortcutBanner
                             isAppInstalled={isAppInstalled}
@@ -1039,9 +1138,10 @@ function App() {
                       )}
                     </div>
 
-                    {showStopList && (
+                    {(readyView === 'list' || readyView === 'export') && (
                       <Suspense fallback={<div className="card processing-card"><div className="loading-spinner" /></div>}>
                         <RouteDetails
+                          key={`route-details-${readyView}`}
                           items={items}
                           unresolvedItems={geocodeIssues}
                           stopStatuses={stopStatuses}
@@ -1049,10 +1149,15 @@ function App() {
                           deliveryProofs={deliveryProofs}
                           nextStopIndex={currentIdx}
                           deliveryCountMode={deliveryCountMode}
+                          focusedStopId={focusedMapStop?.id ?? null}
+                          defaultExportOpen={readyView === 'export'}
                           onActionFeedback={showToast}
                           onMarkDone={(idx) => markStatus(idx, 'done')}
                           onMakeStopNext={handleMakeStopNext}
                           onMoveStop={handleMoveStop}
+                          onEditStop={handleEditStop}
+                          onRemoveStop={handleRemoveStop}
+                          onFocusStopOnMap={handleFocusStopOnMap}
                           onNavigateStop={openNavigationForItem}
                           onSetCargoZone={handleSetCargoZone}
                           onShareRouteLink={handleShareRouteLink}
@@ -1120,11 +1225,15 @@ function App() {
               <MapView
                 items={items}
                 routeGeometry={routeInfo?.geometry}
+                routeSummary={routeSummaryLine}
                 stopStatuses={stopStatuses}
                 nextStopIndex={currentIdx}
                 focusStop={currentItem}
+                manualFocusStop={focusedMapStop}
+                manualFocusNonce={manualFocusNonce}
                 driverLocation={driverLocation}
                 isRouteActive={status === 'ready'}
+                roundTrip={roundTrip}
                 hasBottomOverlay={isMobile && status === 'ready' && mobileView === 'map'}
                 deliveryCountMode={deliveryCountMode}
                 isVisible={!(isMobile && mobileView === 'panel')}
@@ -1303,6 +1412,8 @@ function App() {
             onUseGpsStart={handleUseGpsStart}
             deliveryCountMode={deliveryCountMode}
             onChangeDeliveryCountMode={(val) => setDeliveryCountMode(val === 'stops' ? 'stops' : 'packages')}
+            optimizeBy={optimizeBy}
+            onChangeOptimizeBy={(val) => setOptimizeBy(val === 'duration' ? 'duration' : 'distance')}
             roundTrip={roundTrip}
             onChangeRoundTrip={setRoundTrip}
             startPointId={startPointId}
