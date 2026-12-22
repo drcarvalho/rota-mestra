@@ -590,3 +590,6 @@ const getOSRMRoute = async (route, roundTrip = false) => {
         duration: (d / 35) * 3600
     };
 };
+
+// Recalcula distância, tempo e traçado mantendo a ordem exata informada.
+export const recalculateRoutePath = getOSRMRoute;

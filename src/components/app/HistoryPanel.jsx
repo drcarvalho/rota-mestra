@@ -1,10 +1,30 @@
 import React, { useMemo, useState } from 'react';
-import { Clock, Trash2, ChevronRight, X, Search } from 'lucide-react';
+import { Clock, Trash2, ChevronRight, X, Search, Download } from 'lucide-react';
 import Card from '../ui/Card';
 import SectionHeader from '../ui/SectionHeader';
 import Button from '../ui/Button';
 import EmptyState from '../ui/EmptyState';
 import StatusBadge from '../ui/StatusBadge';
+import { exportEnrichedExcel } from '../../utils/cacheExport';
+import { buildRouteKml } from '../../utils/routeExport';
+
+const downloadKml = (entry) => {
+    const { content, pointCount } = buildRouteKml(entry?.items || [], {
+        title: entry?.title || 'RotaBoa — rota salva',
+        deliveryCountMode: entry?.deliveryCountMode || 'packages'
+    });
+    if (pointCount === 0) return 0;
+    const blob = new Blob([content], { type: 'application/vnd.google-earth.kml+xml;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'rotaboa-rota-salva.kml';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    return pointCount;
+};
 
 const formatRouteMeta = (entry) => {
     const items = Array.isArray(entry?.items) ? entry.items : [];
@@ -39,7 +59,7 @@ const formatRouteMeta = (entry) => {
     };
 };
 
-const HistoryPanel = ({ routeHistory, onClear, onDeleteEntry, onLoad }) => {
+const HistoryPanel = ({ routeHistory, onClear, onDeleteEntry, onLoad, onFeedback }) => {
     const [searchQuery, setSearchQuery] = useState('');
 
     const handleClearAll = () => {
@@ -47,12 +67,35 @@ const HistoryPanel = ({ routeHistory, onClear, onDeleteEntry, onLoad }) => {
         onClear();
     };
 
+    const handleExportEntry = async (entry) => {
+        try {
+            const count = await exportEnrichedExcel(entry.items || [], entry.stopStatuses || {}, {
+                failureReasons: entry.failureReasons || {},
+                deliveryProofs: entry.deliveryProofs || {},
+                filename: 'rotaboa-historico.xlsx'
+            });
+            onFeedback?.(`Planilha do histórico baixada com ${count} ${count === 1 ? 'registro' : 'registros'}.`, 'success');
+        } catch {
+            const kmlPoints = downloadKml(entry);
+            if (kmlPoints > 0) {
+                onFeedback?.(`Não consegui gerar Excel; baixei em KML (${kmlPoints} pontos).`, 'info');
+            } else {
+                onFeedback?.('Não consegui baixar essa rota do histórico.', 'error');
+            }
+        }
+    };
+
     const filteredHistory = useMemo(() => {
         const term = searchQuery.trim().toLowerCase();
         if (!term) return routeHistory;
         return routeHistory.filter((entry) => (
             String(entry.title || '').toLowerCase().includes(term)
-            || (entry.items || []).some((it) => String(it.address || '').toLowerCase().includes(term))
+            || String(entry.createdAt || '').toLowerCase().includes(term)
+            || (entry.items || []).some((it) => (
+                String(it.address || '').toLowerCase().includes(term)
+                || String(it.city || '').toLowerCase().includes(term)
+                || String(it.neighborhood || '').toLowerCase().includes(term)
+            ))
         ));
     }, [routeHistory, searchQuery]);
 
@@ -68,13 +111,13 @@ const HistoryPanel = ({ routeHistory, onClear, onDeleteEntry, onLoad }) => {
                 ) : null}
             />
 
-            {routeHistory.length > 4 && (
+            {routeHistory.length > 1 && (
                 <div className="route-search-wrap">
                     <Search size={14} className="route-search-icon" aria-hidden="true" />
                     <input
                         type="text"
-                        aria-label="Buscar no histórico por data ou rua"
-                        placeholder="Buscar por data ou rua"
+                        aria-label="Buscar no histórico por data, cidade ou rua"
+                        placeholder="Buscar por data, cidade ou rua"
                         value={searchQuery}
                         onChange={(e) => setSearchQuery(e.target.value)}
                         className="field-control route-search-input"
@@ -123,6 +166,15 @@ const HistoryPanel = ({ routeHistory, onClear, onDeleteEntry, onLoad }) => {
                                         )}
                                         <ChevronRight size={16} className="history-item-arrow" aria-hidden="true" />
                                     </span>
+                                </button>
+                                <button
+                                    type="button"
+                                    className="history-delete-btn"
+                                    onClick={() => void handleExportEntry(entry)}
+                                    aria-label={`Baixar planilha de ${entry.title}`}
+                                    title="Baixar planilha desta rota"
+                                >
+                                    <Download size={14} aria-hidden="true" />
                                 </button>
                                 {onDeleteEntry && (
                                     <button

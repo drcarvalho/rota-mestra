@@ -70,53 +70,6 @@ export const buildSingleStopWazeUrl = (item) => {
     return `https://waze.com/ul?q=${encodeURIComponent(String(item?.address || ''))}&navigate=yes`;
 };
 
-/**
- * @deprecated Prefer buildAllPointsGoogleMapsBlocks em src/utils/routeExport.js
- * (respeita teto de 2.048 caracteres, agrupamento por parada e contagem 1..N
- * só de entregas). Mantida para compatibilidade com test-free-upgrades.cjs.
- */
-export const buildGoogleMapsBlocks = (routeItems, {
-    onlyPending = false,
-    stopStatuses = {},
-    maxWaypoints = MAX_GOOGLE_MAPS_WAYPOINTS
-} = {}) => {
-    const safeItems = Array.isArray(routeItems) ? routeItems : [];
-    const indexed = safeItems
-        .map((item, idx) => ({ item, order: idx + 1 }))
-        .filter(({ item, order }) => {
-            if (!onlyPending || order === 1) return true;
-            return (stopStatuses[String(item.id)] || 'pending') === 'pending';
-        });
-
-    if (indexed.length < 2) return [];
-
-    const stepSize = Math.max(1, maxWaypoints) + 1;
-    const blocks = [];
-    let cursor = 0;
-
-    while (cursor < indexed.length - 1) {
-        const end = Math.min(indexed.length - 1, cursor + stepSize);
-        const slice = indexed.slice(cursor, end + 1);
-        const origin = formatMapsPoint(slice[0].item);
-        const destination = formatMapsPoint(slice[slice.length - 1].item);
-        const waypoints = slice.slice(1, -1).map(({ item }) => formatMapsPoint(item)).join('|');
-        const waypointsParam = waypoints ? `&waypoints=${encodeURIComponent(waypoints)}` : '';
-        const url = `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(origin)}&destination=${encodeURIComponent(destination)}${waypointsParam}&travelmode=driving`;
-
-        blocks.push({
-            index: blocks.length + 1,
-            fromOrder: slice[0].order,
-            toOrder: slice[slice.length - 1].order,
-            count: slice.length,
-            url
-        });
-
-        cursor = end;
-    }
-
-    return blocks;
-};
-
 export const buildPendingGoogleMapsBlocks = (routeItems, {
     stopStatuses = {},
     dedupeByPoint = true,
@@ -232,10 +185,19 @@ export const buildDaySummaryWhatsAppUrl = ({
     deliveryStats = { total: 0, done: 0, failed: 0 },
     items = [],
     stopStatuses = {},
-    failureReasons = {}
+    failureReasons = {},
+    routeInfo = null
 } = {}) => {
-    const failedLines = (Array.isArray(items) ? items : [])
-        .filter((item, idx) => idx > 0 && stopStatuses[String(item.id)] === 'failed')
+    const failedItems = (Array.isArray(items) ? items : [])
+        .filter((item, idx) => idx > 0 && stopStatuses[String(item.id)] === 'failed');
+
+    const reasonCounts = new Map();
+    failedItems.forEach((item) => {
+        const reason = String(failureReasons[String(item.id)] || 'Sem motivo informado').trim();
+        reasonCounts.set(reason, (reasonCounts.get(reason) || 0) + 1);
+    });
+
+    const failedLines = failedItems
         .slice(0, 15)
         .map((item) => {
             const code = item.trackingCode ? `${item.trackingCode} - ` : '';
@@ -244,16 +206,32 @@ export const buildDaySummaryWhatsAppUrl = ({
             return `• ${code}${addr}${reason}`;
         });
 
+    const total = Number(deliveryStats.total) || 0;
+    const done = Number(deliveryStats.done) || 0;
+    const failed = Number(deliveryStats.failed) || 0;
+    const pct = total > 0 ? Math.round((done / total) * 100) : 0;
+    const km = Number.isFinite(routeInfo?.distance) && routeInfo.distance > 0
+        ? `${(routeInfo.distance / 1000).toFixed(1).replace('.', ',')} km`
+        : null;
+
     const lines = [
         '*RotaBoa — Fechamento da Rota*',
-        `Entregues: ${deliveryStats.done}/${deliveryStats.total}`,
-        `Não entregues: ${deliveryStats.failed}`
+        `Entregues: ${done}/${total} (${pct}%)`,
+        `Não entregues: ${failed}`
     ];
+    if (km) lines.push(`Distância estimada: ${km}`);
+
+    if (reasonCounts.size > 0) {
+        const grouped = [...reasonCounts.entries()]
+            .sort((a, b) => b[1] - a[1])
+            .map(([reason, count]) => `• ${reason}: ${count}`);
+        lines.push('', '*Resumo das ocorrências:*', ...grouped);
+    }
 
     if (failedLines.length > 0) {
         lines.push('', '*Ocorrências:*', ...failedLines);
-        if (deliveryStats.failed > failedLines.length) {
-            lines.push(`... e mais ${deliveryStats.failed - failedLines.length} ocorrência(s).`);
+        if (failed > failedLines.length) {
+            lines.push(`... e mais ${failed - failedLines.length} ocorrência(s).`);
         }
     }
 

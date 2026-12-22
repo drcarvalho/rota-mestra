@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { optimizeRoute } from '../utils/optimizer';
+import { optimizeRoute, recalculateRoutePath } from '../utils/optimizer';
 import { hasValidCoords } from '../utils/navigation';
 
 const ACTION_QUEUE_KEY = 'rota_mestra_action_queue_v1';
@@ -28,6 +28,8 @@ export const useDeliveryExecution = ({
     const undoSnapshotRef = useRef(null);
     const reoptTimerRef = useRef(null);
     const [canUndo, setCanUndo] = useState(false);
+    const [routeOrderDirty, setRouteOrderDirty] = useState(false);
+    const [isRecalculatingPath, setIsRecalculatingPath] = useState(false);
     const [stopStatuses, setStopStatuses] = useState({});
     const [failureReasons, setFailureReasons] = useState({});
     const [deliveryProofs, setDeliveryProofs] = useState({});
@@ -159,6 +161,7 @@ export const useDeliveryExecution = ({
         setFailureReasons(snap.failureReasons);
         setDeliveryProofs(snap.deliveryProofs || {});
         setRouteInfo(snap.routeInfo);
+        setRouteOrderDirty(false);
         showToast('Alteração desfeita.', 'info');
     };
 
@@ -169,6 +172,7 @@ export const useDeliveryExecution = ({
         }
         undoSnapshotRef.current = null;
         setCanUndo(false);
+        setRouteOrderDirty(false);
         setStopStatuses(nextStatuses);
         setFailureReasons(nextFailureReasons);
         setDeliveryProofs(nextDeliveryProofs);
@@ -306,13 +310,14 @@ export const useDeliveryExecution = ({
         if (idx <= 0 || idx >= items.length - 1) return;
         captureUndoSnapshot();
         reoptSeqRef.current += 1;
-        setItems((prev) => {
+            setItems((prev) => {
             if (idx <= 0 || idx >= prev.length - 1) return prev;
             const next = [...prev];
             const [skipped] = next.splice(idx, 1);
             next.push(skipped);
             return next;
         });
+        setRouteOrderDirty(true);
         showToast('Parada movida para o fim da rota.', 'info', { canUndo: true });
     };
 
@@ -353,6 +358,7 @@ export const useDeliveryExecution = ({
             next.splice(insertAt, 0, ...moving);
             return next;
         });
+        setRouteOrderDirty(true);
         showToast('Parada adiada para mais tarde.', 'info', { canUndo: true });
     };
 
@@ -393,6 +399,7 @@ export const useDeliveryExecution = ({
             targetIdSet.forEach((id) => { delete next[id]; });
             return next;
         });
+        setRouteOrderDirty(true);
         showToast('Esta é a próxima entrega.', 'success', { canUndo: true });
     };
 
@@ -407,6 +414,7 @@ export const useDeliveryExecution = ({
             [next[idx], next[targetIdx]] = [next[targetIdx], next[idx]];
             return next;
         });
+        setRouteOrderDirty(true);
         showToast('Ordem atualizada.', 'info', { canUndo: true });
     };
 
@@ -421,7 +429,34 @@ export const useDeliveryExecution = ({
             next.splice(toIdx, 0, moved);
             return next;
         });
+        setRouteOrderDirty(true);
         showToast('Ordem atualizada.', 'info', { canUndo: true });
+    };
+
+    const handleRecalculateRoutePath = async (roundTrip = false) => {
+        if (isRecalculatingPath) return;
+        const pathItems = items.filter(hasValidCoords);
+        if (pathItems.length < 2) {
+            setRouteOrderDirty(false);
+            return;
+        }
+        setIsRecalculatingPath(true);
+        try {
+            const nextPath = await recalculateRoutePath(pathItems, Boolean(roundTrip));
+            setRouteInfo((prev) => ({
+                ...prev,
+                geometry: nextPath.geometry || prev?.geometry || null,
+                distance: Number.isFinite(nextPath.distance) ? nextPath.distance : prev?.distance,
+                duration: Number.isFinite(nextPath.duration) ? nextPath.duration : prev?.duration,
+                meta: { ...(prev?.meta || {}), liveReoptimized: false, manualOrderUpdated: true }
+            }));
+            setRouteOrderDirty(false);
+            showToast('Traçado e tempo atualizados para a nova ordem.', 'success');
+        } catch {
+            showToast('Não consegui atualizar o traçado agora. Tente de novo.', 'error');
+        } finally {
+            setIsRecalculatingPath(false);
+        }
     };
 
     const postponeFailureTarget = () => {
@@ -470,6 +505,8 @@ export const useDeliveryExecution = ({
         setFailureTarget,
         pendingActions,
         canUndo,
+        routeOrderDirty,
+        isRecalculatingPath,
         clearUndoSnapshot,
         handleUndoLastAction,
         resetExecutionState,
@@ -484,6 +521,7 @@ export const useDeliveryExecution = ({
         handleMakeStopNext,
         handleMoveStop,
         handleReorderStop,
+        handleRecalculateRoutePath,
         currentIdx,
         currentItem,
         upcomingStops,

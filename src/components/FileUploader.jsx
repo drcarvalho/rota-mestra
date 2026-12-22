@@ -1,15 +1,17 @@
-import React, { useRef, useState } from 'react';
+import React, { forwardRef, useImperativeHandle, useRef, useState } from 'react';
 import { ArrowRight, FileSpreadsheet, Upload } from 'lucide-react';
 
 const ACCEPTED_EXTENSIONS = new Set(['csv', 'xlsx']);
 
-const FileUploader = ({ onUpload, onValidationError }) => {
+const FileUploader = forwardRef(({ onUpload, onValidationError }, ref) => {
     const fileInputRef = useRef(null);
     const [isDragActive, setIsDragActive] = useState(false);
 
     const openPicker = () => {
         fileInputRef.current?.click();
     };
+
+    useImperativeHandle(ref, () => ({ openPicker }), []);
 
     const validateAndUpload = (file) => {
         const ext = String(file?.name || '').split('.').pop().toLowerCase();
@@ -92,6 +94,8 @@ const FileUploader = ({ onUpload, onValidationError }) => {
             />
         </div>
     );
-};
+});
+
+FileUploader.displayName = 'FileUploader';
 
 export default FileUploader;

@@ -1939,12 +1939,33 @@
   align-items: center;
   color: var(--text-muted);
   cursor: grab;
-  padding-top: 0.15rem;
+  padding: 0.25rem 0.15rem;
+  touch-action: none;
   flex-shrink: 0;
 }
 
 .stop-drag-handle:active {
   cursor: grabbing;
+}
+
+.stop-row-selectable {
+  cursor: pointer;
+}
+
+.order-dirty-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.6rem 0.7rem;
+  margin-bottom: 0.65rem;
+  border: 1px solid var(--warning-border);
+  border-radius: var(--radius-sm);
+  background: var(--warning-soft);
+  color: var(--warning-text);
+  font-size: 0.79rem;
+  line-height: 1.38;
 }
 
 .stop-row-selected {

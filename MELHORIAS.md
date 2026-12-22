@@ -106,10 +106,31 @@ e aplicar as sugestões. Beta gratuito e linguagem de entregador mantidos.
    duplicado de `savedStart`; limpeza de estado residual em
    `handleRemoveStop`; `persistHistory` protegido por `isErasingLocalData`.
 
+## Rodada v6 — UX mobile, produto, modularização e testes
+
+1. **UX no celular:** botão **Tentar outra planilha** abre o seletor direto
+   via `ref` no `FileUploader`; drag-and-drop por toque (`pointer events`)
+   no handle das paradas; aviso `routeOrderDirty` com botão **Atualizar
+   traçado** (`recalculateRoutePath`); modo **Marcar várias** com linha
+   inteira clicável + ações **Adiar** e **Não entregues**.
+2. **Produto:** filtro por posição no veículo (`cargoZone`) no modo
+   **Carregar veículo**; histórico com busca por data/cidade/bairro e
+   reexportação Excel (fallback KML) sem recarregar a rota; resumo do dia
+   no WhatsApp com taxa de entrega, distância e falhas agrupadas por motivo.
+3. **Modularização e limpeza:** removida `buildGoogleMapsBlocks`
+   (`@deprecated`) após migrar `test-free-upgrades.cjs` para
+   `buildAllPointsGoogleMapsBlocks`; extraídos `AppHeader.jsx` e
+   `RouteStepGuide.jsx` de `App.jsx`.
+4. **Testes:** novos `test-prod-server.cjs` (`/health`, headers/CSP, `404`,
+   path traversal, `400`/`403` em `/api/geocode`) e
+   `test-roundtrip-summary.cjs` (resumo WhatsApp, `.xlsx` Shopee/ML em
+   `parseFileWithInspection`, `exportEnrichedExcel` e `recalculateRoutePath`).
+   `npm audit` zerado (0 vulnerabilidades) e audit do CI agora bloqueante.
+
 ## Pendências que dependem de decisão ou infra externa
 
 - **E2E no CI:** `@playwright/test` ainda não está instalado no
-  `package.json` nem no pipeline.
+  `package.json` nem no pipeline (e não há Chromium local neste ambiente).
 - **Provedor comercial de mapas:** Nominatim/OSRM públicos continuam sendo
   uso justo sem garantia antes de escalar o beta.
 - **Pins de equipe abertos por padrão:** sem `PINS_WRITE_TOKEN`/

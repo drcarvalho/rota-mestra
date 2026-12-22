@@ -3,32 +3,32 @@ const { Readable } = require('node:stream');
 
 const run = async () => {
     const {
-        buildGoogleMapsBlocks,
         buildPendingGoogleMapsBlocks,
         buildPinKey,
         formatStopAddressParts,
         formatTimeWindow
     } = await import('./src/utils/navigation.js');
+    const { buildAllPointsGoogleMapsBlocks } = await import('./src/utils/routeExport.js');
     const { processData } = await import('./src/utils/fileParser.js');
     const { isOriginAllowed, getClientIp, parseRequestBody } = await import('./api/_upstash.js');
 
-    // 1. Overlapping Google Maps blocks of up to 9 intermediate waypoints (step = 10 edges -> 11 stops)
-    const stops = Array.from({ length: 25 }, (_, i) => ({
+    // 1. Overlapping Google Maps blocks of up to 9 intermediate waypoints (10 stops per link)
+    const stops = Array.from({ length: 26 }, (_, i) => ({
         id: `s-${i + 1}`,
         address: `Rua ${i + 1}, Bauru, SP`,
         coords: { lat: -22.31 - i * 0.001, lon: -49.06 - i * 0.001 }
     }));
-    const blocks = buildGoogleMapsBlocks(stops);
-    assert.equal(blocks.length, 3, '25 pontos devem gerar 3 blocos (1-11, 11-21, 21-25)');
+    const { blocks } = buildAllPointsGoogleMapsBlocks(stops);
+    assert.equal(blocks.length, 3, '25 entregas devem gerar 3 blocos (1-10, 11-20, 21-25)');
     assert.deepEqual(
         blocks.map((b) => [b.fromOrder, b.toOrder]),
-        [[1, 11], [11, 21], [21, 25]]
+        [[1, 10], [11, 20], [21, 25]]
     );
 
-    const statuses = { 's-1': 'done', 's-2': 'done', 's-3': 'failed' };
-    const pendingBlocks = buildGoogleMapsBlocks(stops.slice(0, 6), { onlyPending: true, stopStatuses: statuses });
-    assert.equal(pendingBlocks.length, 1);
-    assert.equal(pendingBlocks[0].count, 4, 'deve manter partida + 3 pendentes');
+    const statuses = { 's-2': 'done', 's-3': 'done', 's-4': 'failed' };
+    const pendingRes = buildAllPointsGoogleMapsBlocks(stops.slice(0, 7), { onlyPending: true, stopStatuses: statuses });
+    assert.equal(pendingRes.blocks.length, 1);
+    assert.equal(pendingRes.totalStops, 3, 'deve manter só as 3 entregas pendentes');
 
     // 2. Normalized pin key shared between geocoding and /api/pins
     const keyA = buildPinKey({ streetAddress: 'Praça Dom Pedro II', city: 'Bauru', zipCode: '17015-904' });

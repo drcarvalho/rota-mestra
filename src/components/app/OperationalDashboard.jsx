@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
     ChevronRight, ClipboardList, Download, Flag, Play, Star, X
 } from 'lucide-react';
@@ -44,6 +44,7 @@ const OperationalDashboard = ({
     routeHistory = [], onUpload, onValidationError, uploadError, onDismissUploadError,
     onOpenPasteModal, onLoadHistoryEntry, onOpenHistoryTab, onStartDemo, onFeedback
 }) => {
+    const uploaderRef = useRef(null);
     const [favorites, setFavorites] = useState(loadFavorites);
     const [savedStart, setSavedStart] = useState(loadSavedStart);
     const latestRoute = routeHistory[0] || null;
@@ -98,7 +99,7 @@ const OperationalDashboard = ({
                 </button>
             )}
 
-            <FileUploader onUpload={onUpload} onValidationError={onValidationError} />
+            <FileUploader ref={uploaderRef} onUpload={onUpload} onValidationError={onValidationError} />
 
             {uploadError && (
                 <div className="upload-error-card" role="alert">
@@ -116,11 +117,16 @@ const OperationalDashboard = ({
                         )}
                     </div>
                     <div className="upload-error-actions">
-                        {onDismissUploadError && (
-                            <Button variant="primary" size="sm" onClick={onDismissUploadError}>
-                                Tentar outra planilha
-                            </Button>
-                        )}
+                        <Button
+                            variant="primary"
+                            size="sm"
+                            onClick={() => {
+                                onDismissUploadError?.();
+                                uploaderRef.current?.openPicker?.();
+                            }}
+                        >
+                            Tentar outra planilha
+                        </Button>
                         <Button variant="outline" size="sm" onClick={onOpenPasteModal}>
                             <ClipboardList size={13} aria-hidden="true" /> Colar endereços
                         </Button>

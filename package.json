@@ -19,7 +19,7 @@
     "test:address": "node test-address-sanitization.cjs",
     "test:cleanup": "node test-route-cleanup.cjs",
     "test:spx": "node test-spx-parser.cjs",
-    "test": "npm run test:logic && npm run test:stops && npm run test:address && npm run test:cleanup && npm run test:spx && npm run test:upgrades && npm run test:improvements && npm run test:pro && npm run test:beta && npm run test:maps && npm run test:erase",
+    "test": "npm run test:logic && npm run test:stops && npm run test:address && npm run test:cleanup && npm run test:spx && npm run test:upgrades && npm run test:improvements && npm run test:pro && npm run test:beta && npm run test:maps && npm run test:erase && npm run test:server && npm run test:roundtrip",
     "test:upgrades": "node test-free-upgrades.cjs",
     "test:improvements": "node test-improvements.cjs",
     "test:pro": "node test-pro-features.cjs",
@@ -29,7 +29,9 @@
     "audit": "npm audit --audit-level=high",
     "test:beta": "node test-free-beta-import.cjs",
     "test:maps": "node test-google-maps-export.cjs",
-    "test:erase": "node test-local-data-erase.cjs"
+    "test:erase": "node test-local-data-erase.cjs",
+    "test:server": "node test-prod-server.cjs",
+    "test:roundtrip": "node test-roundtrip-summary.cjs"
   },
   "dependencies": {
     "canvas-confetti": "^1.9.4",

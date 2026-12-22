@@ -15,7 +15,7 @@ Aplicação web/PWA em **React 19 + Vite** para importar planilhas de entregas (
 - `api/pins.js`: lookup (`MGET`) e salvamento compartilhado de correções manuais de pinos no mapa.
 - `src/App.jsx`: orquestração principal, GPS, estado da rota, histórico e persistência local.
 - `api/share.js`: compartilhamento temporário (7 dias) de rotas por código curto para abrir no celular.
-- `src/components/app/`: `PlannerPanel.jsx`, `ActiveDeliveryCard.jsx`, `FailureReasonModal.jsx`, `ColumnMapperModal.jsx`, `HistoryPanel.jsx`, `SettingsPanel.jsx`, `GoogleMapsAllPointsCard.jsx`, `GeocodeIssuesCard.jsx`.
+- `src/components/app/`: `AppHeader.jsx`, `RouteStepGuide.jsx`, `PlannerPanel.jsx`, `ActiveDeliveryCard.jsx`, `FailureReasonModal.jsx`, `ColumnMapperModal.jsx`, `HistoryPanel.jsx`, `SettingsPanel.jsx`, `GoogleMapsAllPointsCard.jsx`, `GeocodeIssuesCard.jsx`.
 - `src/utils/navigation.js`: URLs Google Maps/Waze, `buildPinKey` e motivos rápidos de falha.
 - `src/utils/routeExport.js`: blocos encadeados do Google Maps (teto de 9 waypoints e 2.048 caracteres, suporte a agrupamento por parada) e exportação KML/GPX.
 - `src/utils/fileParser.js`: leitura de CSV/Excel, `inspectFileColumns`, overrides manuais, detecção SPX/bairro e inferência de UF pelo CEP.
@@ -28,7 +28,7 @@ Aplicação web/PWA em **React 19 + Vite** para importar planilhas de entregas (
 - `npm run build` — build de produção (`dist/`)
 - `npm start` — servidor de produção próprio (`prod-server.mjs`, porta 8787)
 - `npm run lint` — ESLint
-- `npm test` — suíte completa (`test:logic`, `test:stops`, `test:address`, `test:cleanup`, `test:spx`, `test:upgrades`, `test:improvements`, `test:pro`, `test:beta`, `test:maps`, `test:erase`)
+- `npm test` — suíte completa (`test:logic`, `test:stops`, `test:address`, `test:cleanup`, `test:spx`, `test:upgrades`, `test:improvements`, `test:pro`, `test:beta`, `test:maps`, `test:erase`, `test:server`, `test:roundtrip`)
 - `npm run check` — lint + testes + build (o mesmo que o CI roda)
 
 ## Convenções

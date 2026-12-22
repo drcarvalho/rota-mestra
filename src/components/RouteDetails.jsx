@@ -47,9 +47,14 @@ const RouteDetails = ({
     focusedStopId = null,
     onMarkDone,
     onMarkStopsDone,
+    onRequestFailStops,
+    onPostponeStops,
     onMakeStopNext,
     onMoveStop,
     onReorderStop,
+    onRecalculatePath,
+    routeOrderDirty = false,
+    isRecalculatingPath = false,
     onEditStop,
     onRemoveStop,
     onFocusStopOnMap,
@@ -61,6 +66,7 @@ const RouteDetails = ({
 }) => {
     const [searchTerm, setSearchTerm] = useState('');
     const [statusFilter, setStatusFilter] = useState('all');
+    const [cargoZoneFilter, setCargoZoneFilter] = useState('all');
     const [loadingOrder, setLoadingOrder] = useState(false);
     const [visibleCount, setVisibleCount] = useState(40);
     const [editingId, setEditingId] = useState(null);
@@ -218,6 +224,10 @@ const RouteDetails = ({
                     const st = stopStatuses[String(item.id)] || 'pending';
                     if (st !== statusFilter) return false;
                 }
+                if (loadingOrder && cargoZoneFilter !== 'all') {
+                    const zone = String(item.cargoZone || '');
+                    if (cargoZoneFilter === '__none__' ? Boolean(zone) : zone !== cargoZoneFilter) return false;
+                }
                 if (!normalizedSearch) return true;
                 return [
                     item.address,
@@ -232,7 +242,7 @@ const RouteDetails = ({
                 ].some((field) => String(field ?? '').toLowerCase().includes(normalizedSearch));
             });
         return loadingOrder ? [...list].reverse() : list;
-    }, [routeItems, statusFilter, stopStatuses, normalizedSearch, failureReasons, loadingOrder]);
+    }, [routeItems, statusFilter, cargoZoneFilter, stopStatuses, normalizedSearch, failureReasons, loadingOrder]);
 
     const showSearch = routeItems.length > 6;
     const hasPendingStop = filterCounts.pending > 0;
@@ -275,15 +285,58 @@ const RouteDetails = ({
         setSelectedIds(next);
     };
 
+    const selectedOrderedIds = () => routeItems
+        .filter((item, idx) => idx > 0 && selectedIds.has(String(item.id)))
+        .map((item) => item.id);
+
     const confirmBulkDone = () => {
         if (!onMarkStopsDone || selectedIds.size === 0) return;
-        const ids = routeItems
-            .filter((item, idx) => idx > 0 && selectedIds.has(String(item.id)))
-            .map((item) => item.id);
-        if (ids.length > 0) {
-            onMarkStopsDone(ids);
-        }
+        const ids = selectedOrderedIds();
+        if (ids.length > 0) onMarkStopsDone(ids);
         exitSelectionMode();
+    };
+
+    const confirmBulkFail = () => {
+        if (!onRequestFailStops || selectedIds.size === 0) return;
+        const ids = selectedOrderedIds();
+        if (ids.length > 0) onRequestFailStops(ids);
+        exitSelectionMode();
+    };
+
+    const confirmBulkPostpone = () => {
+        if (!onPostponeStops || selectedIds.size === 0) return;
+        const ids = selectedOrderedIds();
+        if (ids.length > 0) onPostponeStops(ids);
+        exitSelectionMode();
+    };
+
+    const startTouchDrag = (idx, e) => {
+        if (!canDragReorder || idx <= 0 || e.pointerType === 'mouse') return;
+        e.preventDefault();
+        setDragFromIdx(idx);
+        setDragOverIdx(idx);
+        try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* noop */ }
+    };
+
+    const moveTouchDrag = (e) => {
+        if (dragFromIdx === null || e.pointerType === 'mouse') return;
+        const el = typeof document !== 'undefined' ? document.elementFromPoint(e.clientX, e.clientY) : null;
+        const row = el?.closest?.('[data-stop-idx]');
+        const targetIdx = row ? Number(row.getAttribute('data-stop-idx')) : NaN;
+        if (Number.isInteger(targetIdx) && targetIdx > 0 && targetIdx !== dragOverIdx) {
+            setDragOverIdx(targetIdx);
+        }
+    };
+
+    const endTouchDrag = (e) => {
+        if (dragFromIdx === null || e.pointerType === 'mouse') return;
+        const from = dragFromIdx;
+        const to = dragOverIdx;
+        setDragFromIdx(null);
+        setDragOverIdx(null);
+        if (Number.isInteger(from) && Number.isInteger(to) && from > 0 && to > 0 && from !== to) {
+            onReorderStop(from, to);
+        }
     };
 
     if (routeItems.length === 0) return null;
@@ -324,7 +377,11 @@ const RouteDetails = ({
                             <Button
                                 variant={loadingOrder ? 'primary' : 'outline'}
                                 size="sm"
-                                onClick={() => { exitSelectionMode(); setLoadingOrder((prev) => !prev); }}
+                                onClick={() => {
+                                    exitSelectionMode();
+                                    setCargoZoneFilter('all');
+                                    setLoadingOrder((prev) => !prev);
+                                }}
                                 title={loadingOrder ? 'Ver a lista na ordem da rota' : 'Inverter a lista para carregar o veículo'}
                                 aria-pressed={loadingOrder}
                             >
@@ -431,17 +488,61 @@ const RouteDetails = ({
                     </details>
                 )}
 
+                {routeOrderDirty && onRecalculatePath && (
+                    <div className="order-dirty-banner" role="note">
+                        <span>Ordem alterada manualmente. Distância, tempo e linha no mapa ainda mostram a ordem anterior.</span>
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            disabled={isRecalculatingPath}
+                            onClick={onRecalculatePath}
+                        >
+                            {isRecalculatingPath ? 'Atualizando...' : 'Atualizar traçado'}
+                        </Button>
+                    </div>
+                )}
+
+                {loadingOrder && (
+                    <div className="filter-pill-row" role="group" aria-label="Filtrar por posição no veículo">
+                        {[
+                            { key: 'all', label: 'Todas as posições' },
+                            ...CARGO_ZONES.map((zone) => ({ key: zone, label: zone })),
+                            { key: '__none__', label: 'Sem posição' }
+                        ].map((opt) => (
+                            <button
+                                key={opt.key}
+                                type="button"
+                                className={`filter-pill ${cargoZoneFilter === opt.key ? 'filter-pill-active' : ''}`}
+                                onClick={() => { setCargoZoneFilter(opt.key); setVisibleCount(40); }}
+                                aria-pressed={cargoZoneFilter === opt.key}
+                            >
+                                {opt.label}
+                            </button>
+                        ))}
+                    </div>
+                )}
+
                 {selectionMode && (
                     <div className="bulk-select-bar" role="region" aria-label="Marcar várias entregas">
                         <span className="bulk-select-count tabular-nums">
                             {selectedIds.size === 0
-                                ? 'Toque nas entregas que você já fez.'
+                                ? 'Toque nas entregas que você quer atualizar.'
                                 : `${pluralize(selectedIds.size, 'entrega selecionada', 'entregas selecionadas')}`}
                         </span>
                         <div className="bulk-select-actions">
                             <Button variant="ghost" size="sm" onClick={selectVisiblePending}>
                                 Selecionar pendentes
                             </Button>
+                            {onPostponeStops && (
+                                <Button variant="outline" size="sm" onClick={confirmBulkPostpone} disabled={selectedIds.size === 0}>
+                                    Adiar
+                                </Button>
+                            )}
+                            {onRequestFailStops && (
+                                <Button variant="danger-soft" size="sm" onClick={confirmBulkFail} disabled={selectedIds.size === 0}>
+                                    Não entregues
+                                </Button>
+                            )}
                             <Button variant="primary" size="sm" onClick={confirmBulkDone} disabled={selectedIds.size === 0}>
                                 <Check size={13} aria-hidden="true" /> Marcar entregues
                             </Button>
@@ -473,7 +574,9 @@ const RouteDetails = ({
                                 return (
                                     <div
                                         key={item.id}
+                                        data-stop-idx={idx}
                                         draggable={rowDraggable}
+                                        onClick={selectionMode && idx > 0 ? () => toggleSelectId(item.id) : undefined}
                                         onDragStart={rowDraggable ? (e) => {
                                             setDragFromIdx(idx);
                                             e.dataTransfer.effectAllowed = 'move';
@@ -504,12 +607,17 @@ const RouteDetails = ({
                                             isFocused ? 'stop-row-focused' : '',
                                             isSelected ? 'stop-row-selected' : '',
                                             isDragSource ? 'stop-row-dragging' : '',
-                                            isDragOver ? 'stop-row-drag-over' : ''
+                                            isDragOver ? 'stop-row-drag-over' : '',
+                                            selectionMode && idx > 0 ? 'stop-row-selectable' : ''
                                         ].filter(Boolean).join(' ')}
                                     >
                                         <div className="route-stop-top">
                                             {selectionMode && idx > 0 && (
-                                                <label className="stop-select-check" aria-label={`Selecionar entrega ${idx}`}>
+                                                <label
+                                                    className="stop-select-check"
+                                                    aria-label={`Selecionar entrega ${idx}`}
+                                                    onClick={(e) => e.stopPropagation()}
+                                                >
                                                     <input
                                                         type="checkbox"
                                                         checked={isSelected}
@@ -518,7 +626,15 @@ const RouteDetails = ({
                                                 </label>
                                             )}
                                             {rowDraggable && (
-                                                <span className="stop-drag-handle" aria-hidden="true" title="Arraste para mudar a ordem">
+                                                <span
+                                                    className="stop-drag-handle"
+                                                    aria-hidden="true"
+                                                    title="Arraste para mudar a ordem"
+                                                    onPointerDown={(e) => startTouchDrag(idx, e)}
+                                                    onPointerMove={moveTouchDrag}
+                                                    onPointerUp={endTouchDrag}
+                                                    onPointerCancel={endTouchDrag}
+                                                >
                                                     <GripVertical size={15} />
                                                 </span>
                                             )}

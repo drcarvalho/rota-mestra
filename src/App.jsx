@@ -1,8 +1,8 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback, Suspense, lazy } from 'react';
 import {
   RefreshCw, Crosshair, Map as MapIcon,
-  Truck, LayoutGrid, Settings as SettingsIcon, History,
-  Sun, Moon, RotateCcw, ArrowDown, X, Check,
+  LayoutGrid, Settings as SettingsIcon, History,
+  RotateCcw, X,
   ChevronRight, List, Search, Plus, Share2, Navigation
 } from 'lucide-react';
 
@@ -24,6 +24,8 @@ import {
 
 import Button from './components/ui/Button';
 import OperationalDashboard from './components/app/OperationalDashboard';
+import AppHeader from './components/app/AppHeader';
+import RouteStepGuide from './components/app/RouteStepGuide';
 import { useAppSettings } from './hooks/useAppSettings';
 import { useWorkspacePersistence, useRouteHistory } from './hooks/useRoutePersistence';
 import { useDeliveryExecution, buildInitialStopStatuses } from './hooks/useDeliveryExecution';
@@ -156,6 +158,8 @@ function App() {
     setFailureTarget,
     pendingActions,
     canUndo,
+    routeOrderDirty,
+    isRecalculatingPath,
     clearUndoSnapshot,
     handleUndoLastAction,
     resetExecutionState,
@@ -170,6 +174,7 @@ function App() {
     handleMakeStopNext,
     handleMoveStop,
     handleReorderStop,
+    handleRecalculateRoutePath,
     currentIdx,
     currentItem,
     deliveryStats,
@@ -800,78 +805,26 @@ function App() {
 
   return (
     <div className={`app-shell ${FREE_BETA && !betaBannerDismissed ? 'has-beta-strip' : ''}`}>
-      <header className="topbar no-print">
-        <div className="brand">
-          <span className="brand-mark" aria-hidden="true">
-            <Truck size={17} />
-            <span className="brand-mark-accent" />
-          </span>
-          <div className="brand-text-wrap">
-            <span className="brand-name">RotaBoa</span>
-            <span className="brand-tagline hide-mobile">Sua rota do dia, na melhor ordem</span>
-          </div>
-        </div>
-
-        <div className="topbar-status hide-mobile">
-          <span className={`status-dot ${status === 'ready' ? 'dot-success' : isProcessing ? 'dot-busy' : routeCount > 0 ? 'dot-ready' : ''}`} />
-          <span>{headerStageLabel}</span>
-          {routeCount > 0 && (
-            <>
-              <span className="topbar-sep" aria-hidden="true">·</span>
-              <span className="tabular-nums">{routeCountLabel}</span>
-            </>
-          )}
-          {detectedCity && (
-            <>
-              <span className="topbar-sep" aria-hidden="true">·</span>
-              <span>{detectedCity}</span>
-            </>
-          )}
-          {!isOnline && (
-            <span className="offline-pill">Sem internet</span>
-          )}
-        </div>
-
-        <div className="topbar-actions">
-          {!isOnline && isMobile && <span className="offline-pill">Sem internet</span>}
-          {items.length > 0 && (
-            <button type="button" className="topbar-btn" onClick={resetWorkspace}>
-              Começar nova rota
-            </button>
-          )}
-          <button
-            type="button"
-            className="icon-btn"
-            onClick={toggleTheme}
-            aria-label={isDarkMode ? 'Ativar tema claro' : 'Ativar tema escuro'}
-            title={isDarkMode ? 'Ativar tema claro' : 'Ativar tema escuro'}
-          >
-            {isDarkMode ? <Sun size={16} /> : <Moon size={16} />}
-          </button>
-        </div>
-      </header>
-
-      {FREE_BETA && !betaBannerDismissed && (
-        <div className="beta-strip no-print" role="note">
-          <span>
-            <strong>Beta gratuito</strong> — tudo liberado por tempo limitado, sem cartão.
-          </span>
-          <button type="button" className="beta-strip-link" onClick={() => setShowPlans(true)}>
-            Ver o que está liberado
-          </button>
-          <button
-            type="button"
-            className="beta-strip-close"
-            aria-label="Fechar aviso do beta gratuito"
-            onClick={() => {
-              try { localStorage.setItem('rota_mestra_beta_banner_dismissed_v1', '1'); } catch { /* noop */ }
-              setBetaBannerDismissed(true);
-            }}
-          >
-            <X size={13} aria-hidden="true" />
-          </button>
-        </div>
-      )}
+      <AppHeader
+        status={status}
+        isProcessing={isProcessing}
+        routeCount={routeCount}
+        routeCountLabel={routeCountLabel}
+        headerStageLabel={headerStageLabel}
+        detectedCity={detectedCity}
+        isOnline={isOnline}
+        isMobile={isMobile}
+        hasItems={items.length > 0}
+        isDarkMode={isDarkMode}
+        betaBannerDismissed={betaBannerDismissed}
+        onResetWorkspace={resetWorkspace}
+        onToggleTheme={toggleTheme}
+        onOpenPlans={() => setShowPlans(true)}
+        onDismissBetaBanner={() => {
+          try { localStorage.setItem('rota_mestra_beta_banner_dismissed_v1', '1'); } catch { /* noop */ }
+          setBetaBannerDismissed(true);
+        }}
+      />
 
       <main className="main-viewport">
         <aside className={`side-panel ${isMobile && mobileView === 'map' ? 'hidden' : ''}`}>
@@ -906,56 +859,16 @@ function App() {
           <div className="panel-scroll">
             {activeTab === 'optimizer' && (
               <div className="panel-stack">
-                {(() => {
-                  const guideStep = status === 'ready' ? (currentItem ? 3 : 4) : (items.length > 0 || isProcessing) ? 2 : 1;
-                  const steps = [
-                    { num: 1, label: 'Enviar' },
-                    { num: 2, label: 'Montar' },
-                    { num: 3, label: 'Entregar' }
-                  ];
-                  return (
-                    <ol className="step-guide-bar no-print" aria-label="Etapas da rota">
-                      {steps.map(({ num, label }) => {
-                        const state = num < guideStep ? 'done' : num === guideStep ? 'active' : 'todo';
-                        const onStepClick = num === 1 && items.length > 0 && !isProcessing
-                          ? resetWorkspace
-                          : num === 2 && status === 'ready'
-                            ? () => setStatus('idle')
-                            : num === 3 && status === 'ready' && isMobile
-                              ? openMapFromGuide
-                              : null;
-                        return (
-                          <li key={num} className={`step-guide-item step-guide-${state}`}>
-                            {onStepClick ? (
-                              <button
-                                type="button"
-                                className="step-guide-btn"
-                                onClick={onStepClick}
-                                aria-label={num === 1
-                                  ? 'Voltar e enviar outra planilha'
-                                  : num === 2
-                                    ? 'Voltar e mudar a rota antes de montar'
-                                    : 'Abrir o mapa para entregar'}
-                              >
-                                <span className="step-guide-dot tabular-nums" aria-hidden="true">
-                                  {state === 'done' ? <Check size={11} strokeWidth={2.8} /> : num}
-                                </span>
-                                <span>{label}</span>
-                              </button>
-                            ) : (
-                              <span className="step-guide-static">
-                                <span className="step-guide-dot tabular-nums" aria-hidden="true">
-                                  {state === 'done' ? <Check size={11} strokeWidth={2.8} /> : num}
-                                </span>
-                                <span>{label}</span>
-                              </span>
-                            )}
-                          </li>
-                        );
-                      })}
-                    </ol>
-                  );
-                })()}
+                <RouteStepGuide
+                  status={status}
+                  hasCurrentItem={Boolean(currentItem)}
+                  hasItems={items.length > 0}
+                  isProcessing={isProcessing}
+                  isMobile={isMobile}
+                  onResetWorkspace={resetWorkspace}
+                  onBackToPlanner={() => setStatus('idle')}
+                  onOpenMap={openMapFromGuide}
+                />
 
                 {status === 'idle' && items.length === 0 && (
                   <div className="panel-stack">
@@ -1305,9 +1218,14 @@ function App() {
                           onActionFeedback={showToast}
                           onMarkDone={(idx) => markStatus(idx, 'done')}
                           onMarkStopsDone={(itemIds) => markStopByItemIds(itemIds, 'done')}
+                          onRequestFailStops={requestFailStop}
+                          onPostponeStops={(itemIds) => handlePostponeStop(itemIds, 2)}
                           onMakeStopNext={handleMakeStopNext}
                           onMoveStop={handleMoveStop}
                           onReorderStop={handleReorderStop}
+                          onRecalculatePath={() => void handleRecalculateRoutePath(roundTrip)}
+                          routeOrderDirty={routeOrderDirty}
+                          isRecalculatingPath={isRecalculatingPath}
                           onEditStop={handleEditStop}
                           onRemoveStop={handleRemoveStop}
                           onFocusStopOnMap={handleFocusStopOnMap}
@@ -1329,6 +1247,7 @@ function App() {
                   onClear={requestClearHistory}
                   onDeleteEntry={handleDeleteHistoryEntry}
                   onLoad={loadHistoryEntry}
+                  onFeedback={showToast}
                 />
               </Suspense>
             )}

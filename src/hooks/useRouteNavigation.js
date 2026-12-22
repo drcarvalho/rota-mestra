@@ -91,7 +91,8 @@ export const useRouteNavigation = ({
             deliveryStats,
             items,
             stopStatuses,
-            failureReasons
+            failureReasons,
+            routeInfo
         });
         window.open(url, '_blank', 'noopener,noreferrer');
     };
