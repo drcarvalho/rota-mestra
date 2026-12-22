@@ -41,8 +41,8 @@ const summaryLine = (label, stats) => {
 // exemplo em 1 toque e só o resumo que ajuda a começar o dia. O resto mora
 // em Histórico/Configurações.
 const OperationalDashboard = ({
-    routeHistory = [], onUpload, onValidationError, onOpenPasteModal,
-    onLoadHistoryEntry, onOpenHistoryTab, onStartDemo, onFeedback
+    routeHistory = [], onUpload, onValidationError, uploadError, onDismissUploadError,
+    onOpenPasteModal, onLoadHistoryEntry, onOpenHistoryTab, onStartDemo, onFeedback
 }) => {
     const [favorites, setFavorites] = useState(loadFavorites);
     const [savedStart, setSavedStart] = useState(loadSavedStart);
@@ -99,6 +99,45 @@ const OperationalDashboard = ({
             )}
 
             <FileUploader onUpload={onUpload} onValidationError={onValidationError} />
+
+            {uploadError && (
+                <div className="upload-error-card" role="alert">
+                    <div className="upload-error-head">
+                        <p className="upload-error-text">{uploadError}</p>
+                        {onDismissUploadError && (
+                            <button
+                                type="button"
+                                className="upload-error-close"
+                                aria-label="Fechar aviso de erro"
+                                onClick={onDismissUploadError}
+                            >
+                                <X size={14} aria-hidden="true" />
+                            </button>
+                        )}
+                    </div>
+                    <div className="upload-error-actions">
+                        {onDismissUploadError && (
+                            <Button variant="primary" size="sm" onClick={onDismissUploadError}>
+                                Tentar outra planilha
+                            </Button>
+                        )}
+                        <Button variant="outline" size="sm" onClick={onOpenPasteModal}>
+                            <ClipboardList size={13} aria-hidden="true" /> Colar endereços
+                        </Button>
+                        <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => {
+                                trackEvent('template_downloaded');
+                                downloadCsvTemplate();
+                                onFeedback?.('Modelo baixado. Preencha, apague as linhas de exemplo e envie aqui.', 'success');
+                            }}
+                        >
+                            <Download size={13} aria-hidden="true" /> Baixar modelo
+                        </Button>
+                    </div>
+                </div>
+            )}
 
             <div className="dashboard-quick-actions">
                 <Button variant="outline" size="sm" fullWidth onClick={onOpenPasteModal}>

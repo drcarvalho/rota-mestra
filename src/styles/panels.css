@@ -1847,6 +1847,120 @@
   line-height: 1.45;
 }
 
+.upload-error-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  padding: 0.85rem 0.95rem;
+  border: 1px solid var(--danger-border);
+  border-radius: var(--radius-md);
+  background: var(--danger-soft);
+  color: var(--danger-text);
+}
+
+.upload-error-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.upload-error-text {
+  font-size: 0.84rem;
+  line-height: 1.42;
+  font-weight: 600;
+}
+
+.upload-error-close {
+  width: 36px;
+  height: 36px;
+  margin: -0.3rem -0.3rem -0.3rem 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: inherit;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.upload-error-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.bulk-select-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.6rem 0.7rem;
+  margin-bottom: 0.65rem;
+  border: 1px solid var(--primary-border);
+  border-radius: var(--radius-sm);
+  background: var(--primary-soft);
+}
+
+.bulk-select-count {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.bulk-select-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.stop-select-check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 32px;
+  min-height: 32px;
+  margin-top: -0.2rem;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.stop-select-check input[type="checkbox"] {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--primary);
+  cursor: pointer;
+}
+
+.stop-drag-handle {
+  display: inline-flex;
+  align-items: center;
+  color: var(--text-muted);
+  cursor: grab;
+  padding-top: 0.15rem;
+  flex-shrink: 0;
+}
+
+.stop-drag-handle:active {
+  cursor: grabbing;
+}
+
+.stop-row-selected {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+}
+
+.stop-row-dragging {
+  opacity: 0.5;
+}
+
+.stop-row-drag-over {
+  border-top: 3px solid var(--primary);
+}
+
+
 .home-help-row {
   display: flex;
   flex-direction: column;

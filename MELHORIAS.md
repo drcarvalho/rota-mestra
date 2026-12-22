@@ -80,28 +80,43 @@ e aplicar as sugestões. Beta gratuito e linguagem de entregador mantidos.
   detectadas na limpeza, tempo por parada nas configurações, reordenar
   pelas setas e "fazer ser a próxima".
 
-## Sugestões priorizadas para as próximas rodadas (não feitas, com motivo)
+## Rodada v5 — melhorias priorizadas aplicadas
 
-1. **Confiança de coluna na importação:** hoje planilha estranha pode entrar
-   com a coluna errada pelo fallback de conteúdo sem mostrar o mapeador.
-   Pontuar a detecção (cabeçalho conhecido ou amostras com cara de endereço)
-   e abrir o mapeador pré-selecionado quando a confiança for baixa. Mexe no
-   parser — merece rodada própria com planilhas reais de teste.
-2. **Erro de arquivo fixo com ações** (tentar outra planilha / colar
-   endereços / baixar modelo) em vez de só toast que some.
-3. **Arrastar para reordenar** paradas e **marcar várias** de uma vez na
-   lista (hoje: setas subir/descer e marcar uma a uma).
-4. **E2E no CI** com `@playwright/test` instalado e navegador no pipeline.
-5. **Provedor comercial de mapas** antes de crescer: Nominatim/OSRM
-   públicos são uso justo sem garantia; o limite de 10 paradas por link do
-   Google continua valendo em qualquer provedor de link. Idem o fallback
-   direto do navegador para Nominatim/OSRM quando a API falha: em escala,
-   furar o backend viola a política de uso — remover ou ligar só em dev.
-6. **Pins de equipe abertos por padrão:** sem `PINS_WRITE_TOKEN`/
-   `PINS_REQUIRE_TOKEN=1`, qualquer um lê e sobrescreve pins de qualquer
-   código de equipe (código é namespace, não credencial). Fechar por padrão
-   em produção é decisão do Daniel, porque muda o modelo de acesso da
-   equipe — configurar o token antes de divulgar em volume.
+1. **Confiança de coluna na importação:** `parseFileWithInspection` em
+   `src/utils/fileParser.js` pontua `confidence` (`high` | `medium` | `low`).
+   Quando a confiança é baixa (planilha com cabeçalhos não reconhecidos),
+   o `handleUpload` abre o `ColumnMapperModal` em vez de arriscar importar
+   a coluna errada pelo fallback de conteúdo.
+2. **Erro de arquivo fixo com ações:** card `role="alert"` no
+   `OperationalDashboard` com a mensagem do erro + botões **Tentar outra
+   planilha**, **Colar endereços** e **Baixar modelo** (além do toast).
+3. **Arrastar para reordenar e marcar várias paradas:** `RouteDetails`
+   ganhou drag-and-drop (com `handleReorderStop` e desfazer) mantendo as
+   setas subir/descer acessíveis, além do modo **Marcar várias** com barra
+   de seleção para concluir várias paradas de uma vez.
+4. **Fallback direto do navegador bloqueado em produção:** em
+   `src/utils/geocoding.js` e `src/utils/optimizer.js`, o fallback direto
+   para Nominatim/OSRM públicos agora só roda em dev local, testes Node ou
+   com `VITE_ALLOW_DIRECT_MAP_FALLBACK=true`. Em produção, falha do backend
+   degrada honestamente sem furar o proxy nem violar uso justo.
+5. **Revisão técnica + exportação agrupada:** `applyGeocodeIssueFixes` com
+   trava de duplo toque, `AbortController`, dedup e atualização de
+   `routeInfo`; `GoogleMapsAllPointsCard`/KML/GPX agrupando pacotes no
+   modo `stops` e avisando URLs acima de 2.048 chars; remoção do `useEffect`
+   duplicado de `savedStart`; limpeza de estado residual em
+   `handleRemoveStop`; `persistHistory` protegido por `isErasingLocalData`.
+
+## Pendências que dependem de decisão ou infra externa
+
+- **E2E no CI:** `@playwright/test` ainda não está instalado no
+  `package.json` nem no pipeline.
+- **Provedor comercial de mapas:** Nominatim/OSRM públicos continuam sendo
+  uso justo sem garantia antes de escalar o beta.
+- **Pins de equipe abertos por padrão:** sem `PINS_WRITE_TOKEN`/
+  `PINS_REQUIRE_TOKEN=1`, qualquer um lê e sobrescreve pins de qualquer
+  código de equipe (código é namespace, não credencial). Fechar por padrão
+  em produção é decisão do Daniel, porque muda o modelo de acesso da
+  equipe — configurar o token antes de divulgar em volume.
 
 ---
 

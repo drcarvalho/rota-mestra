@@ -404,6 +404,11 @@ const OSRM_MEM_CACHE = new Map();
 const OSRM_MEM_CACHE_LIMIT = 80;
 const ROUTE_PROXY_ENDPOINT = (import.meta?.env?.VITE_ROUTE_API_URL || '/api/route').trim();
 const USE_ROUTE_PROXY = typeof window !== 'undefined' && import.meta?.env?.VITE_USE_ROUTE_PROXY !== 'false';
+// Em produção, não furar o proxy /api/route direto para o OSRM público.
+// Se o proxy falhar, o otimizador degrada honestamente para distância linear.
+const ALLOW_DIRECT_OSRM_FALLBACK = typeof window === 'undefined'
+    || Boolean(import.meta?.env?.DEV)
+    || String(import.meta?.env?.VITE_ALLOW_DIRECT_MAP_FALLBACK ?? '').trim().toLowerCase() === 'true';
 
 const saveOsrmCache = (key, data) => {
     if (!data || data.code !== 'Ok') return;
@@ -464,6 +469,7 @@ const fetchOSRMJson = async (url, timeoutMs = 12000) => {
                 }
             }
         }
+        if (!ALLOW_DIRECT_OSRM_FALLBACK) return null;
         const res = await fetch(url, { signal: controller.signal });
         if (!res.ok) return null;
         const data = await res.json();

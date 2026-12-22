@@ -19,8 +19,7 @@ import { removeIdbItem } from './utils/idbStorage';
 import { exportLocalData, eraseLocalData } from './utils/localData';
 import { handleTabListKeyDown } from './utils/a11y';
 import {
-  FREE_BETA, buildDemoRoute, isDemoItems, loadSavedStart,
-  normalizeAddressKey, trackEvent
+  FREE_BETA, buildDemoRoute, isDemoItems, trackEvent
 } from './utils/growth';
 
 import Button from './components/ui/Button';
@@ -170,6 +169,7 @@ function App() {
     handlePostponeStop,
     handleMakeStopNext,
     handleMoveStop,
+    handleReorderStop,
     currentIdx,
     currentItem,
     deliveryStats,
@@ -193,8 +193,11 @@ function App() {
     lastUploadedFile,
     columnInspection,
     setColumnInspection,
+    uploadError,
+    setUploadError,
     isLocatingGps,
     isAddingStop,
+    isApplyingFixes,
     geocodeMetrics,
     geocodeIssues,
     setGeocodeIssues,
@@ -352,46 +355,6 @@ function App() {
     setStopStatuses, setFailureReasons, setDeliveryProofs, setStatus, setDeliveryCountMode
   });
 
-  // Partida salva entra sozinha quando uma planilha nova é importada:
-  // se ela já é uma parada da lista, vira o início; se tem coordenadas
-  // salvas, entra como origem (igual à partida por GPS).
-  const savedStartAppliedRef = useRef('');
-  useEffect(() => {
-    if (status !== 'idle' || items.length < 2 || isDemoItems(items)) return;
-    const savedStart = loadSavedStart();
-    if (!savedStart?.address) return;
-    if (items.some((item) => ['gps-origin', 'saved-origin'].includes(String(item.id)))) return;
-    const signature = `${items.length}:${items[0]?.id}:${items[items.length - 1]?.id}`;
-    if (savedStartAppliedRef.current === signature) return;
-    const savedKey = normalizeAddressKey(savedStart.address);
-    const match = items.find((item) => (
-      normalizeAddressKey(item.streetAddress || item.address) === savedKey
-      || normalizeAddressKey(item.address) === savedKey
-    ));
-    savedStartAppliedRef.current = signature;
-    if (match) {
-      setStartPointId(String(match.id));
-      showToast('Ponto de partida salvo aplicado ao início da rota.', 'info');
-    } else if (savedStart.coords
-      && Number.isFinite(savedStart.coords.lat) && Number.isFinite(savedStart.coords.lon)) {
-      setItems((prev) => [{
-        id: 'saved-origin',
-        label: 'Ponto de partida salvo',
-        address: savedStart.address,
-        displayAddress: savedStart.address,
-        streetAddress: savedStart.address,
-        coords: savedStart.coords,
-        status: 'success',
-        cacheStatus: 'SAVED_START',
-        geocodeMeta: { strategy: 'saved-start', precision: 'saved', approximate: false },
-        hasStreetNumber: true,
-        priorityWeight: 1
-      }, ...prev]);
-      setStartPointId('saved-origin');
-      showToast('Ponto de partida salvo entrou no início da rota.', 'info');
-    }
-  }, [status, items, showToast]);
-
   useEffect(() => {
     if (!toast) return undefined;
     const duration = toast.canUndo ? 4500 : toast.type === 'error' ? 4500 : 2800;
@@ -422,6 +385,7 @@ function App() {
     setReadyView('active');
     setFocusedMapStop(null);
     setShowReadyMore(false);
+    setShowIssuesFix(false);
     setShowPackageFinder(false);
     setShowAddStopModal(false);
     setShowRouteOptions(false);
@@ -485,6 +449,7 @@ function App() {
     setReadyView('active');
     setFocusedMapStop(null);
     setShowReadyMore(false);
+    setShowIssuesFix(false);
     setShowPackageFinder(false);
     setShowAddStopModal(false);
     setShowRouteOptions(false);
@@ -511,6 +476,7 @@ function App() {
     resetExecutionState(buildInitialStopStatuses(demo.items));
     setGeocodeIssues([]);
     setGeocodeIssueEdits({});
+    setShowIssuesFix(false);
     setStatus('ready');
     setReadyView('active');
     setActiveTab('optimizer');
@@ -602,7 +568,25 @@ function App() {
       delete next[idStr];
       return next;
     });
+    setFailureReasons((prev) => {
+      if (!(idStr in prev)) return prev;
+      const next = { ...prev };
+      delete next[idStr];
+      return next;
+    });
+    setDeliveryProofs((prev) => {
+      if (!(idStr in prev)) return prev;
+      const next = { ...prev };
+      delete next[idStr];
+      return next;
+    });
     setGeocodeIssues((prev) => prev.filter((issue) => String(issue.id) !== idStr));
+    setGeocodeIssueEdits((prev) => {
+      if (!(idStr in prev)) return prev;
+      const next = { ...prev };
+      delete next[idStr];
+      return next;
+    });
     if (String(startPointId) === idStr) {
       setStartPointId(null);
     }
@@ -610,7 +594,11 @@ function App() {
       setFocusedMapStop(null);
     }
     showToast('Parada removida da rota.', 'info');
-  }, [items.length, startPointId, focusedMapStop, setStopStatuses, setGeocodeIssues, showToast]);
+  }, [
+    items.length, startPointId, focusedMapStop,
+    setStopStatuses, setFailureReasons, setDeliveryProofs,
+    setGeocodeIssues, setGeocodeIssueEdits, showToast
+  ]);
 
   const handleExportDiagnosticExcel = async () => {
     try {
@@ -974,8 +962,10 @@ function App() {
                     <OperationalDashboard
                       routeHistory={routeHistory}
                       onUpload={handleUpload}
-                      onValidationError={(m) => showToast(m, 'error')}
-                      onOpenPasteModal={() => setShowPasteModal(true)}
+                      onValidationError={(m) => { setUploadError(m); showToast(m, 'error'); }}
+                      uploadError={uploadError}
+                      onDismissUploadError={() => setUploadError(null)}
+                      onOpenPasteModal={() => { setUploadError(null); setShowPasteModal(true); }}
                       onOpenAddStopModal={() => setShowAddStopModal(true)}
                       onLoadHistoryEntry={loadHistoryEntry}
                       onOpenHistoryTab={() => switchToTab('history')}
@@ -1109,9 +1099,11 @@ function App() {
                               onChangeEdit={(id, value) => setGeocodeIssueEdits((prev) => ({ ...prev, [id]: value }))}
                               onApply={() => void applyGeocodeIssueFixes()}
                               applyLabel="Corrigir e colocar na rota"
+                              isSubmitting={isApplyingFixes}
                               onRemoveIssue={handleRemoveGeocodeIssue}
                               onDismiss={() => setShowIssuesFix(false)}
                               dismissLabel="Esconder por agora"
+                              onExportDiagnosticExcel={handleExportDiagnosticExcel}
                             />
                           </Suspense>
                         )}
@@ -1312,8 +1304,10 @@ function App() {
                           defaultExportOpen={readyView === 'export'}
                           onActionFeedback={showToast}
                           onMarkDone={(idx) => markStatus(idx, 'done')}
+                          onMarkStopsDone={(itemIds) => markStopByItemIds(itemIds, 'done')}
                           onMakeStopNext={handleMakeStopNext}
                           onMoveStop={handleMoveStop}
+                          onReorderStop={handleReorderStop}
                           onEditStop={handleEditStop}
                           onRemoveStop={handleRemoveStop}
                           onFocusStopOnMap={handleFocusStopOnMap}

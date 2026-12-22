@@ -14,20 +14,27 @@ const downloadTextFile = (content, fileName, type) => {
     const link = document.createElement('a');
     link.href = url;
     link.download = fileName;
+    document.body.appendChild(link);
     link.click();
+    link.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
 };
 
 // Todos os pontos no Google Maps: o Google aceita no máximo 10 paradas por
 // link (9 no meio + a última), então rota grande abre em partes encadeadas.
 // Para ver tudo de uma vez, o arquivo KML entra no Google My Maps.
-const GoogleMapsAllPointsCard = ({ items = [], stopStatuses = {}, onFeedback }) => {
+const GoogleMapsAllPointsCard = ({
+    items = [],
+    stopStatuses = {},
+    deliveryCountMode = 'packages',
+    onFeedback
+}) => {
     const [onlyPending, setOnlyPending] = useState(true);
     const [copied, setCopied] = useState(false);
 
-    const { blocks, totalStops, skipped } = useMemo(
-        () => buildAllPointsGoogleMapsBlocks(items, { onlyPending, stopStatuses }),
-        [items, onlyPending, stopStatuses]
+    const { blocks, totalStops, skipped, hasOversizedUrl } = useMemo(
+        () => buildAllPointsGoogleMapsBlocks(items, { onlyPending, stopStatuses, deliveryCountMode }),
+        [items, onlyPending, stopStatuses, deliveryCountMode]
     );
 
     if (!Array.isArray(items) || items.length < 2) return null;
@@ -51,7 +58,7 @@ const GoogleMapsAllPointsCard = ({ items = [], stopStatuses = {}, onFeedback }) 
     };
 
     const downloadKml = () => {
-        const { content, pointCount, skipped: noCoords } = buildRouteKml(items);
+        const { content, pointCount, skipped: noCoords } = buildRouteKml(items, { deliveryCountMode });
         if (pointCount === 0) {
             onFeedback?.('Nenhuma parada tem ponto no mapa ainda para baixar.', 'info');
             return;
@@ -66,7 +73,7 @@ const GoogleMapsAllPointsCard = ({ items = [], stopStatuses = {}, onFeedback }) 
     };
 
     const downloadGpx = () => {
-        const { content, pointCount } = buildRouteGpx(items);
+        const { content, pointCount } = buildRouteGpx(items, { deliveryCountMode });
         if (pointCount === 0) {
             onFeedback?.('Nenhuma parada tem ponto no mapa ainda para baixar.', 'info');
             return;
@@ -105,6 +112,11 @@ const GoogleMapsAllPointsCard = ({ items = [], stopStatuses = {}, onFeedback }) 
                             : `O Google Maps aceita no máximo 10 paradas por link, então suas ${pluralize(totalStops, 'parada')} abrem em ${blocks.length} partes, na ordem. Abra uma parte, entregue, depois abra a próxima.`}
                         {skipped > 0 && ` ${pluralize(skipped, 'parada')} sem endereço ficou de fora.`}
                     </p>
+                    {hasOversizedUrl && (
+                        <p className="field-hint">
+                            Um endereço ficou grande demais para o limite de link do Google Maps. Se o link não abrir direito, baixe o arquivo KML abaixo.
+                        </p>
+                    )}
                     <div className="maps-blocks-grid">
                         {blocks.map((block) => (
                             <Button

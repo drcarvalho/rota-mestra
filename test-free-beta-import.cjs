@@ -339,6 +339,28 @@ const run = async () => {
         delete process.env.NOMINATIM_MAX_QUEUE;
     }
 
+    // 7. Confiança de detecção de colunas (parseFileWithInspection)
+    const { parseFileWithInspection } = await import('./src/utils/fileParser.js');
+    const makeCsvFile = (content, name = 'planilha.csv') => ({
+        name,
+        size: Buffer.byteLength(content, 'utf8'),
+        arrayBuffer: async () => {
+            const buf = Buffer.from(content, 'utf8');
+            return buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
+        }
+    });
+    const highCsv = await parseFileWithInspection(makeCsvFile(
+        'endereco,cidade,cep\nRua das Flores, 120,Bauru,17010-001\nAv. Paulista, 1000,São Paulo,01310-100'
+    ));
+    assert.equal(highCsv.inspection.confidence, 'high', 'cabeçalho conhecido + cidade/CEP = alta confiança');
+    assert.equal(highCsv.items.length, 2);
+
+    const lowCsv = await parseFileWithInspection(makeCsvFile(
+        'col_x,col_y\nAlpha,Rua das Flores 120 - Bauru\nBeta,Av. Brasil 500 - Bauru'
+    ));
+    assert.equal(lowCsv.inspection.confidence, 'low', 'sem cabeçalho reconhecido = baixa confiança (abre mapeador)');
+    assert.ok(lowCsv.inspection.warnings.length > 0);
+
     console.log('ok - free beta + import');
 };
 

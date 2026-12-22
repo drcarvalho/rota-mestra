@@ -57,14 +57,42 @@ const readRawRows = async (file) => {
     throw new Error(`Arquivos ".${extension}" não entram aqui. ${SUPPORTED_HINT}`);
 };
 
-export const inspectFileColumns = async (file) => {
-    const rows = await readRawRows(file);
+const buildInspectionFromRows = (rows) => {
     const firstRow = rows.find((row) => row && typeof row === 'object' && Object.keys(row).length > 0);
     const headers = firstRow ? Object.keys(firstRow) : [];
     const suggestedMapping = detectColumnMapping(firstRow || {});
     const warnings = [];
-    if (!suggestedMapping.address) {
+    const sampleRows = rows.slice(0, 5);
+    const addrCol = suggestedMapping.address;
+    const sampleAddrValues = addrCol
+        ? sampleRows.map((row) => String(row?.[addrCol] ?? '').trim()).filter(Boolean)
+        : [];
+    const likelyCount = sampleAddrValues.filter(isLikelyAddressText).length;
+    const hasLocationExtras = Boolean(
+        suggestedMapping.city
+        || suggestedMapping.neighborhood
+        || suggestedMapping.zip
+        || (suggestedMapping.lat && suggestedMapping.lon)
+    );
+    const hasCoords = Boolean(suggestedMapping.lat && suggestedMapping.lon);
+
+    let confidence = 'low';
+    if (addrCol && sampleAddrValues.length > 0) {
+        if (likelyCount >= Math.ceil(sampleAddrValues.length / 2) || hasLocationExtras) {
+            confidence = 'high';
+        } else {
+            confidence = 'medium';
+        }
+    } else if (!addrCol && hasCoords && rows.length > 0) {
+        confidence = 'medium';
+    } else if (rows.length === 0) {
+        confidence = 'low';
+    }
+
+    if (!addrCol) {
         warnings.push(`Não reconheci a coluna de endereço${headers.length ? ` (colunas: ${headers.join(', ')})` : ''}. Escolha abaixo qual coluna tem o endereço de entrega.`);
+    } else if (confidence === 'medium' && likelyCount === 0 && !hasLocationExtras) {
+        warnings.push(`Selecionei "${addrCol}", mas os valores não parecem endereços completos. Confira se essa é a coluna certa.`);
     }
     if (rows.length === 0) {
         warnings.push('A planilha só tem o cabeçalho, sem entregas. Confira se baixou as entregas do dia certo.');
@@ -75,15 +103,27 @@ export const inspectFileColumns = async (file) => {
         totalRows: rows.length,
         suggestedMapping,
         sourceFormat: detectImportFormat(headers),
+        confidence,
         warnings
     };
 };
+
+export const inspectFileColumns = async (file) => buildInspectionFromRows(await readRawRows(file));
 
 export const parseFile = async (file, columnOverrides = null) => {
     const rows = await readRawRows(file);
     // Empty result is NOT an error here: the UI opens the column mapper so
     // the user can point at the address column (see inspectFileColumns).
     return processData(rows, columnOverrides);
+};
+
+// Lê o arquivo uma única vez para importar e avaliar a confiança das colunas.
+export const parseFileWithInspection = async (file, columnOverrides = null) => {
+    const rows = await readRawRows(file);
+    return {
+        items: processData(rows, columnOverrides),
+        inspection: buildInspectionFromRows(rows)
+    };
 };
 
 /**

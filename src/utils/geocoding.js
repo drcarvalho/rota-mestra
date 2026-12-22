@@ -4,6 +4,12 @@ const NOMINATIM_URL = 'https://nominatim.openstreetmap.org/search';
 import { buildPinKey, hasValidCoords } from './navigation.js';
 
 const BACKEND_ENDPOINT = (import.meta?.env?.VITE_GEOCODE_API_URL || '/api/geocode').trim();
+// Em produção, não furar o backend para chamar o Nominatim público direto do
+// navegador (viola política de uso em escala). Ligado em dev local, em Node
+// (testes) ou quando VITE_ALLOW_DIRECT_MAP_FALLBACK=true.
+const ALLOW_DIRECT_GEOCODE_FALLBACK = typeof window === 'undefined'
+    || Boolean(import.meta?.env?.DEV)
+    || String(import.meta?.env?.VITE_ALLOW_DIRECT_MAP_FALLBACK ?? '').trim().toLowerCase() === 'true';
 const PINS_ENDPOINT = (import.meta?.env?.VITE_PINS_API_URL || '/api/pins').trim();
 const TEAM_CODE_KEY = 'rota_mestra_team_code_v1';
 const CACHE_KEY = 'geocode_cache_v4';
@@ -528,7 +534,7 @@ const geocodeAddress = async (item, settings, runtime, triedQueries, signal) => 
                 runtime.lastNominatimAt = Date.now();
             }
 
-            if (!response) {
+            if (!response && ALLOW_DIRECT_GEOCODE_FALLBACK) {
                 const directWaitMs = Math.max(0, settings.minRequestIntervalMs - (Date.now() - runtime.lastNominatimAt));
                 if (directWaitMs > 0) await sleep(directWaitMs, signal);
                 runtime.networkRequests += 1;

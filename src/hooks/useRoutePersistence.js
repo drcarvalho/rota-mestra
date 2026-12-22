@@ -186,6 +186,7 @@ export const useRouteHistory = (historyKey) => {
     });
 
     const persistHistory = (nextHistory) => {
+        if (isErasingLocalData()) return;
         hasMutatedRef.current = true;
         setRouteHistory(nextHistory);
         void setIdbItem(historyKey, nextHistory);

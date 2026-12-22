@@ -106,6 +106,39 @@ const run = async () => {
     assert.equal(buildRouteKml([]).pointCount, 0);
     assert.equal(buildRouteGpx(null).pointCount, 0);
 
+    // 8. Modo "stops": agrupa pacotes no mesmo endereço em 1 slot/placemark.
+    const multiPkg = [
+        { id: 'origin', address: 'Base, Bauru, SP', coords: { lat: -22.31, lon: -49.06 } },
+        { id: 'p1', address: 'Rua Alpha, 100, Centro, Bauru, SP', city: 'Bauru', zipCode: '17010-001', coords: { lat: -22.311, lon: -49.061 } },
+        { id: 'p2', address: 'Rua Alpha, 100, Apto 2, Centro, Bauru, SP', city: 'Bauru', zipCode: '17010-001', coords: { lat: -22.311, lon: -49.061 } },
+        { id: 'p3', address: 'Rua Beta, 250, Centro, Bauru, SP', city: 'Bauru', zipCode: '17010-002', coords: { lat: -22.312, lon: -49.062 } }
+    ];
+    const groupedBlocks = buildAllPointsGoogleMapsBlocks(multiPkg, {
+        deliveryCountMode: 'stops',
+        onlyPending: true,
+        stopStatuses: { p1: 'done', p2: 'pending', p3: 'pending' }
+    });
+    assert.equal(groupedBlocks.totalStops, 2, 'dois pacotes no mesmo endereço viram 1 parada');
+    assert.deepEqual([groupedBlocks.blocks[0].fromOrder, groupedBlocks.blocks[0].toOrder], [1, 2]);
+    const groupedAllDone = buildAllPointsGoogleMapsBlocks(multiPkg, {
+        deliveryCountMode: 'stops',
+        onlyPending: true,
+        stopStatuses: { p1: 'done', p2: 'done', p3: 'pending' }
+    });
+    assert.equal(groupedAllDone.totalStops, 1, 'parada só sai quando todos os pacotes foram resolvidos');
+    const groupedKml = buildRouteKml(multiPkg, { deliveryCountMode: 'stops' });
+    assert.equal(groupedKml.pointCount, 3, 'origem + 2 paradas agrupadas');
+    assert.ok(groupedKml.content.includes('Parada 1 (2 pacotes)'));
+
+    // 9. Sinaliza URL acima de 2.048 mesmo quando take === 1.
+    const hugePair = [
+        { id: 'origin', address: 'Origem Muito Longa '.repeat(80) },
+        { id: 'dest', address: 'Destino Muito Longo '.repeat(80) }
+    ];
+    const oversized = buildAllPointsGoogleMapsBlocks(hugePair);
+    assert.equal(oversized.hasOversizedUrl, true);
+    assert.equal(oversized.blocks[0].exceedsMaxLength, true);
+
     console.log('test-google-maps-export: ok');
 };
 

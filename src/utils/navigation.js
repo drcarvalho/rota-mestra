@@ -70,6 +70,11 @@ export const buildSingleStopWazeUrl = (item) => {
     return `https://waze.com/ul?q=${encodeURIComponent(String(item?.address || ''))}&navigate=yes`;
 };
 
+/**
+ * @deprecated Prefer buildAllPointsGoogleMapsBlocks em src/utils/routeExport.js
+ * (respeita teto de 2.048 caracteres, agrupamento por parada e contagem 1..N
+ * só de entregas). Mantida para compatibilidade com test-free-upgrades.cjs.
+ */
 export const buildGoogleMapsBlocks = (routeItems, {
     onlyPending = false,
     stopStatuses = {},

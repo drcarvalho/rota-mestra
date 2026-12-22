@@ -34,8 +34,13 @@ const ColumnMapperForm = ({ inspection, onApply, onCancel }) => {
     return (
         <>
             <p className="sheet-modal-subtitle">
-                Não reconheci as colunas da sua planilha. Aponte qual coluna é o endereço — só ele é obrigatório. O resto ajuda a achar cada parada no mapa.
+                {inspection.suggestedMapping?.address
+                    ? 'Não tenho certeza se escolhi a coluna certa da sua planilha. Confira qual coluna é o endereço — só ele é obrigatório.'
+                    : 'Não reconheci as colunas da sua planilha. Aponte qual coluna é o endereço — só ele é obrigatório. O resto ajuda a achar cada parada no mapa.'}
             </p>
+            {Array.isArray(inspection.warnings) && inspection.warnings.length > 0 && (
+                <p className="field-hint">{inspection.warnings[0]}</p>
+            )}
 
             <form onSubmit={handleSubmit}>
                 <div className="mapper-grid">

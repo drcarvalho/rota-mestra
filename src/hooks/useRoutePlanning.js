@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { parseFile, inspectFileColumns } from '../utils/fileParser';
+import { parseFile, parseFileWithInspection, inspectFileColumns } from '../utils/fileParser';
 import { geocodeBatch, saveManualPin } from '../utils/geocoding';
 import { optimizeRoute } from '../utils/optimizer';
 import { cleanOptimizationItems } from '../utils/routeCleanup';
@@ -46,6 +46,41 @@ const requestCurrentPosition = () => new Promise((resolve, reject) => {
     );
 });
 
+const hasExplicitZip = (text) => /\b\d{5}-?\d{3}\b/.test(String(text || ''));
+
+const extractZipDigits = (text) => {
+    const match = String(text || '').match(/\b(\d{5})-?(\d{3})\b/);
+    return match ? `${match[1]}${match[2]}` : '';
+};
+
+// Monta o candidato para nova tentativa de geocoding sem perder cidade/UF/CEP
+// quando a pessoa corrigiu só o nome da rua ou o número.
+const buildIssueRetryCandidate = (issue, nextAddress) => {
+    const cleanNext = String(nextAddress || '').trim();
+    const issueZipDigits = String(issue?.zipCode || '').replace(/\D/g, '');
+    const nextZipDigits = extractZipDigits(cleanNext);
+    const zipChanged = Boolean(nextZipDigits && issueZipDigits && nextZipDigits !== issueZipDigits);
+    const looksFullAddress = cleanNext.split(',').filter((part) => part.trim()).length >= 4;
+    const preserveLocation = !zipChanged && !looksFullAddress;
+    return {
+        ...issue,
+        address: cleanNext,
+        displayAddress: cleanNext,
+        streetAddress: null,
+        neighborhood: null,
+        city: preserveLocation ? (issue?.city || null) : null,
+        state: preserveLocation ? (issue?.state || null) : null,
+        zipCode: nextZipDigits
+            ? `${nextZipDigits.slice(0, 5)}-${nextZipDigits.slice(5)}`
+            : (hasExplicitZip(cleanNext) ? null : (preserveLocation ? (issue?.zipCode || null) : null)),
+        hasStreetNumber: undefined,
+        isSpecialZip: false,
+        isGenericZip: false,
+        coords: null,
+        status: 'pending'
+    };
+};
+
 export const useRoutePlanning = ({
     items,
     setItems,
@@ -82,13 +117,17 @@ export const useRoutePlanning = ({
     showToast
 }) => {
     const itemsRef = useRef([]);
+    const stopStatusesRef = useRef({});
     const geocodeAbortRef = useRef(null);
+    const fixesAbortRef = useRef(null);
     const startOptimizationRef = useRef(null);
 
     const [lastUploadedFile, setLastUploadedFile] = useState(null);
     const [columnInspection, setColumnInspection] = useState(null);
+    const [uploadError, setUploadError] = useState(null);
     const [isLocatingGps, setIsLocatingGps] = useState(false);
     const [isAddingStop, setIsAddingStop] = useState(false);
+    const [isApplyingFixes, setIsApplyingFixes] = useState(false);
     const [geocodeMetrics, setGeocodeMetrics] = useState(EMPTY_GEOCODE_METRICS);
     const [geocodeIssues, setGeocodeIssues] = useState([]);
     const [geocodeIssueEdits, setGeocodeIssueEdits] = useState({});
@@ -97,13 +136,20 @@ export const useRoutePlanning = ({
         itemsRef.current = items;
     }, [items]);
 
+    useEffect(() => {
+        stopStatusesRef.current = stopStatuses;
+    }, [stopStatuses]);
+
     useEffect(() => () => {
         geocodeAbortRef.current?.abort();
+        fixesAbortRef.current?.abort();
     }, []);
 
     const clearPlanningAuxState = useCallback(() => {
+        fixesAbortRef.current?.abort();
         setLastUploadedFile(null);
         setColumnInspection(null);
+        setUploadError(null);
         setGeocodeIssues([]);
         setGeocodeIssueEdits({});
     }, []);
@@ -194,12 +240,12 @@ export const useRoutePlanning = ({
 
     const handleUpload = async (file) => {
         try {
+            setUploadError(null);
             setStatus('uploading');
             setProgress(0);
             setLastUploadedFile(file);
-            const data = await parseFile(file);
+            const { items: data, inspection } = await parseFileWithInspection(file);
             if (!Array.isArray(data) || data.length === 0) {
-                const inspection = await inspectFileColumns(file);
                 setStatus('idle');
                 if (inspection.headers.length > 0) {
                     setColumnInspection({ ...inspection, fileName: file.name, openedAt: Date.now() });
@@ -208,9 +254,17 @@ export const useRoutePlanning = ({
                 }
                 throw new Error('Não achei entregas nesse arquivo. Confira se enviou a planilha certa e tente de novo.');
             }
+            if (inspection.confidence === 'low' && inspection.headers.length > 1) {
+                setStatus('idle');
+                setColumnInspection({ ...inspection, fileName: file.name, openedAt: Date.now() });
+                showToast('Não tenho certeza qual coluna é o endereço. Confira antes de montar.', 'info');
+                return;
+            }
             applyParsedItems(data, 'Planilha recebida.', { autoStart: true });
         } catch (err) {
-            showToast(err.message, 'error');
+            const msg = err?.message || 'Não consegui ler esse arquivo. Tente outra planilha ou cole os endereços.';
+            setUploadError(msg);
+            showToast(msg, 'error');
             setStatus('idle');
         }
     };
@@ -235,6 +289,7 @@ export const useRoutePlanning = ({
             return;
         }
         try {
+            setUploadError(null);
             setColumnInspection(null);
             setStatus('uploading');
             const data = await parseFile(lastUploadedFile, mapping);
@@ -243,7 +298,9 @@ export const useRoutePlanning = ({
             }
             applyParsedItems(data, `Pronto: ${data.length} ${data.length === 1 ? 'entrega' : 'entregas'} na lista.`, { autoStart: true });
         } catch (err) {
-            showToast(err.message, 'error');
+            const msg = err?.message || 'Com essas colunas, não achei nenhum endereço válido. Confira e tente de novo.';
+            setUploadError(msg);
+            showToast(msg, 'error');
             setStatus('idle');
         }
     };
@@ -281,14 +338,16 @@ export const useRoutePlanning = ({
     const handleUseGpsStartAndOptimize = async () => {
         const gpsItem = await handleUseGpsStart();
         if (!gpsItem) return;
-        const nextItems = [gpsItem, ...items.filter((item) => String(item.id) !== 'gps-origin')];
+        const nextItems = [gpsItem, ...itemsRef.current.filter((item) => String(item.id) !== 'gps-origin')];
         if (nextItems.length < 2) return;
         void startOptimization(nextItems, { force: true, startPointIdOverride: 'gps-origin' });
     };
 
     const handleReoptimizeFromGps = async () => {
         if (isLocatingGps || status !== 'ready') return;
-        const pendingItems = items.filter((item, idx) => idx > 0 && (stopStatuses[String(item.id)] || 'pending') === 'pending' && hasValidCoords(item));
+        const currentItems = itemsRef.current;
+        const currentStatuses = stopStatusesRef.current;
+        const pendingItems = currentItems.filter((item, idx) => idx > 0 && (currentStatuses[String(item.id)] || 'pending') === 'pending' && hasValidCoords(item));
         if (pendingItems.length < 2) {
             showToast('Precisa de pelo menos 2 entregas pendentes para reordenar a rota.', 'info');
             return;
@@ -297,6 +356,13 @@ export const useRoutePlanning = ({
         const seq = ++reoptSeqRef.current;
         try {
             const coords = await requestCurrentPosition();
+            const latestItems = itemsRef.current;
+            const latestStatuses = stopStatusesRef.current;
+            const latestPendingItems = latestItems.filter((item, idx) => idx > 0 && (latestStatuses[String(item.id)] || 'pending') === 'pending' && hasValidCoords(item));
+            if (latestPendingItems.length < 2) {
+                showToast('Precisa de pelo menos 2 entregas pendentes para reordenar a rota.', 'info');
+                return;
+            }
             const gpsAnchor = {
                 id: 'gps-reopt-anchor',
                 label: 'Onde estou agora (GPS)',
@@ -304,16 +370,22 @@ export const useRoutePlanning = ({
                 displayAddress: 'Minha localização atual (GPS)',
                 coords
             };
-            const resolvedItems = items.filter((item, idx) => idx === 0 || (stopStatuses[String(item.id)] || 'pending') !== 'pending');
-            const pendingWithoutCoords = items.filter((item, idx) => idx > 0 && (stopStatuses[String(item.id)] || 'pending') === 'pending' && !hasValidCoords(item));
-            const optimized = await optimizeRoute([gpsAnchor, ...pendingItems], {
+            const optimized = await optimizeRoute([gpsAnchor, ...latestPendingItems], {
                 roundTrip,
                 startIndex: 0,
                 optimizeBy,
                 routeProfile
             });
             if (seq !== reoptSeqRef.current) return;
-            setItems([...resolvedItems, ...optimized.orderedItems.slice(1), ...pendingWithoutCoords]);
+            const freshItems = itemsRef.current;
+            const freshStatuses = stopStatusesRef.current;
+            const resolvedItems = freshItems.filter((item, idx) => idx === 0 || (freshStatuses[String(item.id)] || 'pending') !== 'pending');
+            const pendingWithoutCoords = freshItems.filter((item, idx) => idx > 0 && (freshStatuses[String(item.id)] || 'pending') === 'pending' && !hasValidCoords(item));
+            const stillPendingIds = new Set(freshItems.filter((item, idx) => idx > 0 && (freshStatuses[String(item.id)] || 'pending') === 'pending').map((item) => String(item.id)));
+            const orderedPending = optimized.orderedItems.slice(1).filter((item) => stillPendingIds.has(String(item.id)));
+            const orderedIds = new Set(orderedPending.map((item) => String(item.id)));
+            const newlyPending = freshItems.filter((item, idx) => idx > 0 && (freshStatuses[String(item.id)] || 'pending') === 'pending' && hasValidCoords(item) && !orderedIds.has(String(item.id)));
+            setItems([...resolvedItems, ...orderedPending, ...newlyPending, ...pendingWithoutCoords]);
             setRouteInfo((prev) => ({
                 ...prev,
                 geometry: optimized.geometry || prev?.geometry || null,
@@ -399,6 +471,7 @@ export const useRoutePlanning = ({
         const effectiveRouteProfile = options.routeProfileOverride || routeProfile;
 
         geocodeAbortRef.current?.abort();
+        fixesAbortRef.current?.abort();
         const abortController = new AbortController();
         geocodeAbortRef.current = abortController;
 
@@ -575,21 +648,7 @@ export const useRoutePlanning = ({
         }
         const nextItems = items.map((item) => (
             updates.has(String(item.id))
-                ? {
-                    ...item,
-                    address: updates.get(String(item.id)),
-                    displayAddress: updates.get(String(item.id)),
-                    streetAddress: null,
-                    neighborhood: null,
-                    city: null,
-                    state: null,
-                    zipCode: null,
-                    hasStreetNumber: undefined,
-                    isSpecialZip: false,
-                    isGenericZip: false,
-                    coords: null,
-                    status: 'pending'
-                }
+                ? buildIssueRetryCandidate(item, updates.get(String(item.id)))
                 : item
         ));
         setItems(nextItems);
@@ -605,61 +664,133 @@ export const useRoutePlanning = ({
         }
     };
 
-    // Rota pronta: corrige os endereços que faltaram e coloca os achados no
-    // fim da rota como pendentes, sem remontar tudo e sem zerar o que já
-    // foi entregue. Quem não achar continua na lista para tentar de novo.
+    // Rota pronta: corrige os endereços que faltaram e encaixa os achados nas
+    // paradas pendentes sem zerar o que já foi entregue. Atualiza distância,
+    // tempo e traçado quando online; trava duplo toque e cancela ao resetar.
     const applyGeocodeIssueFixes = async () => {
-        if (!geocodeIssues.length) return;
-        const resolved = [];
-        const remaining = [];
-        for (const issue of geocodeIssues) {
-            const nextAddress = String(geocodeIssueEdits[String(issue.id)] ?? issue.address).trim();
-            if (!nextAddress) {
-                remaining.push(issue);
-                continue;
-            }
-            const candidate = {
-                ...issue,
-                address: nextAddress,
-                displayAddress: nextAddress,
-                streetAddress: null,
-                neighborhood: null,
-                city: null,
-                state: null,
-                zipCode: issue.zipCode || null,
-                coords: null,
-                status: 'pending'
-            };
-            try {
-                const geo = await geocodeBatch([candidate], () => {}, { mode: geocodeMode, teamCode });
-                const found = geo?.[0];
-                if (found && found.status === 'success' && hasValidCoords(found)) {
-                    resolved.push(found);
-                } else {
+        if (!geocodeIssues.length || isApplyingFixes) return;
+        fixesAbortRef.current?.abort();
+        const abortController = new AbortController();
+        fixesAbortRef.current = abortController;
+        setIsApplyingFixes(true);
+        const seq = ++reoptSeqRef.current;
+
+        try {
+            const resolved = [];
+            const remaining = [];
+            for (const issue of geocodeIssues) {
+                if (abortController.signal.aborted) return;
+                const nextAddress = String(geocodeIssueEdits[String(issue.id)] ?? issue.address).trim();
+                if (!nextAddress) {
+                    remaining.push(issue);
+                    continue;
+                }
+                const candidate = buildIssueRetryCandidate(issue, nextAddress);
+                try {
+                    const geo = await geocodeBatch([candidate], () => {}, {
+                        mode: geocodeMode,
+                        teamCode,
+                        signal: abortController.signal
+                    });
+                    if (abortController.signal.aborted) return;
+                    const found = geo?.[0];
+                    if (found && found.status === 'success' && hasValidCoords(found)) {
+                        resolved.push(found);
+                    } else {
+                        remaining.push({ ...issue, address: nextAddress });
+                    }
+                } catch (err) {
+                    if (err?.name === 'AbortError' || abortController.signal.aborted) return;
                     remaining.push({ ...issue, address: nextAddress });
                 }
-            } catch {
-                remaining.push({ ...issue, address: nextAddress });
             }
-        }
-        if (resolved.length > 0) {
-            setItems((prev) => [...prev, ...resolved]);
-            setStopStatuses((prev) => {
-                const next = { ...prev };
-                resolved.forEach((item) => { next[String(item.id)] = 'pending'; });
-                return next;
-            });
-        }
-        setGeocodeIssues(remaining);
-        setGeocodeIssueEdits(Object.fromEntries(
-            remaining.map((issue) => [String(issue.id), issue.address])
-        ));
-        if (resolved.length > 0 && remaining.length === 0) {
-            showToast(`${resolved.length} ${resolved.length === 1 ? 'endereço corrigido entrou' : 'endereços corrigidos entraram'} no fim da rota.`, 'success');
-        } else if (resolved.length > 0) {
-            showToast(`${resolved.length} ${resolved.length === 1 ? 'endereço entrou' : 'endereços entraram'} na rota. Ainda ${remaining.length === 1 ? 'falta 1' : `faltam ${remaining.length}`}.`, 'info');
-        } else {
-            showToast('Ainda não achei esses endereços. Confira rua, número, bairro e cidade e tente de novo.', 'error');
+
+            if (abortController.signal.aborted || seq !== reoptSeqRef.current) return;
+
+            if (resolved.length > 0) {
+                const currentItems = itemsRef.current;
+                const currentStatuses = stopStatusesRef.current;
+                const existingIds = new Set(currentItems.map((item) => String(item.id)));
+                const uniqueResolved = [];
+                const seenNew = new Set();
+                resolved.forEach((item) => {
+                    const idStr = String(item.id);
+                    if (!existingIds.has(idStr) && !seenNew.has(idStr)) {
+                        seenNew.add(idStr);
+                        uniqueResolved.push(item);
+                    }
+                });
+
+                let appendedWithNewOrder = false;
+                if (uniqueResolved.length > 0 && status === 'ready' && isOnline && currentItems.length > 0) {
+                    const fixedPart = currentItems.filter((item, idx) => (
+                        idx === 0 || (currentStatuses[String(item.id)] || 'pending') !== 'pending'
+                    ));
+                    const pendingTail = currentItems.filter((item, idx) => (
+                        idx > 0 && (currentStatuses[String(item.id)] || 'pending') === 'pending' && hasValidCoords(item)
+                    ));
+                    const pendingWithoutCoords = currentItems.filter((item, idx) => (
+                        idx > 0 && (currentStatuses[String(item.id)] || 'pending') === 'pending' && !hasValidCoords(item)
+                    ));
+                    const anchor = fixedPart[fixedPart.length - 1] || currentItems[0];
+                    if (hasValidCoords(anchor)) {
+                        try {
+                            const optimized = await optimizeRoute([anchor, ...pendingTail, ...uniqueResolved], {
+                                roundTrip: false,
+                                startIndex: 0,
+                                optimizeBy,
+                                routeProfile
+                            });
+                            if (!abortController.signal.aborted && seq === reoptSeqRef.current) {
+                                setItems([...fixedPart, ...optimized.orderedItems.slice(1), ...pendingWithoutCoords]);
+                                setRouteInfo((prev) => ({
+                                    ...prev,
+                                    geometry: optimized.geometry || prev?.geometry || null,
+                                    distance: Number.isFinite(optimized.distance) ? optimized.distance : prev?.distance,
+                                    duration: Number.isFinite(optimized.duration) ? optimized.duration : prev?.duration,
+                                    meta: { ...(prev?.meta || {}), liveReoptimized: true }
+                                }));
+                                appendedWithNewOrder = true;
+                            }
+                        } catch {
+                            // Mantém o fallback abaixo (anexa no fim sem perder as paradas achadas).
+                        }
+                    }
+                }
+
+                if (!appendedWithNewOrder && uniqueResolved.length > 0 && !abortController.signal.aborted) {
+                    setItems((prev) => {
+                        const prevIds = new Set(prev.map((item) => String(item.id)));
+                        const additions = uniqueResolved.filter((item) => !prevIds.has(String(item.id)));
+                        return additions.length > 0 ? [...prev, ...additions] : prev;
+                    });
+                }
+
+                if (uniqueResolved.length > 0) {
+                    setStopStatuses((prev) => {
+                        const next = { ...prev };
+                        uniqueResolved.forEach((item) => { next[String(item.id)] = 'pending'; });
+                        return next;
+                    });
+                }
+            }
+
+            setGeocodeIssues(remaining);
+            setGeocodeIssueEdits(Object.fromEntries(
+                remaining.map((issue) => [String(issue.id), issue.address])
+            ));
+            if (resolved.length > 0 && remaining.length === 0) {
+                showToast(`${resolved.length} ${resolved.length === 1 ? 'endereço corrigido entrou' : 'endereços corrigidos entraram'} na rota.`, 'success');
+            } else if (resolved.length > 0) {
+                showToast(`${resolved.length} ${resolved.length === 1 ? 'endereço entrou' : 'endereços entraram'} na rota. Ainda ${remaining.length === 1 ? 'falta 1' : `faltam ${remaining.length}`}.`, 'info');
+            } else {
+                showToast('Ainda não achei esses endereços. Confira rua, número, bairro e cidade e tente de novo.', 'error');
+            }
+        } finally {
+            if (fixesAbortRef.current === abortController) {
+                fixesAbortRef.current = null;
+            }
+            setIsApplyingFixes(false);
         }
     };
 
@@ -683,17 +814,19 @@ export const useRoutePlanning = ({
                 return false;
             }
 
-            if (status === 'ready' && isOnline && items.length > 0) {
-                const fixedPart = items.filter((item, idx) => (
-                    idx === 0 || (stopStatuses[String(item.id)] || 'pending') !== 'pending'
+            const currentItems = itemsRef.current;
+            const currentStatuses = stopStatusesRef.current;
+            if (status === 'ready' && isOnline && currentItems.length > 0) {
+                const fixedPart = currentItems.filter((item, idx) => (
+                    idx === 0 || (currentStatuses[String(item.id)] || 'pending') !== 'pending'
                 ));
-                const pendingTail = items.filter((item, idx) => (
-                    idx > 0 && (stopStatuses[String(item.id)] || 'pending') === 'pending' && hasValidCoords(item)
+                const pendingTail = currentItems.filter((item, idx) => (
+                    idx > 0 && (currentStatuses[String(item.id)] || 'pending') === 'pending' && hasValidCoords(item)
                 ));
-                const pendingWithoutCoords = items.filter((item, idx) => (
-                    idx > 0 && (stopStatuses[String(item.id)] || 'pending') === 'pending' && !hasValidCoords(item)
+                const pendingWithoutCoords = currentItems.filter((item, idx) => (
+                    idx > 0 && (currentStatuses[String(item.id)] || 'pending') === 'pending' && !hasValidCoords(item)
                 ));
-                const anchor = fixedPart[fixedPart.length - 1] || items[0];
+                const anchor = fixedPart[fixedPart.length - 1] || currentItems[0];
                 if (hasValidCoords(anchor)) {
                     const optimized = await optimizeRoute([anchor, ...pendingTail, resolved], {
                         roundTrip: false,
@@ -731,8 +864,11 @@ export const useRoutePlanning = ({
         lastUploadedFile,
         columnInspection,
         setColumnInspection,
+        uploadError,
+        setUploadError,
         isLocatingGps,
         isAddingStop,
+        isApplyingFixes,
         geocodeMetrics,
         geocodeIssues,
         setGeocodeIssues,

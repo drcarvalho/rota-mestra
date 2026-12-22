@@ -410,6 +410,20 @@ export const useDeliveryExecution = ({
         showToast('Ordem atualizada.', 'info', { canUndo: true });
     };
 
+    const handleReorderStop = (fromIdx, toIdx) => {
+        if (fromIdx === toIdx || fromIdx <= 0 || toIdx <= 0 || fromIdx >= items.length || toIdx >= items.length) return;
+        captureUndoSnapshot();
+        reoptSeqRef.current += 1;
+        setItems((prev) => {
+            if (fromIdx <= 0 || toIdx <= 0 || fromIdx >= prev.length || toIdx >= prev.length) return prev;
+            const next = [...prev];
+            const [moved] = next.splice(fromIdx, 1);
+            next.splice(toIdx, 0, moved);
+            return next;
+        });
+        showToast('Ordem atualizada.', 'info', { canUndo: true });
+    };
+
     const postponeFailureTarget = () => {
         if (!failureTarget) return;
         const target = failureTarget;
@@ -469,6 +483,7 @@ export const useDeliveryExecution = ({
         handlePostponeStop,
         handleMakeStopNext,
         handleMoveStop,
+        handleReorderStop,
         currentIdx,
         currentItem,
         upcomingStops,

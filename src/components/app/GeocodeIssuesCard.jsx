@@ -10,6 +10,7 @@ const GeocodeIssuesCard = ({
     onChangeEdit,
     onApply,
     applyLabel = 'Salvar e montar a rota de novo',
+    isSubmitting = false,
     onRemoveIssue,
     onDismiss,
     dismissLabel = 'Deixar para depois',
@@ -37,6 +38,7 @@ const GeocodeIssuesCard = ({
                                     <button
                                         type="button"
                                         className="chip-btn"
+                                        disabled={isSubmitting}
                                         onClick={() => {
                                             const zipOnly = [issue.zipCode, issue.city, issue.state, 'Brasil'].filter(Boolean).join(', ');
                                             onChangeEdit(String(issue.id), zipOnly);
@@ -49,6 +51,7 @@ const GeocodeIssuesCard = ({
                                     <button
                                         type="button"
                                         className="chip-btn"
+                                        disabled={isSubmitting}
                                         onClick={() => onRemoveIssue(issue.id)}
                                     >
                                         Remover da rota
@@ -60,6 +63,7 @@ const GeocodeIssuesCard = ({
                             className="field-control"
                             value={edits[String(issue.id)] ?? issue.address}
                             onChange={(e) => onChangeEdit(String(issue.id), e.target.value)}
+                            disabled={isSubmitting}
                             placeholder="Ex.: Rua das Flores, 120, Centro, Campinas"
                             aria-label="Corrigir endereço não encontrado"
                         />
@@ -67,17 +71,17 @@ const GeocodeIssuesCard = ({
                 ))}
             </div>
             <div className="field-grid-2">
-                <Button variant="primary" size="sm" fullWidth onClick={onApply}>
-                    {applyLabel}
+                <Button variant="primary" size="sm" fullWidth onClick={onApply} disabled={isSubmitting}>
+                    {isSubmitting ? 'Buscando endereços...' : applyLabel}
                 </Button>
                 {onDismiss && (
-                    <Button variant="ghost" size="sm" fullWidth onClick={onDismiss}>
+                    <Button variant="ghost" size="sm" fullWidth onClick={onDismiss} disabled={isSubmitting}>
                         {dismissLabel}
                     </Button>
                 )}
             </div>
             {onExportDiagnosticExcel && (
-                <Button variant="outline" size="sm" fullWidth onClick={onExportDiagnosticExcel}>
+                <Button variant="outline" size="sm" fullWidth onClick={onExportDiagnosticExcel} disabled={isSubmitting}>
                     Baixar planilha com os endereços que faltaram (.xlsx)
                 </Button>
             )}

@@ -39,10 +39,6 @@ jobs:
       - name: Build production bundle
         run: npm run build
 
-      # Relata vulnerabilidades sem quebrar o CI. A biblioteca xlsx
-      # vulnerável já saiu do projeto; depois de confirmar o audit zerado
-      # fora do ambiente de desenvolvimento, remover o continue-on-error
-      # para tornar a auditoria bloqueante.
-      - name: Audit dependencies (report only)
-        continue-on-error: true
+      # Audit bloqueante: 0 vulnerabilidades após remoção do xlsx e npm audit fix.
+      - name: Audit dependencies
         run: npm audit --audit-level=high
