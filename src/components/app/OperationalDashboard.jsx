@@ -20,15 +20,20 @@ const formatRouteMeta = (entry) => {
         if (idx > 0 && statuses[String(item.id)] === 'done') done += 1;
     });
     const km = Number.isFinite(entry?.routeInfo?.distance) && entry.routeInfo.distance > 0
-        ? (entry.routeInfo.distance / 1000).toFixed(1) : null;
+        ? (entry.routeInfo.distance / 1000).toFixed(1).replace('.', ',') : null;
     return { total, done, km };
 };
 
 const summaryLine = (label, stats) => {
     if (!stats || stats.routes === 0) return null;
-    const parts = [`${stats.done} de ${stats.total} entregas`];
-    if (stats.km > 0) parts.push(`${stats.km.toFixed(1)} km`);
-    if (stats.min > 0) parts.push(`~${Math.round(stats.min)} min de trajeto`);
+    const parts = [`${stats.done} de ${stats.total} ${stats.total === 1 ? 'entrega' : 'entregas'}`];
+    if (stats.km > 0) parts.push(`${stats.km.toFixed(1).replace('.', ',')} km`);
+    if (stats.min > 0) {
+        const totalMin = Math.round(stats.min);
+        parts.push(totalMin >= 60
+            ? `cerca de ${Math.floor(totalMin / 60)} h ${totalMin % 60} min de trajeto`
+            : `cerca de ${totalMin} min de trajeto`);
+    }
     return `${label}: ${parts.join(' · ')}`;
 };
 
@@ -65,7 +70,7 @@ const OperationalDashboard = ({
                 <h1 className="onboarding-title">Sua rota do dia, na melhor ordem</h1>
                 <p className="onboarding-subtitle">
                     Para quem entrega de Shopee, Mercado Livre ou por conta própria:
-                    envie a planilha, confira as paradas e saia navegando.
+                    envie a planilha, confira as paradas e comece a entregar.
                     {FREE_BETA && <strong> Grátis no beta, sem cartão.</strong>}
                 </p>
             </div>
@@ -83,8 +88,8 @@ const OperationalDashboard = ({
                             </span>
                             <span className="last-route-meta tabular-nums">
                                 {latestMeta.done > 0
-                                    ? `${latestMeta.done} de ${latestMeta.total} entregas feitas`
-                                    : `${latestMeta.total} entregas`}
+                                    ? `${latestMeta.done} de ${latestMeta.total} ${latestMeta.total === 1 ? 'entrega feita' : 'entregas feitas'}`
+                                    : `${latestMeta.total} ${latestMeta.total === 1 ? 'entrega' : 'entregas'}`}
                                 {latestMeta.km ? ` · ${latestMeta.km} km` : ''}
                             </span>
                         </span>
@@ -109,7 +114,7 @@ const OperationalDashboard = ({
                     onClick={() => {
                         trackEvent('template_downloaded');
                         downloadCsvTemplate();
-                        onFeedback?.('Modelo baixado. Preencha, apague as linhas de exemplo e importe aqui.', 'success');
+                        onFeedback?.('Modelo baixado. Preencha, apague as linhas de exemplo e envie aqui.', 'success');
                     }}>
                     <Download size={13} aria-hidden="true" /> Baixar modelo de planilha
                 </button>
@@ -144,13 +149,13 @@ const OperationalDashboard = ({
                         <p className="home-saved-start">
                             <Flag size={13} aria-hidden="true" />
                             <span>
-                                Partida salva: <strong>{savedStart.address}</strong>
-                                {' '}— entra sozinha nas próximas rotas.
+                                Ponto de partida salvo: <strong>{savedStart.address}</strong>
+                                {' '}— ele entra sozinho nas próximas rotas.
                             </span>
                             <button type="button" className="chip-btn"
                                 onClick={() => setSavedStart(saveSavedStart(null))}
-                                aria-label="Remover partida salva">
-                                <X size={12} aria-hidden="true" /> Remover
+                                aria-label="Apagar ponto de partida salvo">
+                                <X size={12} aria-hidden="true" /> Apagar
                             </button>
                         </p>
                     )}
@@ -161,9 +166,9 @@ const OperationalDashboard = ({
                                     address: latestStart.streetAddress || latestStart.address,
                                     coords: latestStart.coords || null
                                 }));
-                                onFeedback?.('Partida salva. Ela entra sozinha nas próximas rotas.', 'success');
+                                onFeedback?.('Ponto de partida salvo. Ele entra sozinho nas próximas rotas.', 'success');
                             }}>
-                            <Flag size={13} aria-hidden="true" /> Salvar a partida da última rota
+                            <Flag size={13} aria-hidden="true" /> Salvar o ponto de partida da última rota
                         </button>
                     )}
                     {frequent.length > 0 && (
@@ -175,27 +180,27 @@ const OperationalDashboard = ({
                                     return (
                                         <li key={entry.address} className="frequent-row">
                                             <button type="button" className="frequent-address frequent-copy"
-                                                title="Copiar endereço"
+                                                aria-label={`Copiar endereço ${entry.address}`}
                                                 onClick={async () => {
                                                     try {
                                                         await navigator.clipboard.writeText(entry.address);
                                                         onFeedback?.('Endereço copiado.', 'success');
                                                     } catch {
-                                                        onFeedback?.('Não foi possível copiar o endereço.', 'error');
+                                                        onFeedback?.('Não foi possível copiar o endereço. Tente de novo.', 'error');
                                                     }
                                                 }}>
                                                 {entry.address}
-                                                <span className="frequent-count tabular-nums"> · {entry.count}x</span>
+                                                <span className="frequent-count tabular-nums"> · {entry.count} {entry.count === 1 ? 'vez' : 'vezes'}</span>
                                             </button>
                                             <button type="button"
                                                 className={`chip-btn ${isFavorite ? 'chip-btn-active' : ''}`}
                                                 aria-pressed={isFavorite}
                                                 aria-label={isFavorite
-                                                    ? `Desfavoritar ${entry.address}`
-                                                    : `Favoritar ${entry.address}`}
+                                                    ? `Tirar ${entry.address} dos favoritos`
+                                                    : `Salvar ${entry.address} nos favoritos`}
                                                 onClick={() => setFavorites(toggleFavorite(entry))}>
                                                 <Star size={12} aria-hidden="true" />
-                                                {isFavorite ? 'Favorito' : 'Favoritar'}
+                                                {isFavorite ? 'Salvo' : 'Salvar'}
                                             </button>
                                         </li>
                                     );

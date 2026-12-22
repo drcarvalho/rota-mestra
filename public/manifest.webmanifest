@@ -1,7 +1,7 @@
 {
-  "name": "RotaBoa",
+  "name": "RotaBoa — Sua rota do dia, na melhor ordem",
   "short_name": "RotaBoa",
-  "description": "Envie a planilha de entregas, monte as paradas na melhor ordem e navegue pelo Maps ou Waze. Beta gratuito para entregadores Shopee, Mercado Livre e autônomos.",
+  "description": "Sua rota do dia, na melhor ordem: envie a planilha de entregas, confira as paradas e navegue pelo Maps ou Waze. Beta gratuito, sem cartão, para entregadores Shopee, Mercado Livre e autônomos.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
@@ -32,7 +32,7 @@
     {
       "name": "Nova rota",
       "short_name": "Nova rota",
-      "description": "Enviar planilha e montar uma nova rota",
+      "description": "Enviar a planilha e montar a rota do dia",
       "url": "/?tab=optimizer",
       "icons": [
         {
@@ -45,7 +45,7 @@
     {
       "name": "Histórico de rotas",
       "short_name": "Histórico",
-      "description": "Reabrir uma rota salva anteriormente",
+      "description": "Reabrir uma rota que você já montou",
       "url": "/?tab=history",
       "icons": [
         {
@@ -58,7 +58,7 @@
     {
       "name": "Ver rota de exemplo",
       "short_name": "Exemplo",
-      "description": "Testar o RotaBoa com uma rota fictícia, sem enviar planilha",
+      "description": "Testar o RotaBoa com uma rota de exemplo, sem enviar planilha",
       "url": "/?demo=1",
       "icons": [
         {

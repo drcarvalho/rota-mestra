@@ -19,15 +19,15 @@ const LegalModal = ({ isOpen, onClose }) => {
             <div className="legal-body">
                 {tab === 'privacidade' ? (
                     <>
-                        <p>Suas rotas, histórico e ajustes ficam salvos <strong>neste aparelho</strong> (armazenamento local do navegador). Você pode exportar ou apagar tudo em Configurações → Meus dados.</p>
-                        <p>Para localizar endereços, os endereços importados são enviados ao serviço de geocodificação configurado. Pins de equipe só são compartilhados se você informar um código de equipe. Links de rota compartilhados contêm os dados da rota para quem receber o link.</p>
-                        <p>Não vendemos seus dados. Antes do lançamento comercial, esta minuta deve ser revisada por advogado e indicar controlador, contato e prazos (LGPD).</p>
+                        <p>Suas rotas, histórico e ajustes ficam salvos <strong>neste aparelho</strong> (guardados no próprio aparelho). Você pode baixar uma cópia ou apagar tudo em Configurações, na parte dos seus dados.</p>
+                        <p>Para achar cada endereço no mapa, os endereços que você envia são passados ao serviço de localização configurado. Os pontos conferidos só são compartilhados com a equipe se você informar um código de equipe. Quem recebe um link de rota compartilhado vê os dados daquela rota.</p>
+                        <p>Não vendemos seus dados. Antes do lançamento comercial, esta minuta precisa ser revisada por um advogado e indicar quem é o responsável pelos dados, o contato e os prazos, como pede a LGPD.</p>
                     </>
                 ) : (
                     <>
-                        <p>O RotaBoa ajuda a ordenar entregas e abrir a navegação no Google Maps ou Waze. A sequência sugerida não substitui seu julgamento no trânsito: respeite leis, sinalização e segurança.</p>
-                        <p>Você é responsável pelos dados que importa (ex.: planilhas de clientes) e por ter base legal para tratá-los.</p>
-                        <p>Planos pagos, quando existirem, terão preço e condições exibidos antes de qualquer cobrança. Esta minuta deve ser revisada por advogado antes do lançamento.</p>
+                        <p>O RotaBoa ajuda a montar a rota na melhor ordem e a abrir a navegação no Google Maps ou Waze. A sequência sugerida não substitui seu julgamento no trânsito: respeite leis, sinalização e segurança.</p>
+                        <p>Você é responsável pelos dados que envia (ex.: planilhas de clientes) e por ter base legal (permissão prevista em lei) para tratá-los, como pede a LGPD.</p>
+                        <p>Planos pagos, quando existirem, terão preço e condições mostrados antes de qualquer cobrança. Esta minuta precisa ser revisada por um advogado antes do lançamento.</p>
                     </>
                 )}
             </div>

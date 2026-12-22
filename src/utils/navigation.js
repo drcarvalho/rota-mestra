@@ -3,11 +3,11 @@ export const MAX_GOOGLE_MAPS_WAYPOINTS = 9;
 export const CARGO_ZONES = ['Banco', 'Frente', 'Meio', 'Fundo'];
 
 export const FAILURE_REASONS = [
-    'Ausente / Ninguém atendeu',
-    'Endereço não encontrado',
-    'Estabelecimento fechado',
-    'Recusado pelo destinatário',
-    'Área de risco / Acesso bloqueado'
+    'Ninguém atendeu',
+    'Não achei o endereço',
+    'Estava fechado',
+    'A pessoa recusou',
+    'Não consegui entrar no local'
 ];
 
 export const hasValidCoords = (item) =>
@@ -269,8 +269,8 @@ export const buildDailyReminderIcs = ({ hour = 8, minute = 0, appUrl = '' } = {}
     const uid = `rotaboa-reminder-${now.getTime()}@rotaboa.app`;
     const safeUrl = String(appUrl || '').replace(/[\r\n]/g, '');
     const description = safeUrl
-        ? `Hora de importar sua planilha e organizar suas entregas no RotaBoa: ${safeUrl}`
-        : 'Hora de importar sua planilha e organizar suas entregas no RotaBoa.';
+        ? `Hora de enviar sua planilha e montar sua rota no RotaBoa. ${safeUrl}`
+        : 'Hora de enviar sua planilha e montar sua rota no RotaBoa.';
 
     return [
         'BEGIN:VCALENDAR',

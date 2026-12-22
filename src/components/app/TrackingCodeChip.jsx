@@ -10,8 +10,9 @@ const TrackingCodeChip = ({ code, onCopy, compact = false }) => {
         <button
             type="button"
             className="code-chip tabular-nums"
-            onClick={() => onCopy?.(code, 'Código copiado.')}
-            title={`Copiar ${code}`}
+            onClick={() => onCopy?.(code, 'Código de rastreio copiado.')}
+            title={`Copiar código de rastreio ${code}`}
+            aria-label={`Copiar código de rastreio ${code}`}
         >
             <span>
                 {prefix && <span className="code-chip-prefix">{prefix}</span>}

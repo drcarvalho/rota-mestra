@@ -231,10 +231,10 @@ const run = async () => {
         /Salvar como.*\.xlsx/
     );
     await assert.rejects(parseFile(new File([''], 'vazio.csv')), /vazio/);
-    await assert.rejects(parseFile(new File(['%PDF-1.4 fake'], 'entregas.pdf')), /não suportado/);
+    await assert.rejects(parseFile(new File(['%PDF-1.4 fake'], 'entregas.pdf')), /não entram aqui/);
     await assert.rejects(
         parseFile(new File([new Uint8Array([0x50, 0x4b, 3, 4, 9, 9, 9, 9])], 'corrompido.xlsx')),
-        /corrompido ou protegido por senha/
+        /danificado ou protegido por senha/
     );
     const noAddressInspection = await inspectFileColumns(new File(['Produto;Quantidade\nCaixa;3'], 'estoque.csv'));
     assert.equal(noAddressInspection.suggestedMapping.address, '');

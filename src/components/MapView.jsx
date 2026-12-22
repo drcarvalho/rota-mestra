@@ -34,7 +34,7 @@ function StopPopupActions({
                     className="map-popup-btn map-popup-btn-primary"
                     onClick={runAndClose(() => onNavigateStop(navItem))}
                 >
-                    <Navigation size={12} /> Navegar
+                    <Navigation size={12} aria-hidden="true" /> Navegar até aqui
                 </button>
             )}
             {!isNext && onMakeStopNext && (
@@ -43,7 +43,7 @@ function StopPopupActions({
                     className="map-popup-btn"
                     onClick={runAndClose(onMakeStopNext)}
                 >
-                    <Play size={12} /> Ir agora
+                    <Play size={12} aria-hidden="true" /> Fazer esta agora
                 </button>
             )}
             {showStatusActions && onMarkDone && (
@@ -52,7 +52,7 @@ function StopPopupActions({
                     className="map-popup-btn map-popup-btn-success"
                     onClick={runAndClose(onMarkDone)}
                 >
-                    <Check size={12} /> Entregue
+                    <Check size={12} aria-hidden="true" /> Marcar entregue
                 </button>
             )}
             {showStatusActions && onRequestFail && (
@@ -61,7 +61,7 @@ function StopPopupActions({
                     className="map-popup-btn map-popup-btn-danger"
                     onClick={runAndClose(onRequestFail)}
                 >
-                    <X size={12} /> Falha
+                    <X size={12} aria-hidden="true" /> Não consegui entregar
                 </button>
             )}
             {onSnapStopToGps && (
@@ -70,7 +70,7 @@ function StopPopupActions({
                     className="map-popup-btn map-popup-btn-full"
                     onClick={runAndClose(onSnapStopToGps)}
                 >
-                    <Crosshair size={12} /> Corrigir pino pelo meu GPS
+                    <Crosshair size={12} aria-hidden="true" /> Ajustar o ponto pelo meu GPS
                 </button>
             )}
         </div>
@@ -292,15 +292,15 @@ const renderPackageCard = (pkg, pkgIdx, stopStatuses, keyPrefix = '') => {
     return (
         <div key={`${keyPrefix}${pkg.id}`} className="map-popup-pkg">
             <p className="map-popup-pkg-title tabular-nums">
-                #{pkgIdx + 1}{pkg.trackingCode ? ` · ${pkg.trackingCode}` : ''}
+                Entrega {pkgIdx}{pkg.trackingCode ? ` · ${pkg.trackingCode}` : ''}
             </p>
             <p className="map-popup-pkg-addr">{pkg.displayAddress || pkg.address}</p>
             {pkg.zipCode && <p className="map-popup-meta tabular-nums">CEP {pkg.zipCode}</p>}
-            {pkg.observation && <p className="map-popup-meta">Ref.: {pkg.observation}</p>}
+            {pkg.observation && <p className="map-popup-meta">Referência: {pkg.observation}</p>}
             {pkg.geocodeMeta?.approximate && (
-                <p className="map-popup-approx">Pino aproximado — arraste para ajustar</p>
+                <p className="map-popup-approx">Ponto aproximado no mapa — arraste o ponto para o lugar certo</p>
             )}
-            <p className="map-popup-meta">Status: {pkgLabel}</p>
+            <p className="map-popup-meta">Situação: {pkgLabel}</p>
         </div>
     );
 };
@@ -486,7 +486,7 @@ const MapView = ({
                             >
                                 <Popup>
                                     <div className="map-popup">
-                                        <strong className="map-popup-title" style={{ color: getMarkerColor('start') }}>Partida (Origem)</strong>
+                                        <strong className="map-popup-title" style={{ color: getMarkerColor('start') }}>Ponto de partida</strong>
                                         <p className="map-popup-addr">{items[0].displayAddress || items[0].address}</p>
                                     </div>
                                 </Popup>
@@ -523,11 +523,11 @@ const MapView = ({
                                     <Popup>
                                         <div className="map-popup map-popup-wide">
                                             <strong className="map-popup-title tabular-nums" style={{ color: markerColor }}>
-                                                Parada {stop.stopOrder} · {stop.packages.length} pacote(s)
-                                                {isDestination ? ' · Destino final' : ''}
+                                                Parada {stop.stopOrder} · {stop.packages.length} {stop.packages.length === 1 ? 'pacote' : 'pacotes'}
+                                                {isDestination ? ' · Última parada' : ''}
                                             </strong>
                                             <p className="map-popup-addr">{stop.markerItem.displayAddress || stop.markerItem.address}</p>
-                                            <p className="map-popup-meta tabular-nums">Pendentes: {pendingPackages.length}</p>
+                                            <p className="map-popup-meta tabular-nums">{pendingPackages.length} {pendingPackages.length === 1 ? 'pacote pendente' : 'pacotes pendentes'}</p>
                                             <div className="map-popup-list">
                                                 {(pendingPackages.length ? pendingPackages : stop.packages).map((pkg) =>
                                                     renderPackageCard(pkg, itemIndexById.get(String(pkg.id)) ?? -1, stopStatuses)
@@ -535,7 +535,7 @@ const MapView = ({
                                             </div>
                                             {pendingPackages.length > 0 && pendingPackages.length < stop.packages.length && (
                                                 <details className="map-popup-details">
-                                                    <summary>Ver todos ({stop.packages.length})</summary>
+                                                    <summary>Ver todos os pacotes ({stop.packages.length})</summary>
                                                     <div className="map-popup-list">
                                                         {stop.packages.map((pkg) =>
                                                             renderPackageCard(pkg, itemIndexById.get(String(pkg.id)) ?? -1, stopStatuses, 'all-')
@@ -592,12 +592,12 @@ const MapView = ({
                                     <div className="map-popup">
                                         <strong className="map-popup-title tabular-nums" style={{ color: markerColor }}>
                                             {idx === 0
-                                                ? 'Partida (Origem)'
+                                                ? 'Ponto de partida'
                                                 : isNext
-                                                    ? `Próxima · #${idx}`
+                                                    ? `Próxima entrega · ${idx}`
                                                     : isDestination
-                                                        ? `Destino final · #${idx}`
-                                                        : `Entrega #${idx}`}
+                                                        ? `Última entrega · ${idx}`
+                                                        : `Entrega ${idx}`}
                                         </strong>
                                         {item.trackingCode && (
                                             <p className="map-popup-pkg-title tabular-nums">{item.trackingCode}</p>
@@ -605,7 +605,7 @@ const MapView = ({
                                         <p className="map-popup-addr">{item.displayAddress || item.address}</p>
                                         {item.zipCode && <p className="map-popup-meta tabular-nums">CEP {item.zipCode}</p>}
                                         {item.geocodeMeta?.approximate && (
-                                            <p className="map-popup-approx">Pino aproximado — arraste para ajustar</p>
+                                            <p className="map-popup-approx">Ponto aproximado no mapa — arraste o ponto para o lugar certo</p>
                                         )}
                                         {idx > 0 && (
                                             <StopPopupActions
@@ -669,7 +669,7 @@ const MapView = ({
                                 <div className="map-popup">
                                     <strong className="map-popup-title" style={{ color: '#2563eb' }}>Sua localização</strong>
                                     <p className="map-popup-meta tabular-nums">
-                                        Precisão ~{driverLocation.accuracy || 30} m
+                                        Sua posição pode variar uns {Math.round(driverLocation.accuracy || 30)} m
                                     </p>
                                 </div>
                             </Popup>
@@ -699,8 +699,8 @@ const MapView = ({
                         <MapPin size={18} />
                     </span>
                     <div>
-                        <p className="map-overlay-empty-title">Visualização de rota</p>
-                        <p className="map-overlay-empty-sub">Importe sua planilha ou adicione endereços para visualizar o trajeto no mapa.</p>
+                        <p className="map-overlay-empty-title">O mapa da sua rota aparece aqui</p>
+                        <p className="map-overlay-empty-sub">Envie sua planilha ou adicione endereços para ver as paradas no mapa.</p>
                     </div>
                 </div>
             )}
@@ -713,10 +713,10 @@ const MapView = ({
                         </div>
                     )}
                     <div className="map-legend-items">
-                        <span className="map-legend-item"><i className="legend-dot legend-dot-start" /> Partida / Entregue</span>
+                        <span className="map-legend-item"><i className="legend-dot legend-dot-start" /> Ponto de partida / Entregue</span>
                         <span className="map-legend-item"><i className="legend-dot legend-dot-next" /> Próxima</span>
                         <span className="map-legend-item"><i className="legend-dot legend-dot-pending" /> Pendente</span>
-                        <span className="map-legend-item"><i className="legend-dot legend-dot-fail" /> Falha</span>
+                        <span className="map-legend-item"><i className="legend-dot legend-dot-fail" /> Não entregue</span>
                     </div>
                 </div>
             )}
@@ -731,11 +731,11 @@ const MapView = ({
                                 setManualModeState({ mode: 'driver', forFocusId: currentFocusId });
                                 setDriverFocusNonce((n) => n + 1);
                             }}
-                            title="Centralizar na minha localização"
-                            aria-label="Centralizar na minha localização"
+                            title="Mostrar onde eu estou"
+                            aria-label="Mostrar onde eu estou"
                         >
                             <LocateFixed size={14} aria-hidden="true" />
-                            <span>Eu</span>
+                            <span>Onde estou</span>
                         </button>
                     )}
                     {hasFocusTarget && (
@@ -746,11 +746,11 @@ const MapView = ({
                                 setManualModeState({ mode: 'delivery', forFocusId: currentFocusId });
                                 setFocusNonce((n) => n + 1);
                             }}
-                            title="Dar zoom na entrega atual"
-                            aria-label="Dar zoom na entrega atual"
+                            title="Aproximar da entrega atual"
+                            aria-label="Aproximar da entrega atual"
                         >
                             <Crosshair size={14} aria-hidden="true" />
-                            <span>Entrega</span>
+                            <span>Entrega atual</span>
                         </button>
                     )}
                     {coords.length > 0 && (
@@ -765,7 +765,7 @@ const MapView = ({
                             aria-label="Ver toda a rota no mapa"
                         >
                             {hasFocusTarget ? <Maximize2 size={14} aria-hidden="true" /> : <LocateFixed size={14} aria-hidden="true" />}
-                            <span>{hasFocusTarget ? 'Rota' : 'Centralizar'}</span>
+                            <span>{hasFocusTarget ? 'Rota toda' : 'Centralizar'}</span>
                         </button>
                     )}
                 </div>
@@ -775,17 +775,17 @@ const MapView = ({
                 type="button"
                 className="map-overlay-card map-overlay-provider hide-mobile"
                 onClick={handleCycleProvider}
-                title="Clique para trocar o mapa base"
-                aria-label={`Mapa base atual: ${providerDisplayName}. Clique para trocar.`}
+                title="Trocar o mapa"
+                aria-label={`Trocar o mapa (atual: ${providerDisplayName})`}
             >
                 Mapa: {providerDisplayName} ↻
             </button>
 
             {showSlowTileHint && (
                 <div className="map-overlay-card map-overlay-warning">
-                    <p>Carregando mapa...</p>
+                    <p>O mapa está demorando para carregar.</p>
                     <button type="button" className="chip-btn" onClick={handleCycleProvider}>
-                        Trocar mapa
+                        Trocar de mapa
                     </button>
                 </div>
             )}

@@ -19,19 +19,19 @@
 export const MAX_IMPORT_FILE_BYTES = 10 * 1024 * 1024;
 export const MAX_IMPORT_ROWS = 2000;
 
-const SUPPORTED_HINT = 'Use um arquivo .xlsx (Excel/Shopee/Mercado Livre), .csv ou cole os endereços (um por linha).';
+const SUPPORTED_HINT = 'Envie um arquivo .xlsx (Excel, Shopee ou Mercado Livre), .csv, ou cole os endereços, um por linha.';
 
 const readRawRows = async (file) => {
     if (!file || typeof file.arrayBuffer !== 'function') {
-        throw new Error(`Nenhum arquivo válido foi selecionado. ${SUPPORTED_HINT}`);
+        throw new Error(`Nenhum arquivo foi escolhido. ${SUPPORTED_HINT}`);
     }
     const name = String(file.name || '');
     const extension = name.includes('.') ? name.split('.').pop().toLowerCase() : '';
     if (file.size === 0) {
-        throw new Error(`O arquivo "${name || 'selecionado'}" está vazio (0 bytes). Exporte a planilha de novo e tente outra vez.`);
+        throw new Error(`O arquivo "${name || 'escolhido'}" está vazio. Gere a planilha de novo e tente outra vez.`);
     }
     if (file.size > MAX_IMPORT_FILE_BYTES) {
-        throw new Error(`O arquivo é grande demais (${(file.size / 1024 / 1024).toFixed(1)} MB; limite de ${MAX_IMPORT_FILE_BYTES / 1024 / 1024} MB). Divida a planilha em partes menores ou exporte só as colunas de endereço.`);
+        throw new Error(`O arquivo é grande demais (${(file.size / 1024 / 1024).toFixed(1).replace('.', ',')} MB; o limite é ${MAX_IMPORT_FILE_BYTES / 1024 / 1024} MB). Divida a planilha em partes menores ou gere só as colunas de endereço.`);
     }
 
     const buffer = await file.arrayBuffer();
@@ -40,7 +40,7 @@ const readRawRows = async (file) => {
     const isLegacyXls = head[0] === 0xd0 && head[1] === 0xcf && head[2] === 0x11 && head[3] === 0xe0; // OLE/BIFF
 
     if (isLegacyXls || (extension === 'xls' && !isZip)) {
-        throw new Error('Arquivos .xls antigos não são mais lidos (o leitor antigo tinha falhas de segurança). Abra no Excel/planilha, use "Salvar como" e escolha .xlsx — ou exporte como .csv — e importe de novo.');
+        throw new Error('Arquivos .xls antigos não abrem mais aqui. Abra no Excel, use "Salvar como", escolha .xlsx (ou .csv) e envie de novo.');
     }
     // Content wins over the extension: a .csv that is really a zip is an
     // .xlsx, and an .xlsx that is really text is parsed as CSV below.
@@ -50,11 +50,11 @@ const readRawRows = async (file) => {
     if (['csv', 'txt', 'tsv', 'xlsx', ''].includes(extension)) {
         const text = decodeSpreadsheetText(buffer);
         if (extension === 'xlsx' && !looksLikeText(text)) {
-            throw new Error('Não consegui abrir esse .xlsx: ele parece corrompido ou protegido por senha. Remova a senha, salve de novo como .xlsx (ou .csv) e tente outra vez.');
+            throw new Error('Não consegui abrir esse .xlsx: ele parece danificado ou protegido por senha. Tire a senha, salve de novo como .xlsx (ou .csv) e envie outra vez.');
         }
         return matrixToRowObjects(await readCsvMatrix(text));
     }
-    throw new Error(`Formato ".${extension}" não suportado. ${SUPPORTED_HINT}`);
+    throw new Error(`Arquivos ".${extension}" não entram aqui. ${SUPPORTED_HINT}`);
 };
 
 export const inspectFileColumns = async (file) => {
@@ -64,10 +64,10 @@ export const inspectFileColumns = async (file) => {
     const suggestedMapping = detectColumnMapping(firstRow || {});
     const warnings = [];
     if (!suggestedMapping.address) {
-        warnings.push(`Não encontrei uma coluna de endereço óbvia${headers.length ? ` (colunas: ${headers.join(', ')})` : ''}. Escolha abaixo qual coluna contém o endereço de entrega.`);
+        warnings.push(`Não reconheci a coluna de endereço${headers.length ? ` (colunas: ${headers.join(', ')})` : ''}. Escolha abaixo qual coluna tem o endereço de entrega.`);
     }
     if (rows.length === 0) {
-        warnings.push('A planilha não tem linhas de dados depois do cabeçalho. Confira se exportou as entregas do dia certo.');
+        warnings.push('A planilha só tem o cabeçalho, sem entregas. Confira se baixou as entregas do dia certo.');
     }
     return {
         headers,
@@ -102,7 +102,7 @@ export const parsePastedAddresses = (rawText) => {
             : 'Cole pelo menos um endereço, um por linha. Exemplo: "Rua das Flores, 120, Centro, Bauru, SP".');
     }
     if (lines.length > 500) {
-        throw new Error(`Você colou ${lines.length} linhas; o limite é 500 por vez. Divida a lista em partes e importe uma de cada vez.`);
+        throw new Error(`Você colou ${lines.length} linhas e o limite é 500 por vez. Divida a lista em partes e envie uma de cada vez.`);
     }
     const splitLine = (line) => line.split(/\t|;/).map((cell) => cell.trim());
     const matrix = lines.map(splitLine);
@@ -159,13 +159,13 @@ const decodeSpreadsheetText = (buffer) => {
 
 const readCsvMatrix = async (text) => {
     if (!text.trim()) {
-        throw new Error('O arquivo está vazio. Exporte a planilha de novo (com as entregas) e tente outra vez.');
+        throw new Error('O arquivo está vazio. Gere a planilha de novo, com as entregas, e tente outra vez.');
     }
     const { default: Papa } = await import('papaparse');
     const results = Papa.parse(text, { header: false, skipEmptyLines: 'greedy' });
     const matrix = (results.data || []).filter((row) => Array.isArray(row) && row.some((cell) => String(cell ?? '').trim()));
     if (matrix.length === 0) {
-        throw new Error('Não encontrei nenhuma linha nesse CSV. Confira o separador (vírgula, ponto e vírgula ou tab) e se a primeira linha é o cabeçalho.');
+        throw new Error('Não achei nenhuma entrega nesse CSV. Confira se a primeira linha é o cabeçalho e se as colunas estão separadas por vírgula ou ponto e vírgula.');
     }
     return matrix;
 };
@@ -192,13 +192,13 @@ const readExcelMatrix = async (buffer) => {
         const { readSheet } = await import('read-excel-file/universal-single-thread');
         matrix = await readSheet(new Blob([buffer]));
     } catch {
-        throw new Error('Não consegui abrir esse Excel: ele pode estar corrompido ou protegido por senha. Remova a senha, salve de novo como .xlsx (ou exporte .csv) e tente outra vez.');
+        throw new Error('Não consegui abrir esse Excel: ele pode estar danificado ou protegido por senha. Tire a senha, salve de novo como .xlsx (ou .csv) e envie outra vez.');
     }
     const rows = (matrix || [])
         .map((row) => (Array.isArray(row) ? row.map(normalizeExcelCell) : []))
         .filter((row) => row.some((cell) => String(cell ?? '').trim()));
     if (rows.length === 0) {
-        throw new Error('A primeira aba da planilha está vazia. Confira se as entregas estão na primeira aba e exporte de novo.');
+        throw new Error('A primeira aba da planilha está vazia. Confira se as entregas estão na primeira aba e gere o arquivo de novo.');
     }
     return rows;
 };
@@ -220,7 +220,7 @@ const matrixToRowObjects = (matrix) => {
         })
         .filter((row) => row.some((cell) => String(cell ?? '').trim()));
     if (rows.length === 0) {
-        throw new Error('A planilha não tem linhas com dados. Confira se exportou as entregas do dia certo.');
+        throw new Error('A planilha está sem entregas. Confira se baixou o dia certo.');
     }
 
     // Some exports carry title/preamble rows above the real header: adopt a
@@ -255,7 +255,7 @@ const matrixToRowObjects = (matrix) => {
     }
 
     if (dataRows.length > MAX_IMPORT_ROWS) {
-        throw new Error(`A planilha tem ${dataRows.length} linhas; o limite por importação é ${MAX_IMPORT_ROWS}. Divida em arquivos menores (ex.: por região ou por dia).`);
+        throw new Error(`A planilha tem ${dataRows.length.toLocaleString('pt-BR')} linhas e o limite por envio é ${MAX_IMPORT_ROWS.toLocaleString('pt-BR')}. Divida em arquivos menores (ex.: por região ou por dia).`);
     }
 
     const seen = new Map();

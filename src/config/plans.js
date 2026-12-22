@@ -23,15 +23,15 @@ export const PLANS = [
         name: 'Free',
         priceLabel: 'Grátis',
         tagline: 'Para começar hoje',
-        features: ['Importar planilha (Shopee, Mercado Livre, CSV/Excel)', 'Otimizar a rota no mapa', 'Modo motorista com Maps/Waze', 'Histórico salvo neste aparelho']
+        features: ['Enviar planilha (Shopee, Mercado Livre, CSV/Excel)', 'Montar a rota na melhor ordem', 'Entregar parada por parada com Google Maps ou Waze', 'Histórico salvo neste aparelho']
     },
     {
         key: 'pro',
         name: 'Pro',
         // Sugestão editável — NÃO é preço definitivo publicado.
         priceLabel: 'Em breve',
-        priceHint: 'Faixa sugerida (editável em src/config/plans.js): R$ 19–29/mês',
+        priceHint: 'Preço ainda em estudo: algo entre R$ 19 e R$ 29 por mês.',
         tagline: 'Para quem entrega todo dia',
-        features: ['Tudo do Free', 'Rotas maiores e reotimização por GPS sem limites do Free*', 'Pins compartilhados da equipe', 'Compartilhar rota por link', 'Suporte prioritário']
+        features: ['Tudo do Free', 'Rotas maiores e reordenar pelo GPS sem os limites do Free*', 'Pontos conferidos compartilhados com a equipe', 'Compartilhar a rota por link', 'Recursos novos em primeira mão']
     }
 ];

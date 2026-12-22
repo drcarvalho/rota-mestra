@@ -77,7 +77,7 @@ const ActiveStopCardBody = ({
     const pendingInCurrentStop = isMultiPackageStop
         ? currentStopItems.filter((pkg) => (stopStatuses[String(pkg.id)] || 'pending') === 'pending').length
         : 1;
-    const primaryNavLabel = navApp === 'waze' ? 'Abrir no Waze' : 'Abrir no Maps';
+    const primaryNavLabel = navApp === 'waze' ? 'Abrir no Waze' : 'Abrir no Google Maps';
     const altNavLabel = navApp === 'waze' ? 'Google Maps' : 'Waze';
     const timeWindowLabel = formatTimeWindow(currentItem);
 
@@ -86,10 +86,10 @@ const ActiveStopCardBody = ({
             <div className="active-stop-head">
                 <span className="active-stop-eyebrow tabular-nums">
                     {deliveryCountMode === 'stops' && currentStopInfo
-                        ? `Parada ${currentStopInfo.stopOrder} · ${resolvedCount + 1}/${deliveryStats.total}`
+                        ? `Parada ${currentStopInfo.stopOrder} · ${resolvedCount + 1} de ${deliveryStats.total}`
                         : `Entrega ${resolvedCount + 1} de ${deliveryStats.total}`}
-                    {remainingKm !== null ? ` · ${remainingKm.toFixed(1)} km` : ''}
-                    {remainingMin !== null ? ` · ${remainingMin} min` : ''}
+                    {remainingKm !== null ? ` · ${remainingKm.toFixed(1).replace('.', ',')} km` : ''}
+                    {remainingMin !== null ? ` · ${remainingMin >= 60 ? `${Math.floor(remainingMin / 60)} h ${remainingMin % 60} min` : `${remainingMin} min`}` : ''}
                 </span>
                 <div className="active-stop-head-right">
                     {hasValidCoords(currentItem) && onFocusStopOnMap && (
@@ -97,13 +97,14 @@ const ActiveStopCardBody = ({
                             type="button"
                             className="chip-btn"
                             onClick={() => onFocusStopOnMap(currentItem)}
-                            title="Focar no mapa"
+                            title="Ver esta parada no mapa"
+                            aria-label="Ver esta parada no mapa"
                         >
-                            <MapPin size={11} aria-hidden="true" /> Mapa
+                            <MapPin size={11} aria-hidden="true" /> Ver no mapa
                         </button>
                     )}
                     {canUndo && onUndo && (
-                        <button type="button" className="chip-btn chip-btn-undo" onClick={onUndo}>
+                        <button type="button" className="chip-btn chip-btn-undo" onClick={onUndo} aria-label="Desfazer última marcação">
                             <RotateCcw size={10} aria-hidden="true" /> Desfazer
                         </button>
                     )}
@@ -116,7 +117,9 @@ const ActiveStopCardBody = ({
                         <button
                             type="button"
                             className="code-chip tabular-nums"
-                            onClick={() => onCopyText(currentItem.trackingCode, 'Código copiado.')}
+                            onClick={() => onCopyText(currentItem.trackingCode, 'Código de rastreio copiado.')}
+                            title={`Copiar código de rastreio ${currentItem.trackingCode}`}
+                            aria-label={`Copiar código de rastreio ${currentItem.trackingCode}`}
                         >
                             <span>{currentItem.trackingCode}</span>
                             <Copy size={11} aria-hidden="true" />
@@ -133,7 +136,7 @@ const ActiveStopCardBody = ({
                         </span>
                     )}
                     {currentItem.geocodeMeta?.approximate && (
-                        <span className="meta-chip meta-chip-warning">Pino aproximado</span>
+                        <span className="meta-chip meta-chip-warning" title="Confira o endereço: o ponto pode não estar no lugar exato">Ponto aproximado no mapa</span>
                     )}
                 </div>
             )}
@@ -144,7 +147,7 @@ const ActiveStopCardBody = ({
 
             {currentItem.observation && (
                 <p className="stop-reference-box">
-                    <span>Ref.:</span> {currentItem.observation}
+                    <span>Referência:</span> {currentItem.observation}
                 </p>
             )}
 
@@ -152,7 +155,7 @@ const ActiveStopCardBody = ({
                 <div className="stop-packages-box">
                     <div className="stop-packages-head">
                         <span className="field-label tabular-nums">
-                            {currentStopItems.length} pacotes nesta parada ({pendingInCurrentStop} pendente(s))
+                            {currentStopItems.length} pacotes nesta parada · {pendingInCurrentStop} {pendingInCurrentStop === 1 ? 'pendente' : 'pendentes'}
                         </span>
                         {pendingInCurrentStop > 1 && onMarkStopDone && (
                             <button
@@ -160,7 +163,7 @@ const ActiveStopCardBody = ({
                                 className="chip-btn"
                                 onClick={() => onMarkStopDone(currentStopInfo.itemIds)}
                             >
-                                Entregar todos
+                                Marcar todos entregues
                             </button>
                         )}
                     </div>
@@ -175,7 +178,7 @@ const ActiveStopCardBody = ({
 
             <div className="active-stop-actions">
                 <p className="delivery-step-hint">
-                    <span>1º</span> Abra o GPS → <span>2º</span> Marque o resultado
+                    <span>1º</span> Abra a navegação → <span>2º</span> Marque como foi a entrega
                 </p>
                 <Button variant="primary" size="lg" fullWidth onClick={onOpenNavigation}>
                     <Navigation size={17} /> {primaryNavLabel}
@@ -185,7 +188,7 @@ const ActiveStopCardBody = ({
                     <>
                         <SwipeConfirmButton
                             key={`swipe-${currentItem.id}`}
-                            label="Deslize para entregar"
+                            label="Deslize para marcar entregue"
                             confirmedLabel="Entregue!"
                             onConfirm={completeCurrentDelivery}
                         />
@@ -195,7 +198,7 @@ const ActiveStopCardBody = ({
                                 size="sm"
                                 onClick={() => onRequestFail(currentIdx)}
                             >
-                                <X size={15} /> Não entregue
+                                <X size={15} aria-hidden="true" /> Não entreguei
                             </Button>
 
                             <div className="delivery-footer-more">
@@ -205,7 +208,7 @@ const ActiveStopCardBody = ({
                                     onClick={() => setShowMoreActions((prev) => !prev)}
                                     aria-expanded={showMoreActions}
                                 >
-                                    <MoreHorizontal size={15} /> Mais
+                                    <MoreHorizontal size={15} aria-hidden="true" /> Mais opções
                                     {showMoreActions ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
                                 </Button>
                             </div>
@@ -222,7 +225,7 @@ const ActiveStopCardBody = ({
                                 onClick={handleInteractiveDone}
                             >
                                 <Check size={19} strokeWidth={2.7} />
-                                {isConfirmingDone ? 'Entregue!' : 'Entregue'}
+                                {isConfirmingDone ? 'Entregue!' : 'Marcar entregue'}
                             </Button>
                             <Button
                                 variant="danger-soft"
@@ -231,7 +234,7 @@ const ActiveStopCardBody = ({
                                 className="outcome-btn-fail"
                                 onClick={() => onRequestFail(currentIdx)}
                             >
-                                <X size={18} strokeWidth={2.4} /> Não entregue
+                                <X size={18} strokeWidth={2.4} aria-hidden="true" /> Não consegui entregar
                             </Button>
                         </div>
                         <div className="delivery-footer-row delivery-footer-row-end">
@@ -251,13 +254,13 @@ const ActiveStopCardBody = ({
                 {showMoreActions && (
                     <div className="delivery-more-drawer">
                         <label className="field-group" style={{ marginBottom: '0.45rem' }}>
-                            <span className="field-label">Recebedor / comprovante (opcional)</span>
+                            <span className="field-label">Quem recebeu (opcional)</span>
                             <input
                                 type="text"
                                 className="field-control"
                                 value={recipientName}
                                 onChange={(e) => setRecipientName(e.target.value)}
-                                placeholder="Ex.: Portaria / João"
+                                placeholder="Ex.: portaria ou João"
                                 maxLength={100}
                             />
                         </label>
@@ -282,7 +285,7 @@ const ActiveStopCardBody = ({
                                     fullWidth
                                     onClick={() => (onPostponeStop ? onPostponeStop(currentIdx, 2) : onSkipToEnd(currentIdx))}
                                 >
-                                    <SkipForward size={14} /> Fazer depois
+                                    <SkipForward size={14} aria-hidden="true" /> Deixar para depois
                                 </Button>
                             )}
                             {onSnapStopToGps && (
@@ -293,7 +296,7 @@ const ActiveStopCardBody = ({
                                     disabled={isLocatingGps}
                                     onClick={() => onSnapStopToGps(isMultiPackageStop ? currentStopInfo.itemIds : [currentItem.id])}
                                 >
-                                    <Crosshair size={14} /> Corrigir pino GPS
+                                    <Crosshair size={14} aria-hidden="true" /> {isLocatingGps ? 'Buscando sua localização...' : 'Ajustar o ponto pelo meu GPS'}
                                 </Button>
                             )}
                         </div>
@@ -302,7 +305,7 @@ const ActiveStopCardBody = ({
 
                 {nextStopPreview && (
                     <p className="next-preview-line">
-                        <span>Depois:</span> {nextStopPreview}
+                        <span>A seguir:</span> {nextStopPreview}
                     </p>
                 )}
             </div>
@@ -340,16 +343,16 @@ const ActiveDeliveryCard = (props) => {
                 </div>
                 <div className="finished-actions">
                     <Button variant="primary" size="lg" fullWidth onClick={onResetWorkspace}>
-                        <RotateCcw size={16} /> Nova rota
+                        <RotateCcw size={16} aria-hidden="true" /> Começar nova rota
                     </Button>
                     <div className="field-grid-2">
                         {onShareDaySummary && (
                             <Button variant="success-soft" size="sm" fullWidth onClick={onShareDaySummary}>
-                                <Share2 size={14} /> WhatsApp
+                                <Share2 size={14} aria-hidden="true" /> Compartilhar resumo no WhatsApp
                             </Button>
                         )}
                         <Button variant="outline" size="sm" fullWidth onClick={onExportExcel}>
-                            <Download size={14} /> Excel
+                            <Download size={14} aria-hidden="true" /> Baixar planilha Excel
                         </Button>
                     </div>
                     {canUndo && onUndo && (

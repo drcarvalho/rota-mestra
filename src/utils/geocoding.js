@@ -14,7 +14,7 @@ const DEFAULT_LOCALITY_HINT = (import.meta?.env?.VITE_DEFAULT_CITY_HINT || '').t
 const DEFAULT_CITY_TOKEN = DEFAULT_LOCALITY_HINT.split(',')[0].trim().toLowerCase();
 
 const createAbortError = () => {
-    const err = new Error('Operação cancelada.');
+    const err = new Error('Busca de endereços cancelada.');
     err.name = 'AbortError';
     return err;
 };

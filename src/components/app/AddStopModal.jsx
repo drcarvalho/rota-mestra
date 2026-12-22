@@ -30,7 +30,7 @@ const AddStopForm = ({ isSubmitting, onAddStop, onClose }) => {
     return (
         <form onSubmit={handleSubmit} className="panel-stack">
             <label className="field-group">
-                <span className="field-label">Endereço ou CEP *</span>
+                <span className="field-label">Endereço ou CEP (obrigatório)</span>
                 <input
                     type="text"
                     className={`field-control ${errorMsg ? 'field-control-has-error' : ''}`}
@@ -56,7 +56,7 @@ const AddStopForm = ({ isSubmitting, onAddStop, onClose }) => {
                     />
                 </label>
                 <label className="field-group">
-                    <span className="field-label">Código (opcional)</span>
+                    <span className="field-label">Código de rastreio (opcional)</span>
                     <input
                         type="text"
                         className="field-control"
@@ -69,14 +69,14 @@ const AddStopForm = ({ isSubmitting, onAddStop, onClose }) => {
                 </label>
             </div>
 
-            {errorMsg && <p className="field-error">{errorMsg}</p>}
+            {errorMsg && <p className="field-error" role="alert">{errorMsg}</p>}
 
             <div className="field-grid-2">
                 <Button type="button" variant="outline" size="sm" fullWidth onClick={onClose} disabled={isSubmitting}>
                     Cancelar
                 </Button>
                 <Button type="submit" variant="primary" size="sm" fullWidth disabled={isSubmitting}>
-                    <Plus size={14} /> {isSubmitting ? 'Buscando...' : 'Adicionar na rota'}
+                    <Plus size={14} /> {isSubmitting ? 'Buscando endereço...' : 'Adicionar parada'}
                 </Button>
             </div>
         </form>
@@ -89,7 +89,7 @@ const AddStopModal = ({ isOpen, isSubmitting = false, onAddStop, onClose }) => {
             isOpen={isOpen}
             onClose={onClose}
             title="Adicionar parada"
-            ariaLabel="Adicionar parada avulsa"
+            ariaLabel="Adicionar parada"
             closeDisabled={isSubmitting}
         >
             {isOpen && (

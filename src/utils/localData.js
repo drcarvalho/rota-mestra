@@ -19,7 +19,7 @@ export const exportLocalData = async () => {
     const payload = {
         app: 'RotaBoa',
         exportedAt: new Date().toISOString(),
-        note: 'Cópia dos dados salvos neste aparelho (rotas, histórico, ajustes, pins).',
+        note: 'Cópia dos dados salvos neste aparelho (rotas, histórico, ajustes e pontos salvos).',
         localStorage: local,
         indexedDb
     };

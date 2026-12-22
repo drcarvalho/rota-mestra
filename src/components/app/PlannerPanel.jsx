@@ -54,12 +54,12 @@ const PlannerPanel = ({
     const hasGpsOrigin = items.some((item) => String(item.id) === 'gps-origin');
 
     const activeOptionTags = [];
-    if (deliveryCountMode === 'packages') activeOptionTags.push('Por pacotes');
+    if (deliveryCountMode === 'packages') activeOptionTags.push('Contando pacotes');
     if (roundTrip) activeOptionTags.push('Ida e volta');
-    if (startPointId && !hasGpsOrigin) activeOptionTags.push('Início manual');
+    if (startPointId && !hasGpsOrigin) activeOptionTags.push('Ponto de partida escolhido');
 
     const subtitleParts = [
-        detectedCity || (importStats.isSpx ? 'Shopee (SPX)' : null),
+        detectedCity || (importStats.isSpx ? 'Shopee' : null),
         importStats.isSpx && detectedCity ? 'Shopee' : null,
         ...activeOptionTags
     ].filter(Boolean);
@@ -91,31 +91,31 @@ const PlannerPanel = ({
             <section className="card planner-card">
                 <div className="card-head-row">
                     <div>
-                        <span className="eyebrow-tag eyebrow-tag-info">Confira e monte a rota</span>
+                        <span className="eyebrow-tag eyebrow-tag-info">Confira as paradas e monte a rota</span>
                         <h2 className="panel-heading tabular-nums">{routeCountLabel}</h2>
                         <p className="clean-muted">
-                            {subtitleParts.length > 0 ? subtitleParts.join(' · ') : 'Pronta para montar a melhor ordem'}
+                            {subtitleParts.length > 0 ? subtitleParts.join(' · ') : 'Pronta para montar a rota na melhor ordem'}
                         </p>
                     </div>
                     <Button variant="outline" size="sm" onClick={onResetWorkspace} title="Enviar outra planilha">
-                        <Upload size={14} /> Trocar
+                        <Upload size={14} /> Trocar planilha
                     </Button>
                 </div>
 
                 <div className="kpi-grid kpi-grid-3">
                     <StatCard
-                        label="Registros"
+                        label="Endereços"
                         value={importStats.total}
                         subtle
                     />
                     <StatCard
-                        label="Com GPS"
+                        label="Já no mapa"
                         value={importStats.withCoords}
                         tone={importStats.withCoords > 0 ? 'success' : 'neutral'}
                         subtle
                     />
                     <StatCard
-                        label="A localizar"
+                        label="Falta achar"
                         value={importStats.pendingGeocode}
                         tone={importStats.pendingGeocode > 0 ? 'primary' : 'neutral'}
                         subtle
@@ -125,7 +125,7 @@ const PlannerPanel = ({
                 {hasGpsOrigin ? (
                     <div className="planner-origin-hint planner-origin-hint-ok">
                         <Crosshair size={14} aria-hidden="true" />
-                        <span>Saída definida pelo seu GPS atual ✓</span>
+                        <span>Ponto de partida: sua localização atual ✓</span>
                     </div>
                 ) : !startPointId ? (
                     <button
@@ -135,7 +135,7 @@ const PlannerPanel = ({
                         disabled={isLocatingGps}
                     >
                         <Crosshair size={14} aria-hidden="true" />
-                        <span>Vai sair de onde você está? Toque para usar <strong>minha localização</strong></span>
+                        <span>Vai sair de onde você está? Toque para partir da <strong>sua localização atual</strong></span>
                     </button>
                 ) : null}
 
@@ -148,7 +148,7 @@ const PlannerPanel = ({
                             onClick={onStartOptimization}
                             disabled={items.length < 2}
                         >
-                            <Zap size={18} /> Montar rota na melhor ordem <ArrowRight size={17} aria-hidden="true" />
+                            <Zap size={18} /> Montar a rota na melhor ordem <ArrowRight size={17} aria-hidden="true" />
                         </Button>
                     </div>
 
@@ -161,7 +161,7 @@ const PlannerPanel = ({
                             disabled={isLocatingGps}
                         >
                             <Crosshair size={14} />
-                            {isLocatingGps ? 'GPS...' : hasGpsOrigin ? 'GPS ativo' : 'Partida GPS'}
+                            {isLocatingGps ? 'Buscando GPS...' : hasGpsOrigin ? 'Partindo daqui ✓' : 'Sair daqui (GPS)'}
                         </Button>
 
                         <Button
@@ -170,7 +170,7 @@ const PlannerPanel = ({
                             fullWidth
                             onClick={onOpenOptions}
                         >
-                            <SlidersHorizontal size={14} /> Editar opções
+                            <SlidersHorizontal size={14} /> Ajustar a rota
                         </Button>
                     </div>
 
@@ -181,7 +181,7 @@ const PlannerPanel = ({
                             fullWidth
                             onClick={onOpenAddStop}
                         >
-                            <Plus size={14} /> Adicionar endereço na lista
+                            <Plus size={14} /> Adicionar uma parada
                         </Button>
                     )}
                 </div>
@@ -194,7 +194,7 @@ const PlannerPanel = ({
                             onClick={() => setShowStopsPreview((v) => !v)}
                             aria-expanded={showStopsPreview}
                         >
-                            <span>Entregas da planilha ({items.length})</span>
+                            <span>Paradas da planilha ({items.length})</span>
                             {showStopsPreview ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
                         </button>
 
@@ -215,23 +215,23 @@ const PlannerPanel = ({
                                                     className="field-control"
                                                     value={editingAddress}
                                                     onChange={(e) => setEditingAddress(e.target.value)}
-                                                    placeholder="Endereço completo"
-                                                    aria-label="Editar endereço"
+                                                    placeholder="Ex.: Rua das Flores, 120, Centro, Campinas"
+                                                    aria-label="Editar endereço da parada"
                                                 />
                                                 <input
                                                     type="text"
                                                     className="field-control"
                                                     value={editingObs}
                                                     onChange={(e) => setEditingObs(e.target.value)}
-                                                    placeholder="Referência / observação (opcional)"
-                                                    aria-label="Editar referência"
+                                                    placeholder="Referência: portão azul, deixar na portaria (opcional)"
+                                                    aria-label="Editar referência ou observação da parada"
                                                 />
                                                 <div className="field-grid-2">
                                                     <Button variant="outline" size="sm" fullWidth onClick={cancelEdit}>
-                                                        <X size={13} /> Cancelar
+                                                        <X size={13} /> Cancelar edição
                                                     </Button>
                                                     <Button variant="primary" size="sm" fullWidth onClick={() => saveEdit(item.id)}>
-                                                        <Check size={13} /> Salvar
+                                                        <Check size={13} /> Salvar endereço
                                                     </Button>
                                                 </div>
                                             </div>
@@ -248,8 +248,8 @@ const PlannerPanel = ({
                                                 <div className="planner-stop-meta">
                                                     {parts.secondary && <span>{parts.secondary}</span>}
                                                     {item.trackingCode && <span className="tabular-nums">{item.trackingCode}</span>}
-                                                    {isStart && <StatusBadge tone="success" label="Partida" />}
-                                                    {hasCoords && !isStart && <StatusBadge tone="info" label="Localizado" />}
+                                                    {isStart && <StatusBadge tone="success" label="Ponto de partida" />}
+                                                    {hasCoords && !isStart && <StatusBadge tone="info" label="Já no mapa" />}
                                                 </div>
                                             </div>
                                             <div className="planner-stop-actions">
@@ -269,8 +269,8 @@ const PlannerPanel = ({
                                                         type="button"
                                                         className="stop-icon-btn"
                                                         onClick={() => onChangeStartPointId(idStr)}
-                                                        title="Definir como partida"
-                                                        aria-label={`Definir parada ${idx + 1} como partida`}
+                                                        title="Definir como ponto de partida"
+                                                        aria-label={`Definir parada ${idx + 1} como ponto de partida`}
                                                     >
                                                         <Flag size={13} />
                                                     </button>
@@ -281,7 +281,7 @@ const PlannerPanel = ({
                                                         className="stop-icon-btn"
                                                         onClick={() => beginEdit(item)}
                                                         title="Editar endereço"
-                                                        aria-label={`Editar parada ${idx + 1}`}
+                                                        aria-label={`Editar endereço da parada ${idx + 1}`}
                                                     >
                                                         <Pencil size={13} />
                                                     </button>
@@ -292,7 +292,7 @@ const PlannerPanel = ({
                                                         className="stop-icon-btn stop-icon-btn-danger"
                                                         onClick={() => onRemoveStop(item.id)}
                                                         title="Remover parada"
-                                                        aria-label={`Remover parada ${idx + 1}`}
+                                                        aria-label={`Remover parada ${idx + 1} da rota`}
                                                     >
                                                         <Trash2 size={13} />
                                                     </button>
@@ -311,9 +311,9 @@ const PlannerPanel = ({
                         <div className="geocode-issues-head">
                             <p className="field-label">Não achei estes endereços ({geocodeIssues.length})</p>
                             <p className="field-hint">
-                                Confira rua e número, escreva o bairro e a cidade por extenso
-                                (sem abreviar) ou toque em <strong>Só CEP</strong> para tentar pelo CEP.
-                                Depois toque em Salvar e montar de novo.
+                                Confira a rua e o número e escreva bairro e cidade por extenso,
+                                sem abreviar. Se não resolver, toque em <strong>Usar só o CEP</strong>.
+                                Depois, salve para montar a rota de novo.
                             </p>
                         </div>
                         <div className="geocode-issues-list">
@@ -333,7 +333,7 @@ const PlannerPanel = ({
                                                         onChangeIssueEdit(String(issue.id), zipOnly);
                                                     }}
                                                 >
-                                                    Só CEP
+                                                    Usar só o CEP
                                                 </button>
                                             )}
                                             {onRemoveGeocodeIssue && (
@@ -342,7 +342,7 @@ const PlannerPanel = ({
                                                     className="chip-btn"
                                                     onClick={() => onRemoveGeocodeIssue(issue.id)}
                                                 >
-                                                    Remover
+                                                    Remover da rota
                                                 </button>
                                             )}
                                         </div>
@@ -351,21 +351,22 @@ const PlannerPanel = ({
                                         className="field-control"
                                         value={geocodeIssueEdits[String(issue.id)] ?? issue.address}
                                         onChange={(e) => onChangeIssueEdit(String(issue.id), e.target.value)}
-                                        placeholder="Corrija o endereço"
+                                        placeholder="Ex.: Rua das Flores, 120, Centro, Campinas"
+                                        aria-label="Corrigir endereço não encontrado"
                                     />
                                 </div>
                             ))}
                         </div>
                         <div className="field-grid-2">
                             <Button variant="primary" size="sm" fullWidth onClick={onApplyGeocodeIssueEdits}>
-                                Salvar e montar de novo
+                                Salvar e montar a rota de novo
                             </Button>
                             <Button variant="ghost" size="sm" fullWidth onClick={onClearGeocodeIssues}>
-                                Dispensar
+                                Deixar para depois
                             </Button>
                         </div>
                         <Button variant="outline" size="sm" fullWidth onClick={onExportDiagnosticExcel}>
-                            Baixar planilha com o que faltou (.xlsx)
+                            Baixar planilha com os endereços que faltaram (.xlsx)
                         </Button>
                     </div>
                 )}

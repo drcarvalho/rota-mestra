@@ -22,7 +22,7 @@ const Modal = ({
             className="sheet-backdrop"
             role="dialog"
             aria-modal="true"
-            aria-label={ariaLabel || (typeof title === 'string' ? title : 'Diálogo')}
+            aria-label={ariaLabel || (typeof title === 'string' ? title : 'Janela')}
             onClick={(e) => {
                 if (e.target === e.currentTarget && !closeDisabled) onClose?.();
             }}
@@ -43,7 +43,7 @@ const Modal = ({
                         className="sheet-close-btn"
                         onClick={onClose}
                         disabled={closeDisabled}
-                        aria-label="Fechar"
+                        aria-label="Fechar esta janela"
                     >
                         <X size={16} />
                     </button>

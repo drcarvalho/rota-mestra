@@ -37,13 +37,13 @@ export const useRouteNavigation = ({
             await navigator.clipboard?.writeText(String(text || ''));
             showToast(successMessage, 'success');
         } catch {
-            showToast('Não foi possível copiar.', 'error');
+            showToast('Não consegui copiar. Tente de novo.', 'error');
         }
     }, [showToast]);
 
     const openCurrentNavigation = () => {
         if (!currentItem) {
-            showToast('Não há entrega pendente.', 'info');
+            showToast('Não há entrega pendente na rota.', 'info');
             return;
         }
         const routeUrl = pendingMapsBlocks[0]?.url || buildSingleStopGoogleMapsUrl(currentItem);
@@ -52,7 +52,7 @@ export const useRouteNavigation = ({
 
     const openSingleStopMaps = () => {
         if (!currentItem) {
-            showToast('Não há entrega pendente.', 'info');
+            showToast('Não há entrega pendente na rota.', 'info');
             return;
         }
         window.open(buildSingleStopGoogleMapsUrl(currentItem), '_blank', 'noopener,noreferrer');
@@ -68,11 +68,11 @@ export const useRouteNavigation = ({
 
     const openCurrentWaze = () => {
         if (!currentItem) {
-            showToast('Não há entrega pendente.', 'info');
+            showToast('Não há entrega pendente na rota.', 'info');
             return;
         }
         if ((pendingMapsBlocks[0]?.stopCount || 0) > 1 && mapsNavMode === 'block') {
-            showToast('Waze navega 1 parada por vez. Para várias paradas, use o Google Maps.', 'info');
+            showToast('O Waze abre 1 parada por vez. Para várias paradas, use o Google Maps.', 'info');
         }
         window.open(buildSingleStopWazeUrl(currentItem), '_blank', 'noopener,noreferrer');
     };
@@ -107,9 +107,9 @@ export const useRouteNavigation = ({
             link.download = 'rotaboa-lembrete-diario.ics';
             link.click();
             setTimeout(() => URL.revokeObjectURL(url), 1000);
-            showToast('Lembrete baixado. Abra o arquivo e salve no seu calendário.', 'success');
+            showToast('Lembrete baixado. Abra o arquivo para salvar no calendário.', 'success');
         } catch {
-            showToast('Não foi possível criar o lembrete.', 'error');
+            showToast('Não consegui criar o lembrete. Tente de novo.', 'error');
         }
     };
 
@@ -131,7 +131,7 @@ export const useRouteNavigation = ({
             trackEvent('route_link_shared');
             const result = await shareText({
                 title: 'Minha rota no RotaBoa',
-                text: `Abre minha rota no RotaBoa (código ${code}): ${shareUrl}`,
+                text: `Veja minha rota no RotaBoa (código ${code}): ${shareUrl}`,
                 url: shareUrl
             });
             if (result === 'copied') {
@@ -140,7 +140,7 @@ export const useRouteNavigation = ({
                 showToast(`Link da rota: ${shareUrl}`, 'info');
             }
         } catch (err) {
-            showToast(err.message || 'Não foi possível compartilhar a rota.', 'error');
+            showToast(err.message || 'Não consegui compartilhar a rota. Tente de novo.', 'error');
         } finally {
             setIsSharingRoute(false);
         }

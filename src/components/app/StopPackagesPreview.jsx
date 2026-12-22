@@ -43,24 +43,24 @@ const StopPackagesPreview = ({
                                     type="button"
                                     className="stop-pkg-btn stop-pkg-btn-done"
                                     onClick={() => onMarkItemDone?.(pkg.id)}
-                                    title="Entregar este pacote"
-                                    aria-label="Entregar este pacote"
+                                    title="Marcar este pacote como entregue"
+                                    aria-label="Marcar este pacote como entregue"
                                 >
-                                    <Check size={13} />
+                                    <Check size={13} aria-hidden="true" />
                                 </button>
                                 <button
                                     type="button"
                                     className="stop-pkg-btn stop-pkg-btn-fail"
                                     onClick={() => onRequestItemFail?.(pkg.id)}
-                                    title="Falha neste pacote"
-                                    aria-label="Falha neste pacote"
+                                    title="Não consegui entregar este pacote"
+                                    aria-label="Não consegui entregar este pacote"
                                 >
-                                    <X size={13} />
+                                    <X size={13} aria-hidden="true" />
                                 </button>
                             </div>
                         ) : (
                             <span className={`stop-pkg-status ${st === 'done' ? 'stop-pkg-status-done' : 'stop-pkg-status-fail'}`}>
-                                {st === 'done' ? 'OK' : 'Falha'}
+                                {st === 'done' ? 'Entregue' : 'Não entregue'}
                             </span>
                         )}
                     </div>

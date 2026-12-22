@@ -6,8 +6,8 @@ const THUMB_SIZE = 44;
 const TRACK_PADDING = 4;
 
 const SwipeConfirmButton = ({
-    label = 'Deslize para entregar',
-    confirmedLabel = 'Confirmando...',
+    label = 'Deslize para confirmar a entrega',
+    confirmedLabel = 'Confirmando…',
     onConfirm,
     disabled = false,
     compact = false,
@@ -121,7 +121,7 @@ const SwipeConfirmButton = ({
             role="button"
             tabIndex={disabled ? -1 : 0}
             aria-disabled={disabled}
-            aria-label={`${label}. Arraste para a direita ou pressione Enter para confirmar.`}
+            aria-label={`${label}. Arraste para a direita ou aperte Enter para confirmar.`}
             onKeyDown={handleKeyDown}
             className={[
                 'swipe-confirm',

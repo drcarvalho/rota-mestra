@@ -39,11 +39,11 @@ export const trackEvent = (name) => {
 export const appUrl = () => (typeof window !== 'undefined' ? `${window.location.origin}/` : '');
 
 export const buildInviteText = (url = appUrl()) => (
-    `Uso o RotaBoa para montar minhas rotas de entrega: importo a planilha, ele ordena as paradas e navego pelo Maps/Waze. Está gratuito no beta, sem cartão: ${url}`
+    `Uso o RotaBoa para montar minhas rotas de entrega: envio a planilha, ele monta a rota na melhor ordem e eu navego pelo Google Maps ou Waze. Está no beta gratuito, sem cartão: ${url}`
 );
 
 export const buildTeamInviteText = (teamCode, url = appUrl()) => (
-    `Entra na minha equipe no RotaBoa para a gente compartilhar os pinos dos endereços. Código da equipe: ${teamCode}. Está gratuito no beta: ${url}`
+    `Entra na minha equipe no RotaBoa para a gente compartilhar os pontos já conferidos no mapa. Código da equipe: ${teamCode}. Está no beta gratuito: ${url}`
 );
 
 export const whatsAppShareUrl = (text) => `https://wa.me/?text=${encodeURIComponent(text)}`;

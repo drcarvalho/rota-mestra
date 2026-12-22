@@ -24,7 +24,7 @@ export const EMPTY_GEOCODE_METRICS = {
 
 const requestCurrentPosition = () => new Promise((resolve, reject) => {
     if (typeof navigator === 'undefined' || !navigator.geolocation) {
-        reject(new Error('GPS indisponível neste navegador.'));
+        reject(new Error('Este navegador não mostra sua localização. Digite o ponto de partida na mão.'));
         return;
     }
     navigator.geolocation.getCurrentPosition(
@@ -34,11 +34,11 @@ const requestCurrentPosition = () => new Promise((resolve, reject) => {
         }),
         (error) => {
             if (error.code === error.PERMISSION_DENIED) {
-                reject(new Error('Permissão de localização negada.'));
+                reject(new Error('Você não liberou a localização. Libere nas permissões do navegador ou digite o ponto de partida.'));
             } else if (error.code === error.TIMEOUT) {
-                reject(new Error('Tempo esgotado ao buscar o GPS.'));
+                reject(new Error('Demorou para achar seu GPS. Tente de novo num lugar aberto ou digite o ponto de partida.'));
             } else {
-                reject(new Error('Não foi possível obter sua localização atual.'));
+                reject(new Error('Não consegui achar sua localização. Tente de novo ou digite o ponto de partida.'));
             }
         },
         { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 }
@@ -107,7 +107,7 @@ export const useRoutePlanning = ({
         setGeocodeIssueEdits({});
     }, []);
 
-    const applyParsedItems = useCallback((data, message = 'Planilha carregada.') => {
+    const applyParsedItems = useCallback((data, message = 'Planilha recebida.') => {
         clearUndoSnapshot();
         setItems(data);
         if (data.some((item) => item.platform === 'shopee')) setRouteProfile('shopee');
@@ -145,10 +145,10 @@ export const useRoutePlanning = ({
                 setStatus('idle');
                 if (inspection.headers.length > 0) {
                     setColumnInspection({ ...inspection, fileName: file.name, openedAt: Date.now() });
-                    showToast('Selecione qual coluna contém o endereço.', 'info');
+                    showToast('Escolha qual coluna tem o endereço de entrega.', 'info');
                     return;
                 }
-                throw new Error('Arquivo sem dados válidos.');
+                throw new Error('Não achei entregas nesse arquivo. Confira se enviou a planilha certa e tente de novo.');
             }
             applyParsedItems(data);
         } catch (err) {
@@ -162,7 +162,7 @@ export const useRoutePlanning = ({
         try {
             const inspection = await inspectFileColumns(lastUploadedFile);
             if (inspection.headers.length === 0) {
-                showToast('Não há colunas disponíveis para mapear.', 'info');
+                showToast('Não achei colunas nessa planilha. Envie a planilha de novo.', 'info');
                 return;
             }
             setColumnInspection({ ...inspection, fileName: lastUploadedFile.name, openedAt: Date.now() });
@@ -181,9 +181,9 @@ export const useRoutePlanning = ({
             setStatus('uploading');
             const data = await parseFile(lastUploadedFile, mapping);
             if (!Array.isArray(data) || data.length === 0) {
-                throw new Error('Nenhum endereço válido encontrado com esse mapeamento.');
+                throw new Error('Com essas colunas, não achei nenhum endereço válido. Confira a coluna do endereço e tente de novo.');
             }
-            applyParsedItems(data, `Colunas aplicadas (${data.length} registros).`);
+            applyParsedItems(data, `Pronto: ${data.length} ${data.length === 1 ? 'entrega' : 'entregas'} na lista.`);
         } catch (err) {
             showToast(err.message, 'error');
             setStatus('idle');
@@ -197,7 +197,7 @@ export const useRoutePlanning = ({
             const coords = await requestCurrentPosition();
             const gpsItem = {
                 id: 'gps-origin',
-                label: 'Minha localização (GPS)',
+                label: 'Meu ponto de partida (GPS)',
                 address: `Minha localização atual (${coords.lat.toFixed(5)}, ${coords.lon.toFixed(5)})`,
                 displayAddress: 'Minha localização atual (GPS)',
                 coords,
@@ -209,7 +209,7 @@ export const useRoutePlanning = ({
             };
             setItems((prev) => [gpsItem, ...prev.filter((item) => String(item.id) !== 'gps-origin')]);
             setStartPointId('gps-origin');
-            showToast('Partida definida pela sua localização GPS.', 'success');
+            showToast('Ponto de partida definido pelo seu GPS.', 'success');
         } catch (err) {
             showToast(err.message, 'error');
         } finally {
@@ -221,7 +221,7 @@ export const useRoutePlanning = ({
         if (isLocatingGps || status !== 'ready') return;
         const pendingItems = items.filter((item, idx) => idx > 0 && (stopStatuses[String(item.id)] || 'pending') === 'pending' && hasValidCoords(item));
         if (pendingItems.length < 2) {
-            showToast('É preciso ter pelo menos 2 entregas pendentes para reotimizar.', 'info');
+            showToast('Precisa de pelo menos 2 entregas pendentes para reordenar a rota.', 'info');
             return;
         }
         setIsLocatingGps(true);
@@ -230,7 +230,7 @@ export const useRoutePlanning = ({
             const coords = await requestCurrentPosition();
             const gpsAnchor = {
                 id: 'gps-reopt-anchor',
-                label: 'GPS atual',
+                label: 'Onde estou agora (GPS)',
                 address: `GPS (${coords.lat.toFixed(5)}, ${coords.lon.toFixed(5)})`,
                 displayAddress: 'Minha localização atual (GPS)',
                 coords
@@ -252,7 +252,7 @@ export const useRoutePlanning = ({
                 duration: optimized.duration,
                 meta: { ...(prev?.meta || {}), liveReoptimized: true, reoptimizedFromGps: true }
             }));
-            showToast('Restantes reotimizadas a partir do seu GPS.', 'success');
+            showToast('Paradas que faltam reordenadas pelo seu GPS.', 'success');
         } catch (err) {
             showToast(err.message, 'error');
         } finally {
@@ -280,13 +280,13 @@ export const useRoutePlanning = ({
                 .then((results) => {
                     showToast(
                         results.some(Boolean)
-                            ? 'Pino salvo e compartilhado no cache da equipe.'
-                            : 'Posição ajustada neste aparelho.',
+                            ? 'Ponto salvo e compartilhado com a equipe.'
+                            : 'Ponto ajustado neste aparelho.',
                         'info'
                     );
                 })
                 .catch(() => {
-                    showToast('Posição do marcador ajustada.', 'info');
+                    showToast('Ponto ajustado no mapa.', 'info');
                 });
         }
     }, [setItems, showToast, teamCode]);
@@ -357,17 +357,17 @@ export const useRoutePlanning = ({
             const approximateCount = geo.filter((item) => item.status === 'success' && item.geocodeMeta?.approximate).length;
             const notices = [];
             if (unresolvedItems.length > 0) {
-                notices.push(`${unresolvedItems.length} não localizado(s)`);
+                notices.push(`${unresolvedItems.length} ${unresolvedItems.length === 1 ? 'endereço não achado' : 'endereços não achados'}`);
             } else if (approximateCount > 0) {
-                notices.push(`${approximateCount} pino(s) aproximado(s)`);
+                notices.push(`${approximateCount} ${approximateCount === 1 ? 'ponto aproximado no mapa' : 'pontos aproximados no mapa'}`);
             }
             const validItemsRaw = geo.filter((item) => item.status === 'success' && hasValidCoords(item));
-            if (!validItemsRaw.length) throw new Error('Não foi possível localizar os endereços da planilha.');
+            if (!validItemsRaw.length) throw new Error('Não achei nenhum endereço da planilha no mapa. Confira rua, número, bairro e cidade e tente de novo.');
             const cleaned = cleanOptimizationItems(validItemsRaw);
             const validItems = cleaned.items;
-            if (cleaned.removedDuplicates > 0) notices.push(`${cleaned.removedDuplicates} duplicidade(s) removida(s)`);
-            if (cleaned.removedOutliers > 0) notices.push(`${cleaned.removedOutliers} ponto(s) distante(s) removido(s)`);
-            if (validItems.length < 2) throw new Error('Não há pontos suficientes para otimizar após validação.');
+            if (cleaned.removedDuplicates > 0) notices.push(`${cleaned.removedDuplicates} ${cleaned.removedDuplicates === 1 ? 'endereço repetido removido' : 'endereços repetidos removidos'}`);
+            if (cleaned.removedOutliers > 0) notices.push(`${cleaned.removedOutliers} ${cleaned.removedOutliers === 1 ? 'endereço muito distante removido' : 'endereços muito distantes removidos'}`);
+            if (validItems.length < 2) throw new Error('Sobrou menos de 2 paradas válidas para montar a rota. Confira os endereços e tente de novo.');
 
             setStatus('optimizing');
             setProgress((prev) => Math.max(prev, 82));
@@ -387,7 +387,7 @@ export const useRoutePlanning = ({
                 const startItem = stopSourceItems[0];
                 const groups = buildStopGroups(stopSourceItems);
                 const stopItems = [
-                    { ...startItem, id: 'stop-origin', label: 'Início', isOrigin: true },
+                    { ...startItem, id: 'stop-origin', label: 'Ponto de partida', isOrigin: true },
                     ...groups.map((group) => {
                         const markerItem = group.items.find(hasValidCoords) || group.items[0];
                         const priorityWeight = group.items.reduce(
@@ -455,7 +455,7 @@ export const useRoutePlanning = ({
             const km = Number.isFinite(res?.distance) ? res.distance / 1000 : null;
             const min = Number.isFinite(res?.duration) ? Math.round(res.duration / 60) : null;
             if (km !== null && min !== null) {
-                const summaryPrefix = `Rota pronta: ${km.toFixed(1)} km · ${min} min`;
+                const summaryPrefix = `Rota pronta: ${km.toFixed(1).replace('.', ',')} km · ${min} min`;
                 showToast(notices.length > 0 ? `${summaryPrefix} (${notices.join(', ')})` : summaryPrefix, 'success');
             } else if (notices.length > 0) {
                 showToast(notices.join(' · '), 'info');
@@ -491,7 +491,7 @@ export const useRoutePlanning = ({
             if (shouldReoptimize) {
                 void startOptimization();
             } else {
-                showToast('Edite ao menos um endereço para atualizar.', 'info');
+                showToast('Corrija pelo menos um endereço para continuar.', 'info');
             }
             return;
         }
@@ -523,7 +523,7 @@ export const useRoutePlanning = ({
         if (shouldReoptimize) {
             void startOptimization(nextItems);
         } else {
-            showToast(`${updates.size} endereço(s) atualizado(s). Otimize novamente.`, 'success');
+            showToast(`${updates.size} ${updates.size === 1 ? 'endereço corrigido' : 'endereços corrigidos'}. Monte a rota de novo para usar.`, 'success');
         }
     };
 
@@ -582,7 +582,7 @@ export const useRoutePlanning = ({
 
             setStopStatuses((prev) => ({ ...prev, [String(resolved.id)]: 'pending' }));
             setShowAddStopModal(false);
-            showToast('Parada adicionada na rota.', 'success');
+            showToast('Parada adicionada à rota.', 'success');
             return true;
         } catch {
             return false;

@@ -39,7 +39,7 @@ export const usePwaInstall = (onFeedback) => {
         const onAppInstalled = () => {
             setIsAppInstalled(true);
             setInstallPromptEvent(null);
-            onFeedback?.('Atalho do RotaBoa instalado!', 'success');
+            onFeedback?.('Atalho criado na tela inicial.', 'success');
         };
 
         const mediaQuery = window.matchMedia('(display-mode: standalone)');
@@ -74,7 +74,7 @@ export const usePwaInstall = (onFeedback) => {
 
     const handleInstallApp = async () => {
         if (isAppInstalled) {
-            onFeedback?.('Este app já está instalado.', 'info');
+            onFeedback?.('O atalho já está na sua tela inicial.', 'info');
             return;
         }
         if (installPromptEvent) {

@@ -25,9 +25,9 @@ class ErrorBoundary extends React.Component {
 
     handleCopyDiagnostic = async () => {
         const report = [
-            'RotaBoa — Diagnóstico de erro',
+            'RotaBoa — Detalhes do erro',
             `Data: ${this.state.occurredAt || new Date().toISOString()}`,
-            `Erro: ${this.state.errorMessage || 'N/A'}`,
+            `Erro: ${this.state.errorMessage || 'sem detalhes'}`,
             `URL: ${typeof window !== 'undefined' ? window.location.pathname : ''}`
         ].join('\n');
         try {
@@ -74,7 +74,7 @@ class ErrorBoundary extends React.Component {
                     }}>
                         <h2 style={{ margin: '0 0 0.5rem', fontSize: '1.2rem' }}>Algo deu errado</h2>
                         <p style={{ margin: '0 0 1.25rem', fontSize: '0.9rem', color: 'var(--text-secondary, #475569)' }}>
-                            Ocorreu um erro inesperado ao renderizar a rota. Você pode recarregar a página ou limpar a rota salva localmente.
+                            O RotaBoa travou ao mostrar esta tela. Recarregue a página para continuar. Se travar de novo, apague a rota salva neste aparelho.
                         </p>
                         <div style={{ display: 'flex', gap: '0.75rem', justifyContent: 'center', flexWrap: 'wrap' }}>
                             <button
@@ -82,21 +82,21 @@ class ErrorBoundary extends React.Component {
                                 onClick={this.handleReload}
                                 className="btn btn-primary btn-sm"
                             >
-                                Recarregar
+                                Recarregar a página
                             </button>
                             <button
                                 type="button"
                                 onClick={this.handleResetWorkspace}
                                 className="btn btn-outline btn-sm"
                             >
-                                Limpar rota local
+                                Apagar a rota salva
                             </button>
                             <button
                                 type="button"
                                 onClick={this.handleCopyDiagnostic}
                                 className="btn btn-ghost btn-sm"
                             >
-                                {this.state.copiedDiag ? 'Diagnóstico copiado' : 'Copiar diagnóstico'}
+                                {this.state.copiedDiag ? 'Detalhes copiados' : 'Copiar detalhes do erro'}
                             </button>
                         </div>
                     </div>

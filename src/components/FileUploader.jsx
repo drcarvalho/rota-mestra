@@ -16,7 +16,7 @@ const FileUploader = ({ onUpload, onValidationError }) => {
         if (ACCEPTED_EXTENSIONS.has(ext)) {
             onUpload(file);
         } else {
-            onValidationError?.('Esse arquivo não entra: envie a planilha em CSV ou XLSX. PDF e foto não funcionam; se o arquivo for .xls antigo, abra no Excel e salve como .xlsx.');
+            onValidationError?.('Esse arquivo não serve: envie a planilha em CSV ou XLSX. PDF e foto não funcionam. Se for um .xls antigo, abra no Excel e salve como .xlsx.');
         }
     };
 
@@ -58,7 +58,7 @@ const FileUploader = ({ onUpload, onValidationError }) => {
             }}
             role="button"
             tabIndex={0}
-            aria-label="Enviar planilha de entregas"
+            aria-label="Enviar planilha de entregas em CSV ou XLSX"
             className={`upload-zone ${isDragActive ? 'upload-zone-active' : ''}`}
         >
             <div className="upload-icon-box" aria-hidden="true">
@@ -69,7 +69,7 @@ const FileUploader = ({ onUpload, onValidationError }) => {
                 {isDragActive ? 'Solte a planilha aqui' : 'Enviar planilha de entregas'}
             </p>
             <p className="upload-subtitle">
-                Toque para escolher o arquivo do dia (Shopee, Mercado Livre, CSV ou Excel)
+                Toque para escolher a planilha do dia: Shopee, Mercado Livre, CSV ou Excel.
             </p>
 
             <span className="upload-cta">
@@ -79,7 +79,8 @@ const FileUploader = ({ onUpload, onValidationError }) => {
             <div className="upload-formats" aria-hidden="true">
                 <span>XLSX</span>
                 <span>CSV</span>
-                <span>SPX / ML</span>
+                <span>Shopee</span>
+                <span>Mercado Livre</span>
             </div>
 
             <input

@@ -29,7 +29,7 @@ const ShareAppCard = ({ teamCode = '', compact = false, onFeedback }) => {
             onFeedback?.('Convite copiado. Cole onde quiser enviar.', 'success');
             setTimeout(() => setCopied(false), 2500);
         } else if (result === 'failed') {
-            onFeedback?.('Não foi possível compartilhar agora. Copie o link do navegador e envie.', 'error');
+            onFeedback?.('Não consegui compartilhar agora. Tente pelo WhatsApp ou copie o link da barra do navegador.', 'error');
         }
     };
 
@@ -40,7 +40,7 @@ const ShareAppCard = ({ teamCode = '', compact = false, onFeedback }) => {
                     Conhece outro entregador? <strong>Convide para o beta gratuito.</strong>
                 </span>
                 <div className="share-invite-actions">
-                    <button type="button" className="chip-btn chip-btn-share" onClick={handleShare}>
+                    <button type="button" className="chip-btn chip-btn-share" onClick={handleShare} aria-label="Compartilhar convite do RotaBoa">
                         {copied ? <Check size={13} aria-hidden="true" /> : <Share2 size={13} aria-hidden="true" />}
                         {copied ? 'Copiado' : 'Convidar'}
                     </button>
@@ -50,6 +50,7 @@ const ShareAppCard = ({ teamCode = '', compact = false, onFeedback }) => {
                         target="_blank"
                         rel="noopener noreferrer"
                         onClick={() => trackEvent('share_app_whatsapp')}
+                        aria-label="Enviar convite pelo WhatsApp"
                     >
                         <MessageCircle size={13} aria-hidden="true" /> WhatsApp
                     </a>
@@ -60,11 +61,11 @@ const ShareAppCard = ({ teamCode = '', compact = false, onFeedback }) => {
 
     return (
         <div className="share-app-card">
-            <p className="share-app-title">Convide outro entregador</p>
+            <p className="share-app-title">Chame outro entregador para o beta gratuito</p>
             <p className="field-hint">
                 {teamCode.trim()
-                    ? 'A mensagem leva o código da sua equipe para vocês compartilharem os pinos dos endereços.'
-                    : 'Envie pelo WhatsApp, Telegram ou copie o link. Quem recebe entra grátis no beta, sem cartão.'}
+                    ? 'A mensagem leva o código da sua equipe para vocês usarem os mesmos pontos dos endereços no mapa.'
+                    : 'Envie pelo WhatsApp ou Telegram, ou copie o link. Quem recebe entra grátis no beta, sem cartão.'}
             </p>
             <div className="field-grid-2">
                 <Button variant="primary" size="sm" fullWidth onClick={handleShare}>
@@ -77,6 +78,7 @@ const ShareAppCard = ({ teamCode = '', compact = false, onFeedback }) => {
                     target="_blank"
                     rel="noopener noreferrer"
                     onClick={() => trackEvent('share_app_whatsapp')}
+                    aria-label="Enviar convite pelo WhatsApp"
                 >
                     <MessageCircle size={14} aria-hidden="true" /> WhatsApp
                 </a>
@@ -86,6 +88,7 @@ const ShareAppCard = ({ teamCode = '', compact = false, onFeedback }) => {
                     target="_blank"
                     rel="noopener noreferrer"
                     onClick={() => trackEvent('share_app_telegram')}
+                    aria-label="Enviar convite pelo Telegram"
                 >
                     <Send size={14} aria-hidden="true" /> Telegram
                 </a>
@@ -97,10 +100,10 @@ const ShareAppCard = ({ teamCode = '', compact = false, onFeedback }) => {
                         try {
                             await navigator.clipboard.writeText(url);
                             setCopied(true);
-                            onFeedback?.('Link copiado.', 'success');
+                            onFeedback?.('Link do convite copiado.', 'success');
                             setTimeout(() => setCopied(false), 2500);
                         } catch {
-                            onFeedback?.('Não foi possível copiar o link.', 'error');
+                            onFeedback?.('Não consegui copiar o link. Copie o endereço da barra do navegador.', 'error');
                         }
                     }}
                 >

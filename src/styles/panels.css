@@ -877,8 +877,8 @@
 }
 
 .stop-pkg-btn {
-  width: 32px;
-  height: 32px;
+  width: 44px;
+  height: 44px;
   border-radius: 8px;
   border: 1px solid var(--border-strong);
   background: var(--surface);
@@ -1497,7 +1497,7 @@
 }
 
 .mini-action-btn {
-  min-height: 38px;
+  min-height: 44px;
   padding: 0 0.55rem;
   border: 1px solid var(--border-strong);
   border-radius: 8px;

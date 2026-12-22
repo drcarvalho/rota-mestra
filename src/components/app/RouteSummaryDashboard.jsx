@@ -23,42 +23,46 @@ const RouteSummaryDashboard = ({
     estimatedFuelCost,
     routeCountLabel
 }) => {
+    const km = (value) => value.toFixed(1).replace('.', ',');
+    const minutes = (value) => (value >= 60
+        ? `${Math.floor(value / 60)} h ${value % 60} min`
+        : `${value} min`);
     const distanceDisplay = remainingKm !== null
-        ? `${remainingKm.toFixed(1)} km`
+        ? `${km(remainingKm)} km`
         : optimizedKm !== null
-            ? `${optimizedKm.toFixed(1)} km`
+            ? `${km(optimizedKm)} km`
             : '--';
 
     const distanceSub = remainingKm !== null && optimizedKm !== null
-        ? `de ${optimizedKm.toFixed(1)} km totais`
+        ? `de ${km(optimizedKm)} km no total`
         : savedKm !== null && savedKm >= 0.3 && savedPct > 0
-            ? `−${savedKm.toFixed(1)} km (${savedPct}%)`
+            ? `${km(savedKm)} km a menos (${savedPct}%)`
             : routeCountLabel;
 
     const timeDisplay = remainingMin !== null
-        ? `${remainingMin} min`
+        ? minutes(remainingMin)
         : totalWithServiceMin !== null
-            ? `${totalWithServiceMin} min`
+            ? minutes(totalWithServiceMin)
             : '--';
 
     const timeSub = etaClock
-        ? `Previsão fim ~${etaClock}`
+        ? `Termina por volta das ${etaClock}`
         : estimatedFuelCost !== null
-            ? `Combustível ~R$ ${estimatedFuelCost.toFixed(2)}`
-            : 'Estimativa de percurso';
+            ? `Combustível: cerca de R$ ${estimatedFuelCost.toFixed(2).replace('.', ',')}`
+            : 'Previsão aproximada';
 
     return (
-        <section className="card route-kpi-dashboard" aria-label="Indicadores da rota">
+        <section className="card route-kpi-dashboard" aria-label="Resumo da rota">
             <div className="route-kpi-header">
                 <div className="route-kpi-title-wrap">
-                    <span className="route-kpi-eyebrow">Operação em andamento</span>
+                    <span className="route-kpi-eyebrow">Sua rota agora</span>
                     <div className="route-kpi-headline tabular-nums">
                         <strong>{deliveryStats.done + deliveryStats.failed}</strong>
                         <span>de {deliveryStats.total} finalizadas</span>
                         {deliveryStats.failed > 0 && (
                             <span className="route-kpi-alert-pill">
                                 <AlertTriangle size={11} aria-hidden="true" />
-                                {deliveryStats.failed} falha(s)
+                                {deliveryStats.failed} {deliveryStats.failed === 1 ? 'não entregue' : 'não entregues'}
                             </span>
                         )}
                     </div>
@@ -79,9 +83,9 @@ const RouteSummaryDashboard = ({
 
             <div className="kpi-grid kpi-grid-2">
                 <StatCard
-                    label="Concluídas"
+                    label="Entregues"
                     value={deliveryStats.done}
-                    subtext={`${deliveryStats.pending} pendente(s)`}
+                    subtext={`${deliveryStats.pending} ${deliveryStats.pending === 1 ? 'pendente' : 'pendentes'}`}
                     icon={<CheckCircle2 size={13} />}
                     tone="success"
                     subtle
@@ -89,13 +93,15 @@ const RouteSummaryDashboard = ({
                 <StatCard
                     label="Pendentes"
                     value={deliveryStats.pending}
-                    subtext={deliveryStats.failed > 0 ? `${deliveryStats.failed} não entregue(s)` : 'Em fila de entrega'}
+                    subtext={deliveryStats.failed > 0
+                        ? `${deliveryStats.failed} ${deliveryStats.failed === 1 ? 'não entregue' : 'não entregues'}`
+                        : deliveryStats.pending > 0 ? 'Faltam entregar' : 'Nada pendente'}
                     icon={<MapPin size={13} />}
                     tone={deliveryStats.pending > 0 ? 'primary' : 'neutral'}
                     subtle
                 />
                 <StatCard
-                    label={remainingKm !== null ? 'Dist. restante' : 'Distância total'}
+                    label={remainingKm !== null ? 'Distância que falta' : 'Distância total'}
                     value={distanceDisplay}
                     subtext={distanceSub}
                     icon={savedKm !== null && savedKm >= 0.3 ? <TrendingDown size={13} /> : <Navigation size={13} />}
@@ -103,7 +109,7 @@ const RouteSummaryDashboard = ({
                     subtle
                 />
                 <StatCard
-                    label={remainingMin !== null ? 'Tempo restante' : 'Tempo estimado'}
+                    label={remainingMin !== null ? 'Tempo que falta' : 'Tempo estimado'}
                     value={timeDisplay}
                     subtext={timeSub}
                     icon={estimatedFuelCost !== null && !etaClock ? <Fuel size={13} /> : <Clock size={13} />}

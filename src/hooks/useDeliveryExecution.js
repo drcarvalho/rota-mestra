@@ -120,8 +120,8 @@ export const useDeliveryExecution = ({
             setPendingActions([]);
             showToast(
                 didReoptimize
-                    ? 'Conexão restaurada. Rota restante reotimizada.'
-                    : 'Conexão restaurada. Alterações mantidas localmente.',
+                    ? 'Conexão voltou. Reordenei as paradas que faltam.'
+                    : 'Conexão voltou. Suas marcações foram mantidas neste aparelho.',
                 'success'
             );
         }, 0);
@@ -211,7 +211,7 @@ export const useDeliveryExecution = ({
         if (!isOnline) {
             reoptSeqRef.current += 1;
             setPendingActions((current) => [...current, { stopId, status: nextStatus, reason, timestamp: Date.now() }]);
-            showToast('Salvo offline.', 'info', { canUndo: true });
+            showToast('Salvo neste aparelho, sem internet.', 'info', { canUndo: true });
             return;
         }
         showToast(
@@ -257,7 +257,7 @@ export const useDeliveryExecution = ({
         if (!isOnline) {
             reoptSeqRef.current += 1;
             setPendingActions((current) => [...current, ...itemIds.map((id) => ({ stopId: String(id), status: nextStatus, reason, timestamp: Date.now() }))]);
-            showToast('Parada salva offline.', 'info', { canUndo: true });
+            showToast('Parada salva neste aparelho, sem internet.', 'info', { canUndo: true });
             return;
         }
         showToast(
@@ -290,7 +290,7 @@ export const useDeliveryExecution = ({
             key: `stop-${itemIds.join(',')}-${Date.now()}`,
             type: 'stop',
             itemIds,
-            address: `${itemIds.length} pacote(s) · ${first?.displayAddress || first?.address || ''}`
+            address: `${itemIds.length} ${itemIds.length === 1 ? 'pacote' : 'pacotes'} · ${first?.displayAddress || first?.address || ''}`
         });
     };
 
@@ -313,7 +313,7 @@ export const useDeliveryExecution = ({
             next.push(skipped);
             return next;
         });
-        showToast('Movida para o final da rota.', 'info', { canUndo: true });
+        showToast('Parada movida para o fim da rota.', 'info', { canUndo: true });
     };
 
     const handlePostponeStop = (target, stepsAhead = 2) => {
@@ -353,7 +353,7 @@ export const useDeliveryExecution = ({
             next.splice(insertAt, 0, ...moving);
             return next;
         });
-        showToast('Adiada para tentar mais tarde.', 'info', { canUndo: true });
+        showToast('Parada adiada para mais tarde.', 'info', { canUndo: true });
     };
 
     const handleMakeStopNext = (target) => {
@@ -393,7 +393,7 @@ export const useDeliveryExecution = ({
             targetIdSet.forEach((id) => { delete next[id]; });
             return next;
         });
-        showToast('Definida como próxima entrega.', 'success', { canUndo: true });
+        showToast('Esta é a próxima entrega.', 'success', { canUndo: true });
     };
 
     const handleMoveStop = (idx, direction) => {

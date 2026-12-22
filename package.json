@@ -1,7 +1,7 @@
 {
   "name": "rotaboa",
   "version": "1.0.0",
-  "description": "RotaBoa — otimizador de rotas de entrega: importa planilha, geocodifica endereços, otimiza paradas e acompanha o motorista (PWA).",
+  "description": "RotaBoa — monte a rota de entregas na melhor ordem: envie a planilha, ache os endereços no mapa e entregue parada por parada (beta gratuito, PWA).",
   "private": true,
   "type": "module",
   "engines": {

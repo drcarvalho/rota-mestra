@@ -75,18 +75,18 @@ const MobileMapHud = ({
                     <span className="hud-title">Rota concluída</span>
                     {deliveryStats && (
                         <span className="hud-meta tabular-nums">
-                            {deliveryStats.done} entregue(s) · {deliveryStats.failed} falha(s)
+                            {deliveryStats.done} {deliveryStats.done === 1 ? 'entregue' : 'entregues'} · {deliveryStats.failed} {deliveryStats.failed === 1 ? 'não entregue' : 'não entregues'}
                         </span>
                     )}
                 </div>
                 <div className={onShareDaySummary ? 'field-grid-2' : 'hud-action-grid'} style={!onShareDaySummary ? { gridTemplateColumns: '1fr' } : undefined}>
                     {onShareDaySummary && (
                         <Button variant="success-soft" size="sm" fullWidth onClick={onShareDaySummary}>
-                            <Share2 size={15} /> Resumo WhatsApp
+                            <Share2 size={15} aria-hidden="true" /> Compartilhar resumo no WhatsApp
                         </Button>
                     )}
                     <Button variant="primary" size="sm" fullWidth onClick={onResetWorkspace}>
-                        <RotateCcw size={15} /> Nova rota
+                        <RotateCcw size={15} aria-hidden="true" /> Começar nova rota
                     </Button>
                 </div>
             </div>
@@ -98,7 +98,8 @@ const MobileMapHud = ({
     const pendingInStop = currentStopProgress?.pending ?? 0;
     const whatsappUrl = buildWhatsAppDeliveryUrl(currentItem);
     const hasExtraActions = canSkipCurrent || isMultiPackageStop || Boolean(whatsappUrl) || Boolean(onSnapStopToGps) || Boolean(onOpenPackageFinder);
-    const navLabel = navApp === 'waze' ? 'Waze' : 'Navegar';
+    const navLabel = navApp === 'waze' ? 'Abrir no Waze' : 'Abrir no Google Maps';
+    const navLabelShort = navApp === 'waze' ? 'Waze' : 'Google Maps';
 
     return (
         <div className="hud-card" role="region" aria-label="Próxima entrega no mapa">
@@ -107,7 +108,7 @@ const MobileMapHud = ({
                     <span className="hud-title tabular-nums">
                         {deliveryCountMode === 'stops' && currentStopInfo
                             ? `Parada ${currentStopInfo.stopOrder}`
-                            : `Entrega #${currentIdx}`}
+                            : `Entrega ${currentIdx}`}
                     </span>
                     <TrackingCodeChip code={currentItem.trackingCode} onCopy={onCopyText} compact />
                     {currentItem.cargoZone && (
@@ -118,13 +119,15 @@ const MobileMapHud = ({
                 </div>
                 <div className="hud-head-right">
                     {canUndo && onUndo && (
-                        <button type="button" className="chip-btn chip-btn-undo" onClick={onUndo}>
+                        <button type="button" className="chip-btn chip-btn-undo" onClick={onUndo} aria-label="Desfazer última marcação">
                             <RotateCcw size={10} aria-hidden="true" /> Desfazer
                         </button>
                     )}
                     {isMultiPackageStop && (
                         <span className="hud-meta tabular-nums">
-                            {currentStopProgress ? `${currentStopProgress.done}/${currentStopProgress.total}` : currentStopInfo.packageCount} pct
+                            {currentStopProgress
+                                ? `${currentStopProgress.done} de ${currentStopProgress.total} pacotes`
+                                : `${currentStopInfo.packageCount} ${currentStopInfo.packageCount === 1 ? 'pacote' : 'pacotes'}`}
                         </span>
                     )}
                     <button
@@ -134,10 +137,10 @@ const MobileMapHud = ({
                             setCompactMode((v) => !v);
                             if (!compactMode) setShowExtra(false);
                         }}
-                        aria-label={compactMode ? 'Expandir cartão' : 'Compactar cartão'}
-                        title={compactMode ? 'Expandir cartão' : 'Compactar cartão'}
+                        aria-label={compactMode ? 'Mostrar o cartão da entrega inteiro' : 'Diminuir o cartão da entrega'}
+                        title={compactMode ? 'Mostrar o cartão inteiro' : 'Diminuir o cartão'}
                     >
-                        {compactMode ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
+                        {compactMode ? <ChevronUp size={12} aria-hidden="true" /> : <ChevronDown size={12} aria-hidden="true" />}
                     </button>
                 </div>
             </div>
@@ -151,14 +154,14 @@ const MobileMapHud = ({
 
             {!compactMode && currentItem.observation && (
                 <p className="hud-ref">
-                    <strong>Ref.:</strong> {currentItem.observation}
+                    <strong>Referência:</strong> {currentItem.observation}
                 </p>
             )}
 
             {compactMode ? (
                 <div className="hud-outcome-row">
-                    <Button variant="primary" size="sm" fullWidth onClick={onOpenNavigation}>
-                        <Navigation size={15} /> {navLabel}
+                    <Button variant="primary" size="sm" fullWidth onClick={onOpenNavigation} aria-label={navLabel}>
+                        <Navigation size={15} aria-hidden="true" /> {navLabelShort}
                     </Button>
                     <Button
                         variant="success"
@@ -167,10 +170,10 @@ const MobileMapHud = ({
                         className={isConfirmingDone ? 'outcome-btn-confirming' : ''}
                         onClick={handleInteractiveDone}
                     >
-                        <Check size={16} strokeWidth={2.7} /> {isConfirmingDone ? 'Entregue!' : 'Entregue'}
+                        <Check size={16} strokeWidth={2.7} aria-hidden="true" /> {isConfirmingDone ? 'Entregue!' : 'Entreguei'}
                     </Button>
                     <Button variant="danger-soft" size="sm" fullWidth onClick={() => onRequestFail(currentIdx)}>
-                        <X size={15} /> Falha
+                        <X size={15} aria-hidden="true" /> Não entreguei
                     </Button>
                 </div>
             ) : confirmMode === 'swipe' ? (
@@ -183,19 +186,18 @@ const MobileMapHud = ({
                             variant="danger-soft"
                             size="sm"
                             onClick={() => onRequestFail(currentIdx)}
-                            aria-label="Não entregue"
                         >
-                            <X size={15} /> Falha
+                            <X size={15} aria-hidden="true" /> Não entreguei
                         </Button>
                         {hasExtraActions && (
                             <Button
                                 variant={showExtra ? 'primary' : 'outline'}
                                 size="sm"
                                 onClick={() => setShowExtra((v) => !v)}
-                                aria-label="Mais ações"
+                                aria-label="Mais opções desta entrega"
                                 aria-expanded={showExtra}
                             >
-                                <MoreHorizontal size={15} />
+                                <MoreHorizontal size={15} aria-hidden="true" />
                             </Button>
                         )}
                     </div>
@@ -203,7 +205,7 @@ const MobileMapHud = ({
                     <SwipeConfirmButton
                         key={`hud-swipe-${currentItem.id}`}
                         compact
-                        label="Deslize para entregar"
+                        label="Deslize para marcar entregue"
                         confirmedLabel="Entregue!"
                         onConfirm={() => onMarkDone(currentIdx)}
                     />
@@ -219,10 +221,10 @@ const MobileMapHud = ({
                                 variant={showExtra ? 'primary' : 'outline'}
                                 size="sm"
                                 onClick={() => setShowExtra((v) => !v)}
-                                aria-label="Mais ações"
+                                aria-label="Mais opções desta entrega"
                                 aria-expanded={showExtra}
                             >
-                                <MoreHorizontal size={16} />
+                                <MoreHorizontal size={16} aria-hidden="true" />
                             </Button>
                         )}
                     </div>
@@ -236,7 +238,7 @@ const MobileMapHud = ({
                             onClick={handleInteractiveDone}
                         >
                             <Check size={18} strokeWidth={2.7} />
-                            {isConfirmingDone ? 'Entregue!' : 'Entregue'}
+                            {isConfirmingDone ? 'Entregue!' : 'Marcar entregue'}
                         </Button>
                         <Button
                             variant="danger-soft"
@@ -245,7 +247,7 @@ const MobileMapHud = ({
                             className="outcome-btn-fail"
                             onClick={() => onRequestFail(currentIdx)}
                         >
-                            <X size={17} strokeWidth={2.4} /> Não entregue
+                            <X size={17} strokeWidth={2.4} aria-hidden="true" /> Não consegui entregar
                         </Button>
                     </div>
                 </>
@@ -253,7 +255,7 @@ const MobileMapHud = ({
 
             {!compactMode && nextStopPreview && (
                 <p className="next-preview-line">
-                    <span>Depois:</span> {nextStopPreview}
+                    <span>A seguir:</span> {nextStopPreview}
                 </p>
             )}
 
@@ -278,7 +280,7 @@ const MobileMapHud = ({
                                     onOpenPackageFinder();
                                 }}
                             >
-                                <Search size={14} /> Achar pacote
+                                <Search size={14} aria-hidden="true" /> Achar pacote
                             </button>
                         )}
                         {isMultiPackageStop && pendingInStop > 1 && onMarkStopDone && (
@@ -287,7 +289,7 @@ const MobileMapHud = ({
                                 className="btn btn-outline btn-sm btn-full btn-success-soft"
                                 onClick={() => onMarkStopDone(currentStopInfo.itemIds)}
                             >
-                                <Check size={14} /> Entregar todos ({pendingInStop})
+                                <Check size={14} aria-hidden="true" /> Marcar todos entregues ({pendingInStop})
                             </button>
                         )}
                         {canSkipCurrent && onPostponeStop && (
@@ -296,7 +298,7 @@ const MobileMapHud = ({
                                 className="btn btn-outline btn-sm btn-full"
                                 onClick={() => onPostponeStop(currentIdx, 2)}
                             >
-                                <SkipForward size={14} /> Pular depois
+                                <SkipForward size={14} aria-hidden="true" /> Deixar para depois
                             </button>
                         )}
                         {canSkipCurrent && (
@@ -305,7 +307,7 @@ const MobileMapHud = ({
                                 className="btn btn-ghost btn-sm btn-full"
                                 onClick={() => onSkipToEnd(currentIdx)}
                             >
-                                <SkipForward size={14} /> Ir pro fim
+                                <SkipForward size={14} aria-hidden="true" /> Deixar para o fim da rota
                             </button>
                         )}
                         {onSnapStopToGps && (
@@ -315,7 +317,7 @@ const MobileMapHud = ({
                                 disabled={isLocatingGps}
                                 onClick={() => onSnapStopToGps(isMultiPackageStop ? currentStopInfo.itemIds : [currentItem.id])}
                             >
-                                <Crosshair size={14} /> Ajustar pino GPS
+                                <Crosshair size={14} aria-hidden="true" /> {isLocatingGps ? 'Buscando sua localização...' : 'Ajustar o ponto pelo meu GPS'}
                             </button>
                         )}
                         {whatsappUrl && (
@@ -325,7 +327,7 @@ const MobileMapHud = ({
                                 rel="noopener noreferrer"
                                 className="btn btn-outline btn-sm btn-full"
                             >
-                                <MessageCircle size={14} /> WhatsApp
+                                <MessageCircle size={14} aria-hidden="true" /> Falar no WhatsApp
                             </a>
                         )}
                         {isMultiPackageStop && pendingInStop > 1 && onRequestStopFail && (
@@ -334,7 +336,7 @@ const MobileMapHud = ({
                                 className="btn btn-outline btn-sm btn-full btn-danger-soft"
                                 onClick={() => onRequestStopFail(currentStopInfo.itemIds)}
                             >
-                                Falha parada ({pendingInStop})
+                                Não consegui entregar ({pendingInStop})
                             </button>
                         )}
                     </div>

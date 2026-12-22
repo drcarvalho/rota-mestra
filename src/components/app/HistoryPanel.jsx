@@ -9,12 +9,16 @@ import StatusBadge from '../ui/StatusBadge';
 const formatRouteMeta = (entry) => {
     const items = Array.isArray(entry?.items) ? entry.items : [];
     const count = Math.max(0, items.length - 1);
-    const parts = [`${count || items.length || 0} entrega${count === 1 ? '' : 's'}`];
+    const shownCount = count || items.length || 0;
+    const parts = [`${shownCount} ${shownCount === 1 ? 'entrega' : 'entregas'}`];
     if (Number.isFinite(entry.routeInfo?.distance) && entry.routeInfo.distance > 0) {
-        parts.push(`${(entry.routeInfo.distance / 1000).toFixed(1)} km`);
+        parts.push(`${(entry.routeInfo.distance / 1000).toFixed(1).replace('.', ',')} km`);
     }
     if (Number.isFinite(entry.routeInfo?.duration) && entry.routeInfo.duration > 0) {
-        parts.push(`${Math.round(entry.routeInfo.duration / 60)} min`);
+        const totalMin = Math.round(entry.routeInfo.duration / 60);
+        parts.push(totalMin >= 60
+            ? `${Math.floor(totalMin / 60)} h ${totalMin % 60} min`
+            : `${totalMin} min`);
     }
 
     const statuses = entry?.stopStatuses || {};
@@ -59,7 +63,7 @@ const HistoryPanel = ({ routeHistory, onClear, onDeleteEntry, onLoad }) => {
                 subtitle="Suas rotas ficam salvas neste aparelho."
                 actions={routeHistory.length > 0 ? (
                     <Button variant="ghost" size="sm" className="btn-text-danger" onClick={handleClearAll}>
-                        <Trash2 size={14} /> Limpar
+                        <Trash2 size={14} aria-hidden="true" /> Apagar todo o histórico
                     </Button>
                 ) : null}
             />
@@ -69,8 +73,8 @@ const HistoryPanel = ({ routeHistory, onClear, onDeleteEntry, onLoad }) => {
                     <Search size={14} className="route-search-icon" aria-hidden="true" />
                     <input
                         type="text"
-                        aria-label="Filtrar histórico de rotas"
-                        placeholder="Buscar por data ou rua..."
+                        aria-label="Buscar no histórico por data ou rua"
+                        placeholder="Buscar por data ou rua"
                         value={searchQuery}
                         onChange={(e) => setSearchQuery(e.target.value)}
                         className="field-control route-search-input"
@@ -85,7 +89,10 @@ const HistoryPanel = ({ routeHistory, onClear, onDeleteEntry, onLoad }) => {
                     description="Quando você montar a primeira rota, ela fica salva aqui para continuar de onde parou."
                 />
             ) : filteredHistory.length === 0 ? (
-                <p className="clean-muted route-empty-filter">Nenhuma rota encontrada para "{searchQuery.trim()}".</p>
+                <p className="clean-muted route-empty-filter">
+                        Nenhuma rota encontrada para “{searchQuery.trim()}”.
+                        Confira a palavra ou apague a busca para ver todas as rotas.
+                    </p>
             ) : (
                 <div className="history-list">
                     {filteredHistory.map((entry) => {
@@ -111,7 +118,7 @@ const HistoryPanel = ({ routeHistory, onClear, onDeleteEntry, onLoad }) => {
                                         {meta.done > 0 && (
                                             <StatusBadge
                                                 tone={isCompleted ? 'success' : 'info'}
-                                                label={`${meta.done}/${meta.total}`}
+                                                label={`${meta.done}/${meta.total} entregues`}
                                             />
                                         )}
                                         <ChevronRight size={16} className="history-item-arrow" aria-hidden="true" />
@@ -122,10 +129,10 @@ const HistoryPanel = ({ routeHistory, onClear, onDeleteEntry, onLoad }) => {
                                         type="button"
                                         className="history-delete-btn"
                                         onClick={() => onDeleteEntry(entry.id)}
-                                        aria-label={`Remover ${entry.title}`}
-                                        title="Remover do histórico"
+                                        aria-label={`Apagar ${entry.title} do histórico`}
+                                        title="Apagar esta rota do histórico"
                                     >
-                                        <X size={14} />
+                                        <X size={14} aria-hidden="true" />
                                     </button>
                                 )}
                             </div>

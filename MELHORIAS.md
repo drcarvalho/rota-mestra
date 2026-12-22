@@ -1,3 +1,112 @@
+# Melhorias — rodada fina de textos e botões (configurações, planos, legal, UI base, mensagens do sistema)
+
+Só texto visível ao usuário, sem mudar comportamento: beta gratuito segue
+ligado, alvos de toque ≥44px intactos. Frente: `SettingsPanel`, `PlansModal`,
+`LegalModal`, `ConfirmDialog` (revisado, sem troca), `src/components/ui/*`,
+`ErrorBoundary`, strings visíveis dos hooks, `growth`, `routeShare`,
+`localData`, erros de `fileParser`/`geocoding`, `src/config/plans.js`,
+`description` do `package.json` e este registro.
+
+## Guia de voz e tom do RotaBoa (vale para todo texto novo)
+
+- **Glossário único:** parada, entrega, rota, planilha, **montar a rota**
+  (nunca "otimizar" na interface; reordenar quando for refazer a ordem),
+  endereço, ponto de partida, status **Entregue / Não entregue / Pendente**,
+  compartilhar, **Beta gratuito**. Ponto conferido no mapa (não "pin/pino").
+- **Sem jargão visível:** nada de geocodificar, cache, token (use "código de
+  acesso"), endpoint, snapshot, upload/download (use enviar/baixar),
+  dashboard, feedback (use "opinião"), offline (use "sem internet"),
+  exportar/importar (use baixar/enviar). Nome de arquivo/formato que o
+  entregador vê na origem (.xlsx, .csv, Shopee, Mercado Livre) pode ficar.
+- **Botão = verbo + resultado:** "Baixar cópia dos meus dados", "Criar atalho
+  na tela inicial", "Começar a usar grátis". Nada de "OK", "Sim" ou substantivo
+  solto quando der para dizer o que acontece.
+- **Destrutivo nomeia o que apaga:** "Apagar todos os meus dados", "Apagar a
+  rota atual", "Apagar o histórico" — nunca só "Limpar"/"Excluir".
+- **Confirmação nomeia a consequência** antes do toque final: o que some, de
+  onde some e se tem volta.
+- **Erro = o que houve + como resolver**, em linguagem de entregador:
+  "Não achei nenhum endereço da planilha no mapa. Confira rua, número, bairro
+  e cidade e tente de novo."
+- **Sucesso curto:** "Planilha recebida.", "Parada adicionada à rota.",
+  "Rota pronta: 12,3 km · 48 min".
+- **Campo:** rótulo acima do campo, placeholder com exemplo ("Ex.: 5,80",
+  "Ex.: equipe-bauru"). Placeholder nunca substitui o rótulo.
+- **Números em pt-BR:** vírgula decimal (12,3 km), milhar com ponto (2.000
+  linhas), hora como 8h. Plural de verdade, sem "(s)".
+- **Sem promessa exagerada:** beta gratuito é "por tempo limitado, sem cartão
+  e sem cadastro"; preço futuro é "ainda em estudo"; nada de número de
+  usuário, economia ou prazo que o app não comprove.
+- **Termos e privacidade:** linguagem clara sem perder precisão jurídica,
+  sempre marcados como minuta para revisão; não inventar cláusula nova nem
+  prometer o que não existe.
+- **pt-BR claro, curto e humano**, ortografia perfeita. Se o entregador
+  precisa reler, o texto está errado.
+
+## Antes → depois (principais desta rodada)
+
+- "Token do plano Pro / Cole o token Pro / não precisa de token" → "Código de
+  acesso do plano Pro / Ex.: cole aqui o código que você recebeu / não precisa
+  de código de acesso, cartão nem cadastro".
+- "Exportar meus dados / Apagar meus dados / Confirmar apagar tudo" → "Baixar
+  cópia dos meus dados / Apagar todos os meus dados / Apagar tudo agora" (com
+  a consequência escrita: rota, histórico, ajustes e pontos salvos, sem volta).
+- "Limpar rota / Limpar histórico / Limpar endereços guardados" → "Apagar a
+  rota atual / Apagar o histórico / Apagar endereços guardados".
+- "GPS padrão / Tela no mapa / Padrão" → "Navegação padrão / Tela durante a
+  rota / Automática" (+ aviso de bateria); "Tema claro" → "Usar tema claro";
+  "Criar atalho / Instalado" → "Criar atalho na tela inicial / Atalho já
+  criado"; "Lembrar todo dia às 08:00 (calendário)" → "Baixar lembrete diário
+  das 8h"; "Só próxima / Bloco (10 paradas)" → "Só a próxima parada / Bloco de
+  10 paradas" com dica do que cada um faz.
+- Planos/beta: "Importar planilha…" → "Enviar planilha da Shopee, Mercado
+  Livre, CSV ou Excel"; "Pinos compartilhados" → "Pontos conferidos
+  compartilhados com a sua equipe"; "Contar o que achou" → "Dar minha
+  opinião"; "Usar grátis agora" → "Começar a usar grátis"; "Pro em breve /
+  Pagamento ainda não configurado" → "Assinatura em breve / A assinatura
+  ainda não está aberta. Nada é cobrado aqui."; a faixa de preço não mostra
+  mais caminho de arquivo: "Preço ainda em estudo: algo entre R$ 19 e R$ 29
+  por mês."
+- Legal (minuta mantida, nenhuma cláusula nova): "serviço de geocodificação"
+  → "serviço de localização"; "Pins de equipe" → "pontos conferidos";
+  "exportar" → "baixar uma cópia"; "controlador" → "quem é o responsável
+  pelos dados"; "base legal" ganhou a explicação "(permissão prevista em
+  lei)".
+- Erro de tela: "Ocorreu um erro inesperado ao renderizar a rota… limpar a
+  rota salva localmente" → "O RotaBoa travou ao mostrar esta tela… apague a
+  rota salva neste aparelho"; botões "Recarregar a página / Apagar a rota
+  salva / Copiar detalhes do erro".
+- Mensagens do sistema: "reotimizada/reotimizar/Otimize novamente" →
+  "reordenadas/reordenar/Monte a rota de novo"; "Salvo offline" → "Salvo
+  neste aparelho, sem internet"; "Pino salvo e compartilhado no cache da
+  equipe" → "Ponto salvo e compartilhado com a equipe"; "Planilha carregada"
+  → "Planilha recebida"; "Colunas aplicadas (N registros)" → "Pronto: N
+  entregas na lista"; avisos sem "(s)" ("3 endereços não achados", "1 ponto
+  aproximado no mapa"); km com vírgula ("Rota pronta: 12,3 km").
+- GPS e planilha: erros agora dizem como resolver ("Você não liberou a
+  localização. Libere nas permissões do navegador ou digite o ponto de
+  partida."; ".xls antigos não abrem mais aqui. Abra no Excel, use 'Salvar
+  como'…"); "corrompido" → "danificado"; limite de linhas em pt-BR (2.000).
+- Compartilhar: "Compartilhamento na nuvem requer Redis/Upstash configurado"
+  → "Compartilhar por link não está disponível neste momento."; link expirado
+  pede link novo a quem compartilhou.
+- Convites (WhatsApp/Telegram): "importo a planilha, ele ordena as paradas…
+  Está gratuito no beta" → "envio a planilha, ele monta a rota na melhor
+  ordem… Está no beta gratuito, sem cartão".
+- `package.json`: description sem "otimizador/geocodifica" — "monte a rota de
+  entregas na melhor ordem: envie a planilha, ache os endereços no mapa e
+  entregue parada por parada (beta gratuito, PWA)".
+
+## Textos que teste depende (mantidos de propósito)
+
+`tests/e2e/smoke.spec.mjs` procura "Configurações", "Mais ajustes",
+"Tempo/parada (min)" e "Código da equipe" — os quatro ficaram exatamente
+como estavam. Nenhum teste `.cjs` depende dos textos trocados (conferido por
+busca). Se um dia "Tempo/parada (min)" virar "Tempo por parada (min)",
+atualizar o smoke junto.
+
+---
+
 # Melhorias — rodada de crescimento (beta gratuito)
 
 Estratégia do Daniel: **gratuito por um tempo, até ter bastante gente.**

@@ -16,8 +16,8 @@ export const shareRouteSnapshot = async (routePayload) => {
     const payload = await res.json().catch(() => null);
     if (!res.ok || !payload?.ok || !payload.code) {
         const reason = payload?.error === 'share_storage_unconfigured'
-            ? 'Compartilhamento na nuvem requer Redis/Upstash configurado.'
-            : 'Não foi possível gerar o código da rota.';
+            ? 'Compartilhar por link não está disponível neste momento.'
+            : 'Não consegui criar o link da rota. Confira sua internet e tente de novo.';
         throw new Error(reason);
     }
     return payload;
@@ -25,14 +25,14 @@ export const shareRouteSnapshot = async (routePayload) => {
 
 export const fetchSharedRouteSnapshot = async (code) => {
     const clean = String(code || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
-    if (!clean) throw new Error('Código de rota inválido.');
+    if (!clean) throw new Error('Esse código de rota não vale. Confira o link e tente de novo.');
     const res = await fetch(`${SHARE_ENDPOINT}?code=${encodeURIComponent(clean)}`, {
         headers: { Accept: 'application/json', ...planTokenHeaders() },
         signal: AbortSignal.timeout(8000)
     });
     const payload = await res.json().catch(() => null);
     if (!res.ok || !payload?.ok || !payload.route) {
-        throw new Error('Rota compartilhada não encontrada ou expirada.');
+        throw new Error('Não achei essa rota: o link pode ter expirado. Peça um link novo para quem compartilhou.');
     }
     return payload.route;
 };

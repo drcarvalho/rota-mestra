@@ -331,10 +331,10 @@ function App() {
         const nextUrl = new URL(window.location.href);
         nextUrl.searchParams.delete('route');
         window.history.replaceState({}, '', `${nextUrl.pathname}${nextUrl.search}`);
-        showToast(`Rota compartilhada (${code}) carregada.`, 'success');
+        showToast(`Rota compartilhada aberta (código ${code}). Confira as paradas e comece.`, 'success');
       })
       .catch((err) => {
-        if (active) showToast(err.message || 'Rota compartilhada indisponível.', 'error');
+        if (active) showToast(err.message || 'Não consegui abrir a rota compartilhada. Peça um link novo para quem enviou.', 'error');
       });
     return () => {
       active = false;
@@ -369,12 +369,12 @@ function App() {
     savedStartAppliedRef.current = signature;
     if (match) {
       setStartPointId(String(match.id));
-      showToast('Partida salva aplicada como início da rota.', 'info');
+      showToast('Ponto de partida salvo aplicado ao início da rota.', 'info');
     } else if (savedStart.coords
       && Number.isFinite(savedStart.coords.lat) && Number.isFinite(savedStart.coords.lon)) {
       setItems((prev) => [{
         id: 'saved-origin',
-        label: 'Partida salva',
+        label: 'Ponto de partida salvo',
         address: savedStart.address,
         displayAddress: savedStart.address,
         streetAddress: savedStart.address,
@@ -386,7 +386,7 @@ function App() {
         priorityWeight: 1
       }, ...prev]);
       setStartPointId('saved-origin');
-      showToast('Partida salva entrou como início da rota.', 'info');
+      showToast('Ponto de partida salvo entrou no início da rota.', 'info');
     }
   }, [status, items, showToast]);
 
@@ -432,14 +432,14 @@ function App() {
       // noop
     }
     void removeIdbItem(WORKSPACE_KEY);
-    showToast('Rota limpa.', 'info');
+    showToast('Rota apagada deste aparelho. Envie a planilha para montar outra.', 'info');
   };
 
   const resetWorkspace = () => {
     setConfirmDialog({
       title: 'Iniciar nova rota?',
-      message: 'A rota atual será limpa deste aparelho. Suas rotas salvas continuam no Histórico.',
-      confirmLabel: 'Limpar e recomeçar',
+      message: 'A rota atual será apagada deste aparelho. As rotas salvas continuam no Histórico.',
+      confirmLabel: 'Apagar rota atual e recomeçar',
       onConfirm: () => {
         setConfirmDialog(null);
         performResetWorkspace();
@@ -451,8 +451,8 @@ function App() {
     if (routeHistory.length === 0) return;
     setConfirmDialog({
       title: 'Apagar histórico?',
-      message: 'Todas as rotas salvas no histórico serão removidas.',
-      confirmLabel: 'Apagar tudo',
+      message: 'Todas as rotas salvas serão apagadas deste aparelho. Não dá para desfazer.',
+      confirmLabel: 'Apagar todo o histórico',
       onConfirm: () => {
         setConfirmDialog(null);
         persistHistory([]);
@@ -517,7 +517,7 @@ function App() {
     setShowMapGuideAlert(false);
     if (isMobile) setMobileView('map');
     trackEvent('demo_started');
-    showToast('Rota de exemplo carregada. É só testar: nada aqui é entrega de verdade.', 'info');
+    showToast('Rota de exemplo aberta. Pode testar à vontade: nada aqui é entrega de verdade.', 'info');
   };
 
   // Link de convite com ?demo=1 abre direto na rota de exemplo.
@@ -544,7 +544,7 @@ function App() {
 
   const handleDeleteHistoryEntry = (entryId) => {
     persistHistory(routeHistory.filter((entry) => entry.id !== entryId));
-    showToast('Rota removida do histórico.', 'info');
+    showToast('Rota apagada do histórico.', 'info');
   };
 
   const handleMarkItemByIdDone = (itemId) => {
@@ -591,7 +591,7 @@ function App() {
         ...(addrChanged && status === 'idle' ? { coords: null, status: 'pending' } : {})
       };
     }));
-    showToast('Parada atualizada.', 'success');
+    showToast('Endereço da parada atualizado.', 'success');
   }, [status, showToast]);
 
   const handleRemoveStop = useCallback((itemId) => {
@@ -610,7 +610,7 @@ function App() {
     if (focusedMapStop && String(focusedMapStop.id) === idStr) {
       setFocusedMapStop(null);
     }
-    showToast('Parada removida.', 'info');
+    showToast('Parada removida da rota.', 'info');
   }, [items.length, startPointId, focusedMapStop, setStopStatuses, setGeocodeIssues, showToast]);
 
   const handleExportDiagnosticExcel = async () => {
@@ -620,9 +620,9 @@ function App() {
         failureReasons,
         deliveryProofs
       });
-      showToast(`Excel salvo (${count} registros).`, 'success');
+      showToast(`Planilha baixada com ${count} ${count === 1 ? 'registro' : 'registros'}.`, 'success');
     } catch {
-      showToast('Não foi possível exportar o Excel.', 'error');
+      showToast('Não consegui baixar a planilha. Tente de novo.', 'error');
     }
   };
 
@@ -645,8 +645,8 @@ function App() {
   const processingLabel = status === 'uploading'
     ? 'Lendo sua planilha'
     : status === 'geocoding'
-      ? 'Achando os endereços no mapa'
-      : 'Montando a melhor ordem';
+      ? 'Procurando os endereços no mapa'
+      : 'Montando a rota na melhor ordem';
 
   const packageCount = Math.max(0, items.length - 1);
   const stopGroups = useMemo(() => buildStopGroups(items), [items]);
@@ -798,7 +798,7 @@ function App() {
     : isProcessing
       ? processingLabel
       : routeCount > 0
-        ? 'Planilha carregada'
+        ? 'Confira as paradas'
         : 'Pronto para começar';
 
   const switchToTab = (tabKey) => {
@@ -822,7 +822,7 @@ function App() {
           </span>
           <div className="brand-text-wrap">
             <span className="brand-name">RotaBoa</span>
-            <span className="brand-tagline hide-mobile">Rotas de entrega sem complicação</span>
+            <span className="brand-tagline hide-mobile">Sua rota do dia, na melhor ordem</span>
           </div>
         </div>
 
@@ -842,15 +842,15 @@ function App() {
             </>
           )}
           {!isOnline && (
-            <span className="offline-pill">Offline</span>
+            <span className="offline-pill">Sem internet</span>
           )}
         </div>
 
         <div className="topbar-actions">
-          {!isOnline && isMobile && <span className="offline-pill">Offline</span>}
+          {!isOnline && isMobile && <span className="offline-pill">Sem internet</span>}
           {items.length > 0 && (
             <button type="button" className="topbar-btn" onClick={resetWorkspace}>
-              Nova rota
+              Começar nova rota
             </button>
           )}
           <button
@@ -868,7 +868,7 @@ function App() {
       {FREE_BETA && !betaBannerDismissed && (
         <div className="beta-strip no-print" role="note">
           <span>
-            <strong>Beta gratuito</strong> — todos os recursos liberados por tempo limitado, sem cartão.
+            <strong>Beta gratuito</strong> — tudo liberado por tempo limitado, sem cartão.
           </span>
           <button type="button" className="beta-strip-link" onClick={() => setShowPlans(true)}>
             Ver o que está liberado
@@ -941,7 +941,16 @@ function App() {
                         return (
                           <li key={num} className={`step-guide-item step-guide-${state}`}>
                             {onStepClick ? (
-                              <button type="button" className="step-guide-btn" onClick={onStepClick}>
+                              <button
+                                type="button"
+                                className="step-guide-btn"
+                                onClick={onStepClick}
+                                aria-label={num === 1
+                                  ? 'Voltar e enviar outra planilha'
+                                  : num === 2
+                                    ? 'Voltar e mudar a rota antes de montar'
+                                    : 'Abrir o mapa para entregar'}
+                              >
                                 <span className="step-guide-dot tabular-nums" aria-hidden="true">
                                   {state === 'done' ? <Check size={11} strokeWidth={2.8} /> : num}
                                 </span>
@@ -1000,7 +1009,7 @@ function App() {
                         <h2 className="panel-heading">{processingLabel}</h2>
                         <p className="clean-muted">
                           {status === 'geocoding'
-                            ? `${geocodeMetrics.processed} de ${geocodeMetrics.total} endereços achados`
+                            ? `${geocodeMetrics.processed} de ${geocodeMetrics.total} endereços conferidos`
                             : status === 'optimizing'
                               ? 'Colocando as paradas na melhor ordem'
                               : 'Lendo as entregas da planilha'}
@@ -1022,7 +1031,7 @@ function App() {
 
                     {status === 'geocoding' && (
                       <Button variant="outline" size="sm" fullWidth onClick={cancelGeocoding}>
-                        <X size={14} /> Cancelar busca
+                        <X size={14} /> Cancelar a busca de endereços
                       </Button>
                     )}
                   </section>
@@ -1065,11 +1074,11 @@ function App() {
                       <div className="demo-banner no-print" role="note">
                         <p>
                           <strong>Rota de exemplo (dados fictícios).</strong>{' '}
-                          Toque em Navegar, Entregue e Não entregue para testar.
-                          Quando quiser, monte a sua com a planilha do dia.
+                          Teste Navegar, Entregue e Não entregue.
+                          Quando quiser, monte a sua rota com a planilha do dia.
                         </p>
                         <Button variant="primary" size="sm" fullWidth onClick={performResetWorkspace}>
-                          Montar minha rota
+                          Enviar minha planilha
                         </Button>
                       </div>
                     )}
@@ -1080,7 +1089,7 @@ function App() {
                             <MapIcon size={18} />
                           </div>
                           <div className="map-guide-alert-body">
-                            <p className="map-guide-alert-title">Rota pronta! Abra o Mapa</p>
+                            <p className="map-guide-alert-title">Rota pronta! Veja no mapa</p>
                             <p className="map-guide-alert-text">
                               Toque em <strong>Mapa</strong> no rodapé para ver o trajeto e começar.
                             </p>
@@ -1089,15 +1098,15 @@ function App() {
                             type="button"
                             className="map-guide-alert-close"
                             onClick={() => setShowMapGuideAlert(false)}
-                            aria-label="Fechar alerta"
-                            title="Fechar alerta"
+                            aria-label="Fechar aviso do mapa"
+                            title="Fechar aviso do mapa"
                           >
                             <X size={15} />
                           </button>
                         </div>
                         <div className="map-guide-alert-footer">
                           <Button variant="primary" size="sm" fullWidth onClick={openMapFromGuide}>
-                            <MapIcon size={15} /> Abrir Mapa agora
+                            <MapIcon size={15} /> Abrir o mapa agora
                           </Button>
                         </div>
                       </div>
@@ -1149,7 +1158,7 @@ function App() {
                           onClick={() => setReadyView('export')}
                         >
                           <Share2 size={13} aria-hidden="true" />
-                          <span>Enviar</span>
+                          <span>Compartilhar</span>
                         </button>
                       </div>
 
@@ -1199,7 +1208,7 @@ function App() {
                               fullWidth
                               onClick={() => setShowAddStopModal(true)}
                             >
-                              <Plus size={14} /> Nova parada
+                              <Plus size={14} /> Adicionar parada
                             </Button>
                             <Button
                               variant="outline"
@@ -1216,7 +1225,7 @@ function App() {
                               onClick={() => setShowReadyMore((v) => !v)}
                               aria-expanded={showReadyMore}
                             >
-                              <RefreshCw size={13} /> Ações
+                              <RefreshCw size={13} /> Mais ações
                             </Button>
                           </div>
 
@@ -1231,7 +1240,7 @@ function App() {
                                   disabled={isLocatingGps || deliveryStats.pending < 2}
                                 >
                                   <Crosshair size={14} />
-                                  {isLocatingGps ? 'GPS...' : 'Reordenar pelo GPS'}
+                                  {isLocatingGps ? 'Buscando GPS...' : 'Remontar a rota daqui'}
                                 </Button>
                                 <Button
                                   variant="outline"
@@ -1242,7 +1251,7 @@ function App() {
                                     void handleShareRouteLink();
                                   }}
                                 >
-                                  <ChevronRight size={14} /> Enviar rota por link
+                                  <ChevronRight size={14} /> Compartilhar rota por link
                                 </Button>
                               </div>
                               <Button
@@ -1330,7 +1339,7 @@ function App() {
                   onCreateDailyReminder={handleCreateDailyReminder}
                   onClearGeocodeCache={() => {
                     clearGeocodeCache();
-                    showToast('Endereços guardados neste aparelho foram limpos.', 'success');
+                    showToast('Endereços guardados apagados deste aparelho.', 'success');
                   }}
                   fuelPrice={fuelConfig.fuelPrice}
                   autonomy={fuelConfig.autonomy}
@@ -1355,7 +1364,7 @@ function App() {
                   onOpenLegal={() => setShowLegal(true)}
                   onExportLocalData={async () => {
                     await exportLocalData();
-                    showToast('Cópia dos seus dados baixada (JSON).', 'success');
+                    showToast('Cópia dos seus dados baixada.', 'success');
                   }}
                   onEraseLocalData={async () => {
                     await eraseLocalData();
@@ -1437,14 +1446,14 @@ function App() {
       </main>
 
       {isMobile && (items.length > 0 || isProcessing || activeTab !== 'optimizer') && (
-        <nav className="mobile-bottom-bar no-print" aria-label="Navegação móvel">
+        <nav className="mobile-bottom-bar no-print" aria-label="Alternar entre rota e mapa">
           <button
             type="button"
             className={`mobile-nav-btn ${mobileView === 'panel' ? 'mobile-nav-btn-active' : ''}`}
             onClick={() => switchToTab('optimizer')}
           >
             <LayoutGrid size={18} />
-            <span>Painel</span>
+            <span>Rota</span>
           </button>
           <div className="mobile-nav-slot">
             {showMapGuideAlert && mobileView === 'panel' && status === 'ready' && (
@@ -1455,14 +1464,14 @@ function App() {
                   onClick={openMapFromGuide}
                 >
                   <span className="mobile-map-callout-dot" aria-hidden="true" />
-                  <span>Veja no <strong>Mapa</strong></span>
+                  <span>Veja a rota no <strong>mapa</strong></span>
                   <ArrowDown size={14} className="mobile-map-callout-arrow" aria-hidden="true" />
                 </button>
                 <button
                   type="button"
                   className="mobile-map-callout-dismiss"
                   onClick={() => setShowMapGuideAlert(false)}
-                  aria-label="Dispensar alerta do mapa"
+                  aria-label="Fechar aviso do mapa"
                 >
                   <X size={12} />
                 </button>
@@ -1518,7 +1527,7 @@ function App() {
             isOpen={Boolean(confirmDialog)}
             title={confirmDialog?.title || ''}
             message={confirmDialog?.message || ''}
-            confirmLabel={confirmDialog?.confirmLabel || 'Confirmar'}
+            confirmLabel={confirmDialog?.confirmLabel || 'Continuar'}
             onConfirm={() => confirmDialog?.onConfirm?.()}
             onCancel={() => setConfirmDialog(null)}
           />
@@ -1580,7 +1589,7 @@ function App() {
             isOpen={showPasteModal}
             onApplyAddresses={(parsed) => {
               setShowPasteModal(false);
-              applyParsedItems(parsed, `${parsed.length} endereço(s) carregado(s).`);
+              applyParsedItems(parsed, `${parsed.length} ${parsed.length === 1 ? 'endereço carregado' : 'endereços carregados'}. Confira e monte a rota.`);
             }}
             onClose={() => setShowPasteModal(false)}
           />
@@ -1601,15 +1610,15 @@ function App() {
 
       {swWaitingWorker && !toast && (
         <div className="app-toast app-toast-info no-print" role="status" aria-live="polite">
-          <span>Nova versão do RotaBoa disponível.</span>
+          <span>Tem uma versão nova do RotaBoa.</span>
           <button type="button" className="toast-undo-btn" onClick={handleApplySwUpdate}>
-            Atualizar
+            Atualizar agora
           </button>
           <button
             type="button"
             className="toast-close-btn"
             onClick={() => setSwWaitingWorker(null)}
-            aria-label="Dispensar atualização"
+            aria-label="Deixar a atualização para depois"
           >
             <X size={13} />
           </button>
@@ -1648,7 +1657,7 @@ function App() {
 
       {isMobile && pendingActions.length > 0 && (
         <div className="app-toast app-toast-info app-toast-queue no-print tabular-nums">
-          {pendingActions.length} ação(ões) salva(s) offline
+          {pendingActions.length} {pendingActions.length === 1 ? 'ação guardada' : 'ações guardadas'} neste aparelho, sem internet
         </div>
       )}
     </div>

@@ -26,20 +26,20 @@ const RouteOptionsModal = ({
         <Modal
             isOpen={isOpen}
             onClose={onClose}
-            title="Editar opções"
-            ariaLabel="Editar opções da rota"
+            title="Opções da rota"
+            ariaLabel="Opções da rota"
         >
             <div className="panel-stack">
                 <div className="field-group">
                     <span className="field-label">Contar entregas</span>
-                    <div className="segmented-control" role="group" aria-label="Agrupamento">
+                    <div className="segmented-control" role="group" aria-label="Como contar as entregas">
                         <button
                             type="button"
                             className={`segmented-btn ${deliveryCountMode === 'stops' ? 'segmented-btn-active' : ''}`}
                             onClick={() => onChangeDeliveryCountMode('stops')}
                             aria-pressed={deliveryCountMode === 'stops'}
                         >
-                            Por paradas
+                            Por parada
                         </button>
                         <button
                             type="button"
@@ -47,7 +47,7 @@ const RouteOptionsModal = ({
                             onClick={() => onChangeDeliveryCountMode('packages')}
                             aria-pressed={deliveryCountMode === 'packages'}
                         >
-                            Por pacotes
+                            Por pacote
                         </button>
                     </div>
                 </div>
@@ -77,8 +77,8 @@ const RouteOptionsModal = ({
                 )}
 
                 <div className="field-group">
-                    <span className="field-label">Final da rota</span>
-                    <div className="segmented-control" role="group" aria-label="Final da rota">
+                    <span className="field-label">Onde a rota termina</span>
+                    <div className="segmented-control" role="group" aria-label="Onde a rota termina">
                         <button
                             type="button"
                             className={`segmented-btn ${!roundTrip ? 'segmented-btn-active' : ''}`}
@@ -93,13 +93,13 @@ const RouteOptionsModal = ({
                             onClick={() => onChangeRoundTrip(true)}
                             aria-pressed={roundTrip}
                         >
-                            Ida e volta
+                            Ponto de partida
                         </button>
                     </div>
                 </div>
 
                 <label className="field-group">
-                    <span className="field-label">Iniciar em</span>
+                    <span className="field-label">Ponto de partida</span>
                     <select
                         className="field-control"
                         value={startPointId ?? ''}
@@ -123,10 +123,10 @@ const RouteOptionsModal = ({
                 >
                     <Crosshair size={14} />
                     {isLocatingGps
-                        ? 'Buscando GPS...'
+                        ? 'Buscando sua localização...'
                         : hasGpsOrigin
-                            ? 'Atualizar partida pelo GPS'
-                            : 'Usar meu GPS como partida'}
+                            ? 'Atualizar ponto de partida pelo GPS'
+                            : 'Usar meu GPS como ponto de partida'}
                 </Button>
 
                 {canMapColumns && (
@@ -153,12 +153,12 @@ const RouteOptionsModal = ({
                             onOpenSettings();
                         }}
                     >
-                        <SettingsIcon size={14} /> Ajustes do app (GPS, botão ou deslizar)
+                        <SettingsIcon size={14} /> Ajustes do app
                     </Button>
                 )}
 
                 <Button variant="primary" size="md" fullWidth onClick={onClose}>
-                    Pronto
+                    Voltar para a rota
                 </Button>
             </div>
         </Modal>

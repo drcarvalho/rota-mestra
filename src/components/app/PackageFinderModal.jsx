@@ -79,7 +79,7 @@ const PackageFinderBody = ({
                 timerId = setTimeout(scanFrame, 300);
             } catch {
                 if (!cancelled) {
-                    setCameraError('Não foi possível acessar a câmera.');
+                    setCameraError('Não foi possível abrir a câmera. Confira a permissão da câmera ou busque pelo código.');
                     releaseStream();
                     setCameraActive(false);
                 }
@@ -132,11 +132,11 @@ const PackageFinderBody = ({
                     <Search size={14} className="route-search-icon" aria-hidden="true" />
                     <input
                         type="text"
-                        aria-label="Buscar pacote por código ou endereço"
+                        aria-label="Buscar pacote pelos 4 últimos dígitos, código de rastreio ou rua"
                         className="field-control route-search-input"
                         value={query}
                         onChange={(e) => setQuery(e.target.value)}
-                        placeholder="4 últimos dígitos, código ou rua..."
+                        placeholder="4 últimos dígitos, código de rastreio ou rua"
                     />
                 </div>
                 {canScanCamera && (
@@ -148,28 +148,30 @@ const PackageFinderBody = ({
                             if (cameraActive) stopCamera();
                             else setCameraActive(true);
                         }}
-                        title="Ler código pela câmera"
+                        aria-label={cameraActive ? 'Parar a câmera' : 'Ler o código do pacote pela câmera'}
                     >
-                        <Camera size={15} /> {cameraActive ? 'Parar' : 'Câmera'}
+                        <Camera size={15} aria-hidden="true" /> {cameraActive ? 'Parar câmera' : 'Ler código'}
                     </Button>
                 )}
             </div>
 
             {cameraError && (
-                <p className="field-error">{cameraError}</p>
+                <p className="field-error" role="alert">{cameraError}</p>
             )}
 
             {cameraActive && (
                 <div className="finder-camera-box">
                     <video ref={videoRef} playsInline muted className="finder-camera-video" />
-                    <p className="clean-muted">Aponte para o código de barras ou QR do pacote.</p>
+                    <p className="clean-muted">Aponte a câmera para o código do pacote.</p>
                 </div>
             )}
 
             <div className="finder-results-list">
                 {results.length === 0 ? (
                     <p className="clean-muted route-empty-filter">
-                        Nenhum pacote encontrado para "{query.trim()}".
+                        {query.trim()
+                            ? `Nenhum pacote encontrado para “${query.trim()}”. Confira os dígitos ou tente buscar pela rua.`
+                            : 'Nenhum pacote pendente nesta rota. Todos já foram marcados.'}
                     </p>
                 ) : (
                     results.map(({ item, idx }) => {
@@ -178,13 +180,13 @@ const PackageFinderBody = ({
                         const parts = formatStopAddressParts(item);
                         const codeSplit = splitTrackingCode(item.trackingCode);
                         const statusTone = st === 'done' ? 'success' : st === 'failed' ? 'error' : 'info';
-                        const statusLabel = st === 'done' ? 'Entregue' : st === 'failed' ? 'Falha' : 'Pendente';
+                        const statusLabel = st === 'done' ? 'Entregue' : st === 'failed' ? 'Não entregue' : 'Pendente';
 
                         return (
                             <div key={`finder-${item.id}`} className="finder-result-card">
                                 <div className="finder-result-head">
                                     <span className="finder-stop-tag tabular-nums">
-                                        {stopInfo ? `Parada ${stopInfo.stopOrder}` : `Entrega #${idx}`}
+                                        {stopInfo ? `Parada ${stopInfo.stopOrder}` : `Entrega ${idx}`}
                                     </span>
                                     <StatusBadge tone={statusTone} label={statusLabel} />
                                 </div>
@@ -212,7 +214,7 @@ const PackageFinderBody = ({
                                                 onClose();
                                             }}
                                         >
-                                            <Play size={13} /> Ir agora
+                                            <Play size={13} aria-hidden="true" /> Fazer esta agora
                                         </Button>
                                     )}
                                     {st === 'pending' && onMarkDone && (
@@ -222,7 +224,7 @@ const PackageFinderBody = ({
                                             fullWidth
                                             onClick={() => onMarkDone(idx)}
                                         >
-                                            <Check size={13} /> Entregue
+                                            <Check size={13} aria-hidden="true" /> Marcar entregue
                                         </Button>
                                     )}
                                 </div>
