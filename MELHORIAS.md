@@ -1,3 +1,110 @@
+# Melhorias — rodada v4: todos os pontos no Google Maps + fluxo em poucas etapas
+
+Pedido do Daniel: colocar todos os pontos no Google Maps, fazer todos os
+passos em poucas etapas com telas mais enxutas, verificar o projeto inteiro
+e aplicar as sugestões. Beta gratuito e linguagem de entregador mantidos.
+
+## Todos os pontos no Google Maps
+
+- **Limite real (documentação do Google):** a URL de rotas (`api=1`) aceita
+  até **9 pontos no meio** (waypoints) entre origem e destino — **10 paradas
+  por link** além do ponto de partida; no navegador do celular são só 3 no
+  meio, no aplicativo/computador são 9. A URL também tem teto de **2.048
+  caracteres**. Não existe link único honesto com 50/100 paradas.
+- **Implementado:** card "Todos os pontos no Google Maps" na aba
+  Compartilhar (e atalho em Mais opções do modo motorista) com blocos
+  encadeados na ordem da rota — **Parte 1: paradas 1 a 10, Parte 2: 11 a
+  20...** — fim de um bloco é o começo do próximo; bloco encolhe sozinho se
+  os endereços forem longos demais para o teto da URL. Alterna entre só as
+  que faltam e todas. Botão **Copiar os links**.
+- **Todos de uma vez:** baixar **KML** (abre no Google My Maps com todos os
+  pontos numerados + linha da ordem) e **GPX**. Gerado no aparelho, só ordem
+  e endereço — **sem telefone nem código de cliente**. Parada sem coordenada
+  não é inventada: fica de fora do arquivo e o app avisa quantas ficaram.
+- Testes novos em `test-google-maps-export.cjs` (`npm run test:maps`, dentro
+  do `npm test`): blocos/ordem/encadeamento, teto de 9 e de 2.048, endereço
+  sem coordenada, parada sem endereço, rota vazia/1 parada, escape de XML e
+  ausência de telefone no link/arquivo.
+
+## Fluxo antes → depois (toques no app, sem contar o seletor de arquivo)
+
+- **Planilha reconhecida:** antes Enviar → conferir paradas → Montar →
+  alerta "veja no mapa" → Abrir mapa → Navegar (**5 toques**). Agora
+  **Enviar → rota monta sozinha → abre no mapa → Navegar (2 toques)**.
+  Ponto de partida salvo entra antes de montar; cancelar a busca ou erro
+  cai na tela de conferência com o problema inline, sem recomeçar.
+- **Colar endereços:** antes Colar → usar → conferir → montar. Agora
+  **Colar → "Montar a rota com estes N endereços"** e pronto.
+- **Colunas não reconhecidas:** mapeador enxuto (endereço, número, bairro,
+  cidade e CEP visíveis; o resto em "Mais colunas") e o botão já monta:
+  "Usar estas colunas e montar a rota".
+- **Sem ponto de partida (conferência):** um CTA só, **"Sair daqui e montar
+  a rota"** (GPS + montar em 1 toque), com saída discreta para montar da
+  primeira parada. Saíram o GPS duplicado, os 3 cards de KPI (viraram uma
+  linha) e a lista de paradas expandida (recolhe acima de 5).
+- **Endereço não achado na rota pronta:** banner fixo "Corrigir endereços"
+  na própria tela; corrigir coloca a parada no fim da rota **sem remontar
+  tudo e sem zerar o que já foi entregue**. Antes era beco: Mais ações →
+  voltar → rolar → salvar → remontar zerando os status.
+- **Avisos:** duplicadas/distantes removidas viraram linha fixa no resumo
+  (antes só toast de 2,8 s). Saíram alerta + balão + badge do mapa (4 sinais
+  para a mesma coisa) e o CSS morto deles.
+- Guia de etapas continua 1 Enviar · 2 Montar · 3 Entregar.
+
+## Auditoria do projeto inteiro — corrigido nesta rodada
+
+- **Service worker (bug real):** o bundle `/assets/*` era gravado em cache
+  por cima de `/` (o HTML), o que quebraria a abertura sem internet.
+  Corrigido para gravar na própria URL e cache subiu para v8.
+- **E2E defasado** (botões que não existem mais): reescrito para o fluxo
+  atual — exemplo em 1 toque → Compartilhar → todos os pontos → baixar KML;
+  e colar endereços montando direto. Playwright não está instalado aqui nem
+  no CI (pendência abaixo), então o E2E não foi executado nesta rodada.
+- **"Apagar meus dados" se desfazia sozinho:** apagar + recarregar disparava
+  o flush de `pagehide` da persistência, que gravava a rota de volta.
+  Trava no `sessionStorage` durante o apagamento + teste novo
+  (`test-local-data-erase.cjs`).
+- **Telefone fora do link compartilhado por padrão:** o código do link é a
+  única credencial; incluir telefone virou opção do operador
+  (`SHARE_INCLUDE_PHONE=1`). Teste atualizado.
+- **Bundle inicial mais leve no 4G:** `manualChunks` não força mais o
+  preload do mapa (Leaflet) nem da UI na abertura — o mapa carrega quando
+  aparece. Abertura: só o chunk principal + React.
+- **Acessibilidade:** subabas da rota pronta (Em entrega/Paradas/
+  Compartilhar) ganharam navegação por setas e tabindex roving, igual às
+  abas principais.
+- **CI:** comentário do audit atualizado (a biblioteca `xlsx` vulnerável já
+  tinha saído; falta confirmar o audit zerado fora daqui para bloquear).
+- **SEO/textos:** descrição da página alinhada ao fluxo direto.
+- Já existiam e foram mantidos: desfazer ação, busca na rota, duplicadas
+  detectadas na limpeza, tempo por parada nas configurações, reordenar
+  pelas setas e "fazer ser a próxima".
+
+## Sugestões priorizadas para as próximas rodadas (não feitas, com motivo)
+
+1. **Confiança de coluna na importação:** hoje planilha estranha pode entrar
+   com a coluna errada pelo fallback de conteúdo sem mostrar o mapeador.
+   Pontuar a detecção (cabeçalho conhecido ou amostras com cara de endereço)
+   e abrir o mapeador pré-selecionado quando a confiança for baixa. Mexe no
+   parser — merece rodada própria com planilhas reais de teste.
+2. **Erro de arquivo fixo com ações** (tentar outra planilha / colar
+   endereços / baixar modelo) em vez de só toast que some.
+3. **Arrastar para reordenar** paradas e **marcar várias** de uma vez na
+   lista (hoje: setas subir/descer e marcar uma a uma).
+4. **E2E no CI** com `@playwright/test` instalado e navegador no pipeline.
+5. **Provedor comercial de mapas** antes de crescer: Nominatim/OSRM
+   públicos são uso justo sem garantia; o limite de 10 paradas por link do
+   Google continua valendo em qualquer provedor de link. Idem o fallback
+   direto do navegador para Nominatim/OSRM quando a API falha: em escala,
+   furar o backend viola a política de uso — remover ou ligar só em dev.
+6. **Pins de equipe abertos por padrão:** sem `PINS_WRITE_TOKEN`/
+   `PINS_REQUIRE_TOKEN=1`, qualquer um lê e sobrescreve pins de qualquer
+   código de equipe (código é namespace, não credencial). Fechar por padrão
+   em produção é decisão do Daniel, porque muda o modelo de acesso da
+   equipe — configurar o token antes de divulgar em volume.
+
+---
+
 # Melhorias — rodada fina de textos e botões (configurações, planos, legal, UI base, mensagens do sistema)
 
 Só texto visível ao usuário, sem mudar comportamento: beta gratuito segue

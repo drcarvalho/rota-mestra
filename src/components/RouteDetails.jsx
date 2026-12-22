@@ -2,7 +2,6 @@ import React, { useMemo, useState } from 'react';
 import {
     Navigation,
     Download,
-    ExternalLink,
     Check,
     Search,
     Share2,
@@ -25,7 +24,6 @@ import { buildStopGroups } from '../utils/stopGrouping';
 import { exportEnrichedExcel, formatPrecisionLabel, sanitizeSpreadsheetCell } from '../utils/cacheExport';
 import {
     CARGO_ZONES,
-    buildGoogleMapsBlocks,
     buildSingleStopGoogleMapsUrl,
     buildSingleStopWazeUrl,
     formatStopAddressParts,
@@ -34,6 +32,7 @@ import {
     splitTrackingCode
 } from '../utils/navigation';
 import { handleTabListKeyDown } from '../utils/a11y';
+import GoogleMapsAllPointsCard from './app/GoogleMapsAllPointsCard';
 
 const RouteDetails = ({
     items,
@@ -59,18 +58,12 @@ const RouteDetails = ({
     const [searchTerm, setSearchTerm] = useState('');
     const [statusFilter, setStatusFilter] = useState('all');
     const [loadingOrder, setLoadingOrder] = useState(false);
-    const [blocksOnlyPending, setBlocksOnlyPending] = useState(true);
     const [visibleCount, setVisibleCount] = useState(40);
     const [editingId, setEditingId] = useState(null);
     const [editingAddress, setEditingAddress] = useState('');
     const [editingObs, setEditingObs] = useState('');
 
     const routeItems = useMemo(() => (Array.isArray(items) ? items : []), [items]);
-
-    const mapsBlocks = useMemo(
-        () => buildGoogleMapsBlocks(routeItems, { onlyPending: blocksOnlyPending, stopStatuses }),
-        [routeItems, blocksOnlyPending, stopStatuses]
-    );
 
     const filterCounts = useMemo(() => {
         const counts = { all: routeItems.length, pending: 0, done: 0, failed: 0 };
@@ -628,36 +621,11 @@ const RouteDetails = ({
                         </div>
 
                         {hasRouteToOpen && (
-                            <div className="maps-blocks-wrap">
-                                <div className="maps-blocks-head">
-                                    <span className="settings-group-label">Abrir a rota em partes no Google Maps</span>
-                                    <button
-                                        type="button"
-                                        className="chip-btn"
-                                        onClick={() => setBlocksOnlyPending((prev) => !prev)}
-                                        aria-pressed={blocksOnlyPending}
-                                    >
-                                        {blocksOnlyPending ? 'Mostrar todas as paradas' : 'Mostrar só as pendentes'}
-                                    </button>
-                                </div>
-                                {mapsBlocks.length === 0 ? (
-                                    <p className="clean-muted">Nenhuma entrega pendente para abrir no Google Maps. Todas já foram marcadas.</p>
-                                ) : (
-                                    <div className="maps-blocks-grid">
-                                        {mapsBlocks.map((block) => (
-                                            <Button
-                                                key={`maps-block-${block.index}`}
-                                                variant="outline"
-                                                size="sm"
-                                                className="maps-block-btn tabular-nums"
-                                                onClick={() => openUrl(block.url)}
-                                            >
-                                                <ExternalLink size={12} aria-hidden="true" /> Parte {block.index}: paradas {block.fromOrder} a {block.toOrder}
-                                            </Button>
-                                        ))}
-                                    </div>
-                                )}
-                            </div>
+                            <GoogleMapsAllPointsCard
+                                items={routeItems}
+                                stopStatuses={stopStatuses}
+                                onFeedback={onActionFeedback}
+                            />
                         )}
 
                         <div className="export-action-row">

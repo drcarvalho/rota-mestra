@@ -16,9 +16,9 @@ import {
     Zap
 } from 'lucide-react';
 import Button from '../ui/Button';
-import StatCard from '../ui/StatCard';
 import StatusBadge from '../ui/StatusBadge';
 import { formatStopAddressParts, hasValidCoords } from '../../utils/navigation';
+import GeocodeIssuesCard from './GeocodeIssuesCard';
 
 const PlannerPanel = ({
     items = [],
@@ -26,7 +26,7 @@ const PlannerPanel = ({
     importStats,
     detectedCity,
     onResetWorkspace,
-    onUseGpsStart,
+    onUseGpsStartAndOptimize,
     isLocatingGps,
     roundTrip,
     startPointId,
@@ -46,7 +46,7 @@ const PlannerPanel = ({
     onClearGeocodeIssues,
     onExportDiagnosticExcel
 }) => {
-    const [showStopsPreview, setShowStopsPreview] = useState(() => items.length <= 15);
+    const [showStopsPreview, setShowStopsPreview] = useState(() => items.length <= 5);
     const [editingId, setEditingId] = useState(null);
     const [editingAddress, setEditingAddress] = useState('');
     const [editingObs, setEditingObs] = useState('');
@@ -102,25 +102,11 @@ const PlannerPanel = ({
                     </Button>
                 </div>
 
-                <div className="kpi-grid kpi-grid-3">
-                    <StatCard
-                        label="Endereços"
-                        value={importStats.total}
-                        subtle
-                    />
-                    <StatCard
-                        label="Já no mapa"
-                        value={importStats.withCoords}
-                        tone={importStats.withCoords > 0 ? 'success' : 'neutral'}
-                        subtle
-                    />
-                    <StatCard
-                        label="Falta achar"
-                        value={importStats.pendingGeocode}
-                        tone={importStats.pendingGeocode > 0 ? 'primary' : 'neutral'}
-                        subtle
-                    />
-                </div>
+                <p className="clean-muted tabular-nums">
+                    {importStats.total} {importStats.total === 1 ? 'endereço' : 'endereços'}
+                    {importStats.withCoords > 0 && ` · ${importStats.withCoords} já no mapa`}
+                    {importStats.pendingGeocode > 0 && ` · ${importStats.pendingGeocode} para achar no mapa`}
+                </p>
 
                 {hasGpsOrigin ? (
                     <div className="planner-origin-hint planner-origin-hint-ok">
@@ -128,42 +114,48 @@ const PlannerPanel = ({
                         <span>Ponto de partida: sua localização atual ✓</span>
                     </div>
                 ) : !startPointId ? (
-                    <button
-                        type="button"
-                        className="planner-origin-hint"
-                        onClick={onUseGpsStart}
-                        disabled={isLocatingGps}
-                    >
-                        <Crosshair size={14} aria-hidden="true" />
-                        <span>Vai sair de onde você está? Toque para partir da <strong>sua localização atual</strong></span>
-                    </button>
+                    <p className="clean-muted">
+                        Sem ponto de partida escolhido, a rota começa na primeira parada da lista.
+                    </p>
                 ) : null}
 
                 <div className="planner-form-grid">
                     <div className="sticky-cta-bar">
-                        <Button
-                            variant="primary"
-                            fullWidth
-                            size="lg"
-                            onClick={onStartOptimization}
-                            disabled={items.length < 2}
-                        >
-                            <Zap size={18} /> Montar a rota na melhor ordem <ArrowRight size={17} aria-hidden="true" />
-                        </Button>
+                        {!startPointId && !hasGpsOrigin && onUseGpsStartAndOptimize ? (
+                            <>
+                                <Button
+                                    variant="primary"
+                                    fullWidth
+                                    size="lg"
+                                    onClick={onUseGpsStartAndOptimize}
+                                    disabled={items.length < 1 || isLocatingGps}
+                                >
+                                    <Crosshair size={18} /> {isLocatingGps ? 'Buscando seu GPS...' : 'Sair daqui e montar a rota'} <ArrowRight size={17} aria-hidden="true" />
+                                </Button>
+                                <Button
+                                    variant="ghost"
+                                    fullWidth
+                                    size="sm"
+                                    onClick={onStartOptimization}
+                                    disabled={items.length < 2}
+                                >
+                                    Montar a partir da primeira parada
+                                </Button>
+                            </>
+                        ) : (
+                            <Button
+                                variant="primary"
+                                fullWidth
+                                size="lg"
+                                onClick={onStartOptimization}
+                                disabled={items.length < 2}
+                            >
+                                <Zap size={18} /> Montar a rota na melhor ordem <ArrowRight size={17} aria-hidden="true" />
+                            </Button>
+                        )}
                     </div>
 
                     <div className="field-grid-2">
-                        <Button
-                            variant={hasGpsOrigin ? 'success-soft' : 'outline'}
-                            size="sm"
-                            fullWidth
-                            onClick={onUseGpsStart}
-                            disabled={isLocatingGps}
-                        >
-                            <Crosshair size={14} />
-                            {isLocatingGps ? 'Buscando GPS...' : hasGpsOrigin ? 'Partindo daqui ✓' : 'Sair daqui (GPS)'}
-                        </Button>
-
                         <Button
                             variant="outline"
                             size="sm"
@@ -172,18 +164,17 @@ const PlannerPanel = ({
                         >
                             <SlidersHorizontal size={14} /> Ajustar a rota
                         </Button>
+                        {onOpenAddStop && (
+                            <Button
+                                variant="outline"
+                                size="sm"
+                                fullWidth
+                                onClick={onOpenAddStop}
+                            >
+                                <Plus size={14} /> Adicionar uma parada
+                            </Button>
+                        )}
                     </div>
-
-                    {onOpenAddStop && (
-                        <Button
-                            variant="outline"
-                            size="sm"
-                            fullWidth
-                            onClick={onOpenAddStop}
-                        >
-                            <Plus size={14} /> Adicionar uma parada
-                        </Button>
-                    )}
                 </div>
 
                 {items.length > 0 && (
@@ -306,70 +297,15 @@ const PlannerPanel = ({
                     </div>
                 )}
 
-                {geocodeIssues.length > 0 && (
-                    <div className="geocode-issues-card">
-                        <div className="geocode-issues-head">
-                            <p className="field-label">Não achei estes endereços ({geocodeIssues.length})</p>
-                            <p className="field-hint">
-                                Confira a rua e o número e escreva bairro e cidade por extenso,
-                                sem abreviar. Se não resolver, toque em <strong>Usar só o CEP</strong>.
-                                Depois, salve para montar a rota de novo.
-                            </p>
-                        </div>
-                        <div className="geocode-issues-list">
-                            {geocodeIssues.map((issue) => (
-                                <div key={`issue-${issue.id}`} className="geocode-issue-item">
-                                    <div className="geocode-issue-top">
-                                        {issue.trackingCode && (
-                                            <span className="code-tag tabular-nums">{issue.trackingCode}</span>
-                                        )}
-                                        <div className="geocode-issue-btns">
-                                            {issue.zipCode && (
-                                                <button
-                                                    type="button"
-                                                    className="chip-btn"
-                                                    onClick={() => {
-                                                        const zipOnly = [issue.zipCode, issue.city, issue.state, 'Brasil'].filter(Boolean).join(', ');
-                                                        onChangeIssueEdit(String(issue.id), zipOnly);
-                                                    }}
-                                                >
-                                                    Usar só o CEP
-                                                </button>
-                                            )}
-                                            {onRemoveGeocodeIssue && (
-                                                <button
-                                                    type="button"
-                                                    className="chip-btn"
-                                                    onClick={() => onRemoveGeocodeIssue(issue.id)}
-                                                >
-                                                    Remover da rota
-                                                </button>
-                                            )}
-                                        </div>
-                                    </div>
-                                    <input
-                                        className="field-control"
-                                        value={geocodeIssueEdits[String(issue.id)] ?? issue.address}
-                                        onChange={(e) => onChangeIssueEdit(String(issue.id), e.target.value)}
-                                        placeholder="Ex.: Rua das Flores, 120, Centro, Campinas"
-                                        aria-label="Corrigir endereço não encontrado"
-                                    />
-                                </div>
-                            ))}
-                        </div>
-                        <div className="field-grid-2">
-                            <Button variant="primary" size="sm" fullWidth onClick={onApplyGeocodeIssueEdits}>
-                                Salvar e montar a rota de novo
-                            </Button>
-                            <Button variant="ghost" size="sm" fullWidth onClick={onClearGeocodeIssues}>
-                                Deixar para depois
-                            </Button>
-                        </div>
-                        <Button variant="outline" size="sm" fullWidth onClick={onExportDiagnosticExcel}>
-                            Baixar planilha com os endereços que faltaram (.xlsx)
-                        </Button>
-                    </div>
-                )}
+                <GeocodeIssuesCard
+                    issues={geocodeIssues}
+                    edits={geocodeIssueEdits}
+                    onChangeEdit={onChangeIssueEdit}
+                    onApply={onApplyGeocodeIssueEdits}
+                    onRemoveIssue={onRemoveGeocodeIssue}
+                    onDismiss={onClearGeocodeIssues}
+                    onExportDiagnosticExcel={onExportDiagnosticExcel}
+                />
             </section>
         </div>
     );

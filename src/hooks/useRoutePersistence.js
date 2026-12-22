@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { getIdbItem, setIdbItem } from '../utils/idbStorage';
+import { clearErasingLocalDataFlag, isErasingLocalData } from '../utils/localData';
 
 const MAX_LOCALSTORAGE_BYTES = 512 * 1024;
 
@@ -71,6 +72,12 @@ export const useWorkspacePersistence = ({
         };
 
         const hydrate = async () => {
+            if (isErasingLocalData()) {
+                // Acabou de apagar tudo: não restaura nada e solta a trava.
+                clearErasingLocalDataFlag();
+                hasHydratedRef.current = true;
+                return;
+            }
             const idbWorkspace = await getIdbItem(storageKey);
             if (!active) return;
 
@@ -132,7 +139,7 @@ export const useWorkspacePersistence = ({
 
         let flushed = false;
         const flush = () => {
-            if (flushed) return;
+            if (flushed || isErasingLocalData()) return;
             flushed = true;
             void setIdbItem(storageKey, payload);
             safeStorageWriteBounded(storageKey, JSON.stringify(payload));

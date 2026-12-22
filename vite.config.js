@@ -97,9 +97,7 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks: {
-          react: ['react', 'react-dom'],
-          maps: ['leaflet', 'react-leaflet'],
-          ui: ['lucide-react', 'canvas-confetti']
+          react: ['react', 'react-dom']
         }
       }
     }

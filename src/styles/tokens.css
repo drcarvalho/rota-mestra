@@ -582,10 +582,6 @@ textarea {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
-.kpi-grid-3 {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-
 .stat-card {
   background: var(--surface);
   border: 1px solid var(--border);
@@ -940,37 +936,6 @@ textarea {
   background: var(--success-soft);
   border-color: var(--success-border);
   color: var(--success-text);
-}
-.btn:focus-visible,
-.topbar-btn:focus-visible,
-.icon-btn:focus-visible,
-.panel-tab:focus-visible,
-.chip-btn:focus-visible,
-.code-chip:focus-visible,
-.filter-pill:focus-visible,
-.disclosure-row:focus-visible,
-.upload-zone:focus-visible,
-.map-overlay-provider:focus-visible,
-.map-overlay-ctrl-btn:focus-visible,
-.map-popup-btn:focus-visible,
-.swipe-confirm:focus-visible,
-.segmented-btn:focus-visible,
-.mobile-nav-btn:focus-visible,
-.map-guide-alert-close:focus-visible,
-.install-shortcut-close:focus-visible,
-.toast-close-btn:focus-visible,
-.mini-action-btn:focus-visible,
-.step-guide-btn:focus-visible,
-.planner-origin-hint:focus-visible,
-.stop-pkg-btn:focus-visible,
-.history-item-btn:focus-visible,
-.history-delete-btn:focus-visible,
-.reason-chip:focus-visible,
-.sheet-close-btn:focus-visible,
-.field-control:focus-visible,
-.subtab-btn:focus-visible {
-  outline: 2px solid var(--primary);
-  outline-offset: 2px;
 }
 
 /* Segmented Control */

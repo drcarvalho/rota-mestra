@@ -52,6 +52,7 @@ const RouteOptionsModal = lazy(() => import('./components/app/RouteOptionsModal'
 const PasteAddressesModal = lazy(() => import('./components/app/PasteAddressesModal'));
 const PlansModal = lazy(() => import('./components/app/PlansModal'));
 const LegalModal = lazy(() => import('./components/app/LegalModal'));
+const GeocodeIssuesCard = lazy(() => import('./components/app/GeocodeIssuesCard'));
 
 const WORKSPACE_KEY = 'rota_mestra_v4_elite';
 const HISTORY_KEY = 'rota_mestra_v4_history';
@@ -100,7 +101,6 @@ function App() {
   const [isMobile, setIsMobile] = useState(typeof window !== 'undefined' ? window.innerWidth <= 1024 : false);
   const [isOnline, setIsOnline] = useState(typeof navigator === 'undefined' ? true : navigator.onLine);
   const [mobileView, setMobileView] = useState('panel');
-  const [showMapGuideAlert, setShowMapGuideAlert] = useState(false);
   const [toast, setToast] = useState(null);
   const [swWaitingWorker, setSwWaitingWorker] = useState(null);
   const [activeTab, setActiveTab] = useState(() => {
@@ -116,6 +116,7 @@ function App() {
   const [focusedMapStop, setFocusedMapStop] = useState(null);
   const [manualFocusNonce, setManualFocusNonce] = useState(0);
   const [showReadyMore, setShowReadyMore] = useState(false);
+  const [showIssuesFix, setShowIssuesFix] = useState(false);
   const [showPackageFinder, setShowPackageFinder] = useState(false);
   const [showAddStopModal, setShowAddStopModal] = useState(false);
   const [showRouteOptions, setShowRouteOptions] = useState(false);
@@ -205,11 +206,13 @@ function App() {
     handleOpenColumnMapper,
     handleApplyColumnMapping,
     handleUseGpsStart,
+    handleUseGpsStartAndOptimize,
     handleReoptimizeFromGps,
     handleUpdateStopCoords,
     handleSnapStopToCurrentGps,
     handleRemoveGeocodeIssue,
     applyGeocodeIssueEdits,
+    applyGeocodeIssueFixes,
     startOptimization,
     cancelGeocoding,
     handleAddManualStop
@@ -233,7 +236,6 @@ function App() {
     isMobile,
     setMobileView,
     setActiveTab,
-    setShowMapGuideAlert,
     setShowStopList: (open) => setReadyView(open ? 'list' : 'active'),
     setShowReadyMore,
     setShowPackageFinder,
@@ -424,7 +426,6 @@ function App() {
     setShowAddStopModal(false);
     setShowRouteOptions(false);
     setShowPasteModal(false);
-    setShowMapGuideAlert(false);
     setMobileView('panel');
     try {
       localStorage.removeItem(WORKSPACE_KEY);
@@ -488,7 +489,6 @@ function App() {
     setShowAddStopModal(false);
     setShowRouteOptions(false);
     setShowPasteModal(false);
-    setShowMapGuideAlert(false);
     setActiveTab('optimizer');
     if (isMobile) setMobileView(entry.routeInfo ? 'map' : 'panel');
   };
@@ -514,7 +514,6 @@ function App() {
     setStatus('ready');
     setReadyView('active');
     setActiveTab('optimizer');
-    setShowMapGuideAlert(false);
     if (isMobile) setMobileView('map');
     trackEvent('demo_started');
     showToast('Rota de exemplo aberta. Pode testar à vontade: nada aqui é entrega de verdade.', 'info');
@@ -807,7 +806,6 @@ function App() {
   };
 
   const openMapFromGuide = useCallback(() => {
-    setShowMapGuideAlert(false);
     setActiveTab('optimizer');
     setMobileView('map');
   }, []);
@@ -1045,7 +1043,7 @@ function App() {
                       importStats={importStats}
                       detectedCity={detectedCity}
                       onResetWorkspace={resetWorkspace}
-                      onUseGpsStart={handleUseGpsStart}
+                      onUseGpsStartAndOptimize={handleUseGpsStartAndOptimize}
                       isLocatingGps={isLocatingGps}
                       roundTrip={roundTrip}
                       startPointId={startPointId}
@@ -1082,33 +1080,41 @@ function App() {
                         </Button>
                       </div>
                     )}
-                    {isMobile && showMapGuideAlert && mobileView === 'panel' && (
-                      <div className="map-guide-alert no-print" role="alert">
-                        <div className="map-guide-alert-head">
-                          <div className="map-guide-alert-icon" aria-hidden="true">
-                            <MapIcon size={18} />
-                          </div>
-                          <div className="map-guide-alert-body">
-                            <p className="map-guide-alert-title">Rota pronta! Veja no mapa</p>
-                            <p className="map-guide-alert-text">
-                              Toque em <strong>Mapa</strong> no rodapé para ver o trajeto e começar.
-                            </p>
-                          </div>
-                          <button
-                            type="button"
-                            className="map-guide-alert-close"
-                            onClick={() => setShowMapGuideAlert(false)}
-                            aria-label="Fechar aviso do mapa"
-                            title="Fechar aviso do mapa"
-                          >
-                            <X size={15} />
-                          </button>
-                        </div>
-                        <div className="map-guide-alert-footer">
-                          <Button variant="primary" size="sm" fullWidth onClick={openMapFromGuide}>
-                            <MapIcon size={15} /> Abrir o mapa agora
-                          </Button>
-                        </div>
+                    {routeInfo?.meta?.notices?.length > 0 && (
+                      <p className="clean-muted no-print" role="note">
+                        {routeInfo.meta.notices.join(' · ')}.
+                      </p>
+                    )}
+
+                    {geocodeIssues.length > 0 && (
+                      <div className="demo-banner no-print" role="note">
+                        <p>
+                          <strong>{geocodeIssues.length} {geocodeIssues.length === 1 ? 'endereço não entrou' : 'endereços não entraram'} na rota.</strong>{' '}
+                          Corrija aqui mesmo, sem perder o que você já entregou.
+                        </p>
+                        <Button
+                          variant="primary"
+                          size="sm"
+                          fullWidth
+                          onClick={() => setShowIssuesFix((v) => !v)}
+                          aria-expanded={showIssuesFix}
+                        >
+                          {showIssuesFix ? 'Esconder a correção' : 'Corrigir endereços'}
+                        </Button>
+                        {showIssuesFix && (
+                          <Suspense fallback={null}>
+                            <GeocodeIssuesCard
+                              issues={geocodeIssues}
+                              edits={geocodeIssueEdits}
+                              onChangeEdit={(id, value) => setGeocodeIssueEdits((prev) => ({ ...prev, [id]: value }))}
+                              onApply={() => void applyGeocodeIssueFixes()}
+                              applyLabel="Corrigir e colocar na rota"
+                              onRemoveIssue={handleRemoveGeocodeIssue}
+                              onDismiss={() => setShowIssuesFix(false)}
+                              dismissLabel="Esconder por agora"
+                            />
+                          </Suspense>
+                        )}
                       </div>
                     )}
 
@@ -1134,6 +1140,8 @@ function App() {
                           type="button"
                           role="tab"
                           aria-selected={readyView === 'active'}
+                          tabIndex={readyView === 'active' ? 0 : -1}
+                          onKeyDown={(e) => handleTabListKeyDown(e, ['active', 'list', 'export'], 0, setReadyView)}
                           className={`subtab-btn ${readyView === 'active' ? 'subtab-btn-active' : ''}`}
                           onClick={() => setReadyView('active')}
                         >
@@ -1144,6 +1152,8 @@ function App() {
                           type="button"
                           role="tab"
                           aria-selected={readyView === 'list'}
+                          tabIndex={readyView === 'list' ? 0 : -1}
+                          onKeyDown={(e) => handleTabListKeyDown(e, ['active', 'list', 'export'], 1, setReadyView)}
                           className={`subtab-btn ${readyView === 'list' ? 'subtab-btn-active' : ''}`}
                           onClick={() => setReadyView('list')}
                         >
@@ -1154,6 +1164,8 @@ function App() {
                           type="button"
                           role="tab"
                           aria-selected={readyView === 'export'}
+                          tabIndex={readyView === 'export' ? 0 : -1}
+                          onKeyDown={(e) => handleTabListKeyDown(e, ['active', 'list', 'export'], 2, setReadyView)}
                           className={`subtab-btn ${readyView === 'export' ? 'subtab-btn-active' : ''}`}
                           onClick={() => setReadyView('export')}
                         >
@@ -1194,6 +1206,7 @@ function App() {
                               onFocusStopOnMap={handleFocusStopOnMap}
                               onCopyText={handleCopyText}
                               onOpenNavigation={openPreferredNavigation}
+                              onOpenAllPoints={() => { setReadyView('export'); setMobileView('panel'); }}
                               onOpenAlternativeNav={openAlternativeNavigation}
                               onExportExcel={handleExportDiagnosticExcel}
                               onShareDaySummary={shareDaySummary}
@@ -1270,7 +1283,7 @@ function App() {
                         </>
                       )}
 
-                      {!isAppInstalled && !isInstallBannerDismissed && !showMapGuideAlert && readyView === 'active' && (
+                      {!isAppInstalled && !isInstallBannerDismissed && readyView === 'active' && (
                         <Suspense fallback={null}>
                           <InstallShortcutBanner
                             isAppInstalled={isAppInstalled}
@@ -1456,41 +1469,16 @@ function App() {
             <span>Rota</span>
           </button>
           <div className="mobile-nav-slot">
-            {showMapGuideAlert && mobileView === 'panel' && status === 'ready' && (
-              <div className="mobile-map-callout" role="alert">
-                <button
-                  type="button"
-                  className="mobile-map-callout-trigger"
-                  onClick={openMapFromGuide}
-                >
-                  <span className="mobile-map-callout-dot" aria-hidden="true" />
-                  <span>Veja a rota no <strong>mapa</strong></span>
-                  <ArrowDown size={14} className="mobile-map-callout-arrow" aria-hidden="true" />
-                </button>
-                <button
-                  type="button"
-                  className="mobile-map-callout-dismiss"
-                  onClick={() => setShowMapGuideAlert(false)}
-                  aria-label="Fechar aviso do mapa"
-                >
-                  <X size={12} />
-                </button>
-              </div>
-            )}
             <button
               type="button"
               className={[
                 'mobile-nav-btn',
                 mobileView === 'map' ? 'mobile-nav-btn-active' : '',
-                showMapGuideAlert && mobileView === 'panel' && status === 'ready' ? 'mobile-nav-btn-alert' : ''
               ].filter(Boolean).join(' ')}
               onClick={openMapFromGuide}
             >
               <span className="mobile-nav-icon-wrap">
                 <MapIcon size={18} />
-                {showMapGuideAlert && mobileView === 'panel' && status === 'ready' && (
-                  <span className="mobile-nav-alert-badge" aria-hidden="true" />
-                )}
               </span>
               <span>Mapa</span>
             </button>
@@ -1589,7 +1577,7 @@ function App() {
             isOpen={showPasteModal}
             onApplyAddresses={(parsed) => {
               setShowPasteModal(false);
-              applyParsedItems(parsed, `${parsed.length} ${parsed.length === 1 ? 'endereço carregado' : 'endereços carregados'}. Confira e monte a rota.`);
+              applyParsedItems(parsed, `${parsed.length} ${parsed.length === 1 ? 'endereço carregado' : 'endereços carregados'}.`, { autoStart: true });
             }}
             onClose={() => setShowPasteModal(false)}
           />
@@ -1631,7 +1619,6 @@ function App() {
             'app-toast',
             `app-toast-${toast.type}`,
             'no-print',
-            isMobile && showMapGuideAlert && mobileView === 'panel' ? 'app-toast-above-callout' : ''
           ].filter(Boolean).join(' ')}
           role="status"
           aria-live="polite"

@@ -443,6 +443,7 @@ const run = async () => {
     const dirtyItem = dirtyFetched.body.route.items[0];
     assert.equal(dirtyItem.coords, null, 'coordenada fora do mapa vira null, não é inventada');
     assert.equal(dirtyItem.priorityWeight, 100);
+    assert.equal(dirtyItem.phone, null, 'telefone fora do link compartilhado por padrão');
     assert.equal(dirtyItem.geocodeMeta.queryUsed, undefined);
     assert.equal(dirtyItem.geocodeMeta.evil, undefined);
     assert.equal(dirtyFetched.body.route.routeInfo.geometry, null);
@@ -451,7 +452,7 @@ const run = async () => {
     assert.equal(dirtyFetched.body.route.routeInfo.meta.solver.length, 40);
     assert.equal(dirtyFetched.body.route.routeInfo.meta.evil, undefined);
 
-    process.env.SHARE_STRIP_PHONE = '1';
+    process.env.SHARE_INCLUDE_PHONE = '1';
     try {
         const stripped = await processShareRequest({
             req: { method: 'POST', headers: {} },
@@ -466,9 +467,9 @@ const run = async () => {
             query: { code: stripped.body.code },
             store
         });
-        assert.equal(strippedFetched.body.route.items[0].phone, null);
+        assert.equal(strippedFetched.body.route.items[0].phone, '14999990000', 'operador pode optar por incluir o telefone');
     } finally {
-        delete process.env.SHARE_STRIP_PHONE;
+        delete process.env.SHARE_INCLUDE_PHONE;
     }
 
     memMap.set('share:v1:RBABC123', { code: 'RBABC123', items: [{ id: '1' }, { id: '2' }] });

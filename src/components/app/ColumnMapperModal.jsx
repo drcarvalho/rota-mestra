@@ -17,6 +17,8 @@ const MAPPER_FIELDS = [
     { key: 'lon', label: 'Longitude' }
 ];
 
+const PRIMARY_KEYS = ['address', 'number', 'neighborhood', 'city', 'zip'];
+
 const ColumnMapperForm = ({ inspection, onApply, onCancel }) => {
     const [mapping, setMapping] = useState(() => ({ ...(inspection?.suggestedMapping || {}) }));
     const headers = inspection.headers || [];
@@ -37,7 +39,7 @@ const ColumnMapperForm = ({ inspection, onApply, onCancel }) => {
 
             <form onSubmit={handleSubmit}>
                 <div className="mapper-grid">
-                    {MAPPER_FIELDS.map((field) => {
+                    {MAPPER_FIELDS.filter((field) => PRIMARY_KEYS.includes(field.key)).map((field) => {
                         const selected = mapping[field.key] || '';
                         const sampleVal = selected ? String(sampleRow[selected] ?? '').trim() : '';
                         return (
@@ -61,6 +63,34 @@ const ColumnMapperForm = ({ inspection, onApply, onCancel }) => {
                     })}
                 </div>
 
+                <details className="home-help-details">
+                    <summary>Mais colunas (opcional)</summary>
+                    <div className="mapper-grid">
+                        {MAPPER_FIELDS.filter((field) => !PRIMARY_KEYS.includes(field.key)).map((field) => {
+                            const selected = mapping[field.key] || '';
+                            const sampleVal = selected ? String(sampleRow[selected] ?? '').trim() : '';
+                            return (
+                                <label key={field.key} className="field-group">
+                                    <span className="field-label">{field.label}</span>
+                                    <select
+                                        className="field-control"
+                                        value={selected}
+                                        onChange={(e) => setMapping((prev) => ({ ...prev, [field.key]: e.target.value }))}
+                                    >
+                                        <option value="">Não usar</option>
+                                        {headers.map((header) => (
+                                            <option key={header} value={header}>{header}</option>
+                                        ))}
+                                    </select>
+                                    {sampleVal && (
+                                        <span className="field-hint mapper-sample">Ex.: {sampleVal.slice(0, 65)}</span>
+                                    )}
+                                </label>
+                            );
+                        })}
+                    </div>
+                </details>
+
                 {!canConfirm && (
                     <p className="field-hint">Escolha a coluna do endereço para continuar.</p>
                 )}
@@ -70,7 +100,7 @@ const ColumnMapperForm = ({ inspection, onApply, onCancel }) => {
                         Cancelar e voltar
                     </Button>
                     <Button type="submit" variant="primary" size="sm" fullWidth disabled={!canConfirm}>
-                        Usar estas colunas
+                        Usar estas colunas e montar a rota
                     </Button>
                 </div>
             </form>

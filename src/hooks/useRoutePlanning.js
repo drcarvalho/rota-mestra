@@ -6,6 +6,7 @@ import { cleanOptimizationItems } from '../utils/routeCleanup';
 import { buildStopGroups } from '../utils/stopGrouping';
 import { hasValidCoords } from '../utils/navigation';
 import { buildInitialStopStatuses } from './useDeliveryExecution';
+import { loadSavedStart, normalizeAddressKey } from '../utils/growth';
 
 export const EMPTY_GEOCODE_METRICS = {
     mode: 'fast',
@@ -65,7 +66,6 @@ export const useRoutePlanning = ({
     isMobile,
     setMobileView,
     setActiveTab,
-    setShowMapGuideAlert,
     setShowStopList,
     setShowReadyMore,
     setShowPackageFinder,
@@ -83,6 +83,7 @@ export const useRoutePlanning = ({
 }) => {
     const itemsRef = useRef([]);
     const geocodeAbortRef = useRef(null);
+    const startOptimizationRef = useRef(null);
 
     const [lastUploadedFile, setLastUploadedFile] = useState(null);
     const [columnInspection, setColumnInspection] = useState(null);
@@ -107,11 +108,60 @@ export const useRoutePlanning = ({
         setGeocodeIssueEdits({});
     }, []);
 
-    const applyParsedItems = useCallback((data, message = 'Planilha recebida.') => {
+    // Ponto de partida salvo entra antes de montar (não depois): se ele já
+    // é uma parada da lista, vira o início; se tem coordenadas salvas, entra
+    // como origem. Assim o fluxo direto Enviar → Rota pronta não o perde.
+    const prepareImportedItems = useCallback((data) => {
+        const safeData = Array.isArray(data) ? data : [];
+        const savedStart = loadSavedStart();
+        if (!savedStart?.address || safeData.length < 1) {
+            return { items: safeData, startPointId: null };
+        }
+        if (safeData.some((item) => ['gps-origin', 'saved-origin'].includes(String(item.id)))) {
+            return { items: safeData, startPointId: null };
+        }
+        const savedKey = normalizeAddressKey(savedStart.address);
+        const match = safeData.find((item) => (
+            normalizeAddressKey(item.streetAddress || item.address) === savedKey
+            || normalizeAddressKey(item.address) === savedKey
+        ));
+        if (match) return { items: safeData, startPointId: String(match.id) };
+        if (savedStart.coords
+            && Number.isFinite(savedStart.coords.lat) && Number.isFinite(savedStart.coords.lon)) {
+            return {
+                items: [{
+                    id: 'saved-origin',
+                    label: 'Ponto de partida salvo',
+                    address: savedStart.address,
+                    displayAddress: savedStart.address,
+                    streetAddress: savedStart.address,
+                    coords: savedStart.coords,
+                    status: 'success',
+                    cacheStatus: 'SAVED_START',
+                    geocodeMeta: { strategy: 'saved-start', precision: 'saved', approximate: false },
+                    hasStreetNumber: true,
+                    priorityWeight: 1
+                }, ...safeData],
+                startPointId: 'saved-origin'
+            };
+        }
+        return { items: safeData, startPointId: null };
+    }, []);
+
+    // Fluxo enxuto: enviar/colar já monta a rota. A tela de conferência só
+    // aparece se a pessoa cancelar a busca ou se algo der errado — aí ela
+    // resolve inline no PlannerPanel, sem recomeçar do zero.
+    const applyParsedItems = useCallback((data, message = 'Planilha recebida.', { autoStart = false } = {}) => {
+        const prepared = prepareImportedItems(data);
+        const profile = prepared.items.some((item) => item.platform === 'shopee')
+            ? 'shopee'
+            : prepared.items.some((item) => item.platform === 'mercado_livre')
+                ? 'mercado_livre'
+                : null;
         clearUndoSnapshot();
-        setItems(data);
-        if (data.some((item) => item.platform === 'shopee')) setRouteProfile('shopee');
-        setStartPointId(null);
+        setItems(prepared.items);
+        if (profile) setRouteProfile(profile);
+        setStartPointId(prepared.startPointId);
         resetExecutionState();
         setRouteInfo(null);
         setShowStopList(false);
@@ -120,18 +170,26 @@ export const useRoutePlanning = ({
         setShowAddStopModal(false);
         setShowRouteOptions(false);
         setShowPasteModal(false);
-        setShowMapGuideAlert(false);
         setActiveTab('optimizer');
         setMobileView('panel');
         setGeocodeIssues([]);
         setGeocodeIssueEdits({});
+        if (autoStart && prepared.items.length >= 2) {
+            showToast(`${message} Montando a rota na melhor ordem...`, 'success');
+            void startOptimizationRef.current?.(prepared.items, {
+                force: true,
+                startPointIdOverride: prepared.startPointId,
+                routeProfileOverride: profile || undefined
+            });
+            return;
+        }
         setStatus('idle');
         showToast(message, 'success');
     }, [
-        clearUndoSnapshot, setItems, setRouteProfile, setStartPointId, resetExecutionState,
-        setRouteInfo, setShowStopList, setShowReadyMore, setShowPackageFinder, setShowAddStopModal,
-        setShowRouteOptions, setShowPasteModal, setShowMapGuideAlert, setActiveTab, setMobileView,
-        setStatus, showToast
+        clearUndoSnapshot, prepareImportedItems, setItems, setRouteProfile, setStartPointId,
+        resetExecutionState, setRouteInfo, setShowStopList, setShowReadyMore,
+        setShowPackageFinder, setShowAddStopModal, setShowRouteOptions, setShowPasteModal,
+        setActiveTab, setMobileView, setStatus, showToast
     ]);
 
     const handleUpload = async (file) => {
@@ -150,7 +208,7 @@ export const useRoutePlanning = ({
                 }
                 throw new Error('Não achei entregas nesse arquivo. Confira se enviou a planilha certa e tente de novo.');
             }
-            applyParsedItems(data);
+            applyParsedItems(data, 'Planilha recebida.', { autoStart: true });
         } catch (err) {
             showToast(err.message, 'error');
             setStatus('idle');
@@ -183,7 +241,7 @@ export const useRoutePlanning = ({
             if (!Array.isArray(data) || data.length === 0) {
                 throw new Error('Com essas colunas, não achei nenhum endereço válido. Confira a coluna do endereço e tente de novo.');
             }
-            applyParsedItems(data, `Pronto: ${data.length} ${data.length === 1 ? 'entrega' : 'entregas'} na lista.`);
+            applyParsedItems(data, `Pronto: ${data.length} ${data.length === 1 ? 'entrega' : 'entregas'} na lista.`, { autoStart: true });
         } catch (err) {
             showToast(err.message, 'error');
             setStatus('idle');
@@ -210,11 +268,22 @@ export const useRoutePlanning = ({
             setItems((prev) => [gpsItem, ...prev.filter((item) => String(item.id) !== 'gps-origin')]);
             setStartPointId('gps-origin');
             showToast('Ponto de partida definido pelo seu GPS.', 'success');
+            return gpsItem;
         } catch (err) {
             showToast(err.message, 'error');
+            return null;
         } finally {
             setIsLocatingGps(false);
         }
+    };
+
+    // Um toque só: pega o GPS e já monta a rota saindo daqui.
+    const handleUseGpsStartAndOptimize = async () => {
+        const gpsItem = await handleUseGpsStart();
+        if (!gpsItem) return;
+        const nextItems = [gpsItem, ...items.filter((item) => String(item.id) !== 'gps-origin')];
+        if (nextItems.length < 2) return;
+        void startOptimization(nextItems, { force: true, startPointIdOverride: 'gps-origin' });
     };
 
     const handleReoptimizeFromGps = async () => {
@@ -320,10 +389,14 @@ export const useRoutePlanning = ({
         geocodeAbortRef.current?.abort();
     }, []);
 
-    const startOptimization = async (itemsOverride = null) => {
+    const startOptimization = async (itemsOverride = null, options = {}) => {
         const sourceItems = Array.isArray(itemsOverride) ? itemsOverride : items;
         if (!sourceItems.length) return;
-        if (status === 'geocoding' || status === 'optimizing' || status === 'uploading') return;
+        if (!options.force && (status === 'geocoding' || status === 'optimizing' || status === 'uploading')) return;
+        const effectiveStartPointId = options.startPointIdOverride !== undefined
+            ? options.startPointIdOverride
+            : startPointId;
+        const effectiveRouteProfile = options.routeProfileOverride || routeProfile;
 
         geocodeAbortRef.current?.abort();
         const abortController = new AbortController();
@@ -332,7 +405,6 @@ export const useRoutePlanning = ({
         reoptSeqRef.current += 1;
         clearUndoSnapshot();
         setProgress(0);
-        setShowMapGuideAlert(false);
         setStatus('geocoding');
         setGeocodeMetrics({ ...EMPTY_GEOCODE_METRICS, mode: geocodeMode, total: sourceItems.length });
         let optimizeProgressTimer = null;
@@ -378,8 +450,8 @@ export const useRoutePlanning = ({
             let res;
             let orderedItems;
             if (deliveryCountMode === 'stops') {
-                const chosenStartIdx = startPointId
-                    ? validItems.findIndex((item) => String(item.id) === String(startPointId))
+                const chosenStartIdx = effectiveStartPointId
+                    ? validItems.findIndex((item) => String(item.id) === String(effectiveStartPointId))
                     : -1;
                 const stopSourceItems = chosenStartIdx > 0
                     ? [validItems[chosenStartIdx], ...validItems.filter((_, i) => i !== chosenStartIdx)]
@@ -409,7 +481,7 @@ export const useRoutePlanning = ({
                         };
                     })
                 ];
-                const stopResult = await optimizeRoute(stopItems, { roundTrip, startIndex: 0, optimizeBy, routeProfile });
+                const stopResult = await optimizeRoute(stopItems, { roundTrip, startIndex: 0, optimizeBy, routeProfile: effectiveRouteProfile });
                 const groupsByKey = new Map(groups.map((group) => [group.key, group]));
                 orderedItems = stopResult.orderedItems.flatMap((stop) => {
                     if (stop.isOrigin) return [startItem];
@@ -417,11 +489,14 @@ export const useRoutePlanning = ({
                 });
                 res = { ...stopResult, orderedItems };
             } else {
-                const sIdx = validItems.findIndex((i) => String(i.id) === String(startPointId));
-                res = await optimizeRoute(validItems, { roundTrip, startIndex: sIdx >= 0 ? sIdx : -1, optimizeBy, routeProfile });
+                const sIdx = validItems.findIndex((i) => String(i.id) === String(effectiveStartPointId));
+                res = await optimizeRoute(validItems, { roundTrip, startIndex: sIdx >= 0 ? sIdx : -1, optimizeBy, routeProfile: effectiveRouteProfile });
                 orderedItems = res.orderedItems;
             }
 
+            if (notices.length > 0) {
+                res = { ...res, meta: { ...(res.meta || {}), notices } };
+            }
             const initialStatuses = buildInitialStopStatuses(orderedItems);
             setProgress(100);
             setItems(orderedItems);
@@ -432,8 +507,9 @@ export const useRoutePlanning = ({
             setShowRouteOptions(false);
             setStatus('ready');
             if (isMobile) {
-                setMobileView('panel');
-                setShowMapGuideAlert(true);
+                // Rota pronta abre direto no mapa; com endereço para
+                // corrigir, fica no painel onde o aviso está visível.
+                setMobileView(unresolvedItems.length > 0 ? 'panel' : 'map');
             }
             const now = new Date();
             const autoHistoryEntry = {
@@ -444,8 +520,8 @@ export const useRoutePlanning = ({
                 routeInfo: res,
                 roundTrip,
                 optimizeBy,
-                routeProfile,
-                startPointId,
+                routeProfile: effectiveRouteProfile,
+                startPointId: effectiveStartPointId,
                 deliveryCountMode,
                 stopStatuses: initialStatuses,
                 failureReasons: {},
@@ -477,6 +553,8 @@ export const useRoutePlanning = ({
             if (optimizeProgressTimer) clearInterval(optimizeProgressTimer);
         }
     };
+
+    startOptimizationRef.current = startOptimization;
 
     const applyGeocodeIssueEdits = (shouldReoptimize = false) => {
         if (!geocodeIssues.length) return;
@@ -524,6 +602,64 @@ export const useRoutePlanning = ({
             void startOptimization(nextItems);
         } else {
             showToast(`${updates.size} ${updates.size === 1 ? 'endereço corrigido' : 'endereços corrigidos'}. Monte a rota de novo para usar.`, 'success');
+        }
+    };
+
+    // Rota pronta: corrige os endereços que faltaram e coloca os achados no
+    // fim da rota como pendentes, sem remontar tudo e sem zerar o que já
+    // foi entregue. Quem não achar continua na lista para tentar de novo.
+    const applyGeocodeIssueFixes = async () => {
+        if (!geocodeIssues.length) return;
+        const resolved = [];
+        const remaining = [];
+        for (const issue of geocodeIssues) {
+            const nextAddress = String(geocodeIssueEdits[String(issue.id)] ?? issue.address).trim();
+            if (!nextAddress) {
+                remaining.push(issue);
+                continue;
+            }
+            const candidate = {
+                ...issue,
+                address: nextAddress,
+                displayAddress: nextAddress,
+                streetAddress: null,
+                neighborhood: null,
+                city: null,
+                state: null,
+                zipCode: issue.zipCode || null,
+                coords: null,
+                status: 'pending'
+            };
+            try {
+                const geo = await geocodeBatch([candidate], () => {}, { mode: geocodeMode, teamCode });
+                const found = geo?.[0];
+                if (found && found.status === 'success' && hasValidCoords(found)) {
+                    resolved.push(found);
+                } else {
+                    remaining.push({ ...issue, address: nextAddress });
+                }
+            } catch {
+                remaining.push({ ...issue, address: nextAddress });
+            }
+        }
+        if (resolved.length > 0) {
+            setItems((prev) => [...prev, ...resolved]);
+            setStopStatuses((prev) => {
+                const next = { ...prev };
+                resolved.forEach((item) => { next[String(item.id)] = 'pending'; });
+                return next;
+            });
+        }
+        setGeocodeIssues(remaining);
+        setGeocodeIssueEdits(Object.fromEntries(
+            remaining.map((issue) => [String(issue.id), issue.address])
+        ));
+        if (resolved.length > 0 && remaining.length === 0) {
+            showToast(`${resolved.length} ${resolved.length === 1 ? 'endereço corrigido entrou' : 'endereços corrigidos entraram'} no fim da rota.`, 'success');
+        } else if (resolved.length > 0) {
+            showToast(`${resolved.length} ${resolved.length === 1 ? 'endereço entrou' : 'endereços entraram'} na rota. Ainda ${remaining.length === 1 ? 'falta 1' : `faltam ${remaining.length}`}.`, 'info');
+        } else {
+            showToast('Ainda não achei esses endereços. Confira rua, número, bairro e cidade e tente de novo.', 'error');
         }
     };
 
@@ -608,11 +744,13 @@ export const useRoutePlanning = ({
         handleOpenColumnMapper,
         handleApplyColumnMapping,
         handleUseGpsStart,
+        handleUseGpsStartAndOptimize,
         handleReoptimizeFromGps,
         handleUpdateStopCoords,
         handleSnapStopToCurrentGps,
         handleRemoveGeocodeIssue,
         applyGeocodeIssueEdits,
+        applyGeocodeIssueFixes,
         startOptimization,
         cancelGeocoding,
         handleAddManualStop

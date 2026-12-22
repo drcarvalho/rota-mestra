@@ -41,9 +41,19 @@ acompanha a execução no celular — sem precisar de conta para usar o básico.
 - **Mapa interativo (Leaflet):** paradas numeradas, pinos arrastáveis para
   corrigir endereços, agrupamento de pacotes por parada e limpeza de
   duplicidades/outliers.
+- **Fluxo em poucas etapas:** enviar a planilha ou colar os endereços já
+  monta a rota (a tela de conferência só aparece se você cancelar ou se algo
+  der errado, e o erro se resolve na mesma tela). No celular, a rota pronta
+  abre direto no mapa.
+- **Todos os pontos no Google Maps:** o Google aceita no máximo 10 paradas
+  por link (9 no meio + a última), então rota grande abre em partes
+  encadeadas na ordem (paradas 1–10, 11–20, ...), com botão para copiar os
+  links. Para ver todos os pontos de uma vez, baixe o arquivo **KML**
+  (Google My Maps) ou **GPX** — gerado no aparelho, só com ordem e endereço,
+  sem telefone de cliente.
 - **Modo motorista:** próxima parada em destaque, marcar entregue/falhou com
   motivo rápido, GPS ao vivo, tela acesa (Wake Lock) e abertura da navegação
-  no Google Maps ou Waze (em blocos de até 9 pontos).
+  no Google Maps ou Waze.
 - **Pinos por equipe:** ao corrigir um pino no mapa, a correção pode ser
   salva e reaproveitada por quem usa o mesmo código de equipe.
 - **Compartilhar rota:** código curto/link temporário (7 dias) para abrir a

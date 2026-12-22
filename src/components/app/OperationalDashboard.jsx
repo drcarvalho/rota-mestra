@@ -70,7 +70,7 @@ const OperationalDashboard = ({
                 <h1 className="onboarding-title">Sua rota do dia, na melhor ordem</h1>
                 <p className="onboarding-subtitle">
                     Para quem entrega de Shopee, Mercado Livre ou por conta própria:
-                    envie a planilha, confira as paradas e comece a entregar.
+                    envie a planilha e a rota monta sozinha, na melhor ordem. Aí é só entregar.
                     {FREE_BETA && <strong> Grátis no beta, sem cartão.</strong>}
                 </p>
             </div>

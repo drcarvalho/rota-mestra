@@ -951,9 +951,13 @@ const compactSharedItem = (item) => ({
     trackingCode: cappedString(item?.trackingCode, 64),
     taskId: cappedString(item?.taskId, 64),
     observation: cappedString(item?.observation, 180),
-    // Phone is personal data: kept only because the driver needs it, and the
-    // operator can strip it deployment-wide with SHARE_STRIP_PHONE=1.
-    phone: process.env.SHARE_STRIP_PHONE === '1' ? null : cappedString(item?.phone, 24),
+    // Phone is personal data and the share code is the only credential, so
+    // it stays OUT of the snapshot by default. Operators who need the
+    // contact shortcut on the other device opt in with SHARE_INCLUDE_PHONE=1
+    // (SHARE_STRIP_PHONE=1 still forces stripping).
+    phone: process.env.SHARE_INCLUDE_PHONE === '1' && process.env.SHARE_STRIP_PHONE !== '1'
+        ? cappedString(item?.phone, 24)
+        : null,
     cargoZone: cappedString(item?.cargoZone, 32) || undefined,
     priorityWeight: clampNumber(item?.priorityWeight, 0, 100, 1),
     platform: cappedString(item?.platform, 40),

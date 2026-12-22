@@ -1,0 +1,88 @@
+import React from 'react';
+import Button from '../ui/Button';
+
+// Endereços que não entraram na rota: corrigir inline, sem recomeçar.
+// Usado no Planner (antes de montar) e na rota pronta (sem perder o que
+// já foi entregue).
+const GeocodeIssuesCard = ({
+    issues = [],
+    edits = {},
+    onChangeEdit,
+    onApply,
+    applyLabel = 'Salvar e montar a rota de novo',
+    onRemoveIssue,
+    onDismiss,
+    dismissLabel = 'Deixar para depois',
+    onExportDiagnosticExcel
+}) => {
+    if (!issues.length) return null;
+    return (
+        <div className="geocode-issues-card">
+            <div className="geocode-issues-head">
+                <p className="field-label">Não achei estes endereços ({issues.length})</p>
+                <p className="field-hint">
+                    Confira a rua e o número e escreva bairro e cidade por extenso,
+                    sem abreviar. Se não resolver, toque em <strong>Usar só o CEP</strong>.
+                </p>
+            </div>
+            <div className="geocode-issues-list">
+                {issues.map((issue) => (
+                    <div key={`issue-${issue.id}`} className="geocode-issue-item">
+                        <div className="geocode-issue-top">
+                            {issue.trackingCode && (
+                                <span className="code-tag tabular-nums">{issue.trackingCode}</span>
+                            )}
+                            <div className="geocode-issue-btns">
+                                {issue.zipCode && (
+                                    <button
+                                        type="button"
+                                        className="chip-btn"
+                                        onClick={() => {
+                                            const zipOnly = [issue.zipCode, issue.city, issue.state, 'Brasil'].filter(Boolean).join(', ');
+                                            onChangeEdit(String(issue.id), zipOnly);
+                                        }}
+                                    >
+                                        Usar só o CEP
+                                    </button>
+                                )}
+                                {onRemoveIssue && (
+                                    <button
+                                        type="button"
+                                        className="chip-btn"
+                                        onClick={() => onRemoveIssue(issue.id)}
+                                    >
+                                        Remover da rota
+                                    </button>
+                                )}
+                            </div>
+                        </div>
+                        <input
+                            className="field-control"
+                            value={edits[String(issue.id)] ?? issue.address}
+                            onChange={(e) => onChangeEdit(String(issue.id), e.target.value)}
+                            placeholder="Ex.: Rua das Flores, 120, Centro, Campinas"
+                            aria-label="Corrigir endereço não encontrado"
+                        />
+                    </div>
+                ))}
+            </div>
+            <div className="field-grid-2">
+                <Button variant="primary" size="sm" fullWidth onClick={onApply}>
+                    {applyLabel}
+                </Button>
+                {onDismiss && (
+                    <Button variant="ghost" size="sm" fullWidth onClick={onDismiss}>
+                        {dismissLabel}
+                    </Button>
+                )}
+            </div>
+            {onExportDiagnosticExcel && (
+                <Button variant="outline" size="sm" fullWidth onClick={onExportDiagnosticExcel}>
+                    Baixar planilha com os endereços que faltaram (.xlsx)
+                </Button>
+            )}
+        </div>
+    );
+};
+
+export default GeocodeIssuesCard;

@@ -637,29 +637,6 @@
   justify-content: center;
 }
 
-.mobile-nav-btn-alert {
-  background: var(--primary-soft);
-  color: var(--primary);
-  border: 1.5px solid var(--primary);
-  font-weight: 700;
-}
-
-.mobile-nav-btn-alert:hover {
-  background: var(--primary-soft);
-  color: var(--primary);
-}
-
-.mobile-nav-alert-badge {
-  position: absolute;
-  top: -3px;
-  right: -5px;
-  width: 8px;
-  height: 8px;
-  border-radius: 999px;
-  background: var(--success);
-  border: 1.5px solid var(--surface);
-}
-
 @keyframes mapBtnPulse {
   0%, 100% {
     box-shadow: 0 0 0 0 rgba(154, 52, 18, 0.42), 0 4px 12px rgba(154, 52, 18, 0.18);
@@ -678,82 +655,6 @@
   }
 }
 
-/* Floating Alert Callout Above MAPA Button */
-.mobile-map-callout {
-  position: absolute;
-  right: 2px;
-  bottom: calc(100% + 10px);
-  z-index: 120;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.2rem;
-  width: max-content;
-  max-width: min(260px, 82vw);
-  padding: 0.22rem;
-  border-radius: 999px;
-  background: var(--navy-900);
-  color: #ffffff;
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  box-shadow: var(--shadow-md);
-}
-
-.mobile-map-callout::after {
-  content: '';
-  position: absolute;
-  right: clamp(56px, 21vw, 92px);
-  top: 100%;
-  border-width: 7px 7px 0 7px;
-  border-style: solid;
-  border-color: var(--navy-900) transparent transparent transparent;
-}
-
-.mobile-map-callout-trigger {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.38rem;
-  padding: 0.42rem 0.68rem;
-  border: none;
-  border-radius: 999px;
-  background: transparent;
-  color: #ffffff;
-  font-size: 0.77rem;
-  font-weight: 700;
-  white-space: nowrap;
-  cursor: pointer;
-  touch-action: manipulation;
-}
-
-.mobile-map-callout-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 999px;
-  background: #fde047;
-  flex-shrink: 0;
-}
-
-.mobile-map-callout-arrow {
-  flex-shrink: 0;
-  animation: mapArrowBounce 1.1s ease-in-out infinite;
-}
-
-.mobile-map-callout-dismiss {
-  width: 26px;
-  height: 26px;
-  border-radius: 999px;
-  border: none;
-  background: rgba(255, 255, 255, 0.16);
-  color: #ffffff;
-  display: grid;
-  place-items: center;
-  cursor: pointer;
-  flex-shrink: 0;
-  touch-action: manipulation;
-}
-
-.mobile-map-callout-dismiss:hover {
-  background: rgba(255, 255, 255, 0.28);
-}
-
 @keyframes mapCalloutFloat {
   0%, 100% {
     transform: translateY(0);
@@ -770,77 +671,5 @@
   50% {
     transform: translateY(3px);
   }
-}
-
-/* Inline Post-Optimization Alert Banner */
-.map-guide-alert {
-  display: flex;
-  flex-direction: column;
-  gap: 0.65rem;
-  padding: 0.85rem 0.9rem;
-  border-radius: var(--radius-md);
-  background: var(--primary-soft);
-  border: 1.5px solid var(--primary-border);
-  box-shadow: 0 6px 18px rgba(154, 52, 18, 0.12);
-  animation: fadeIn 0.2s ease forwards;
-}
-
-.map-guide-alert-head {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.6rem;
-}
-
-.map-guide-alert-icon {
-  width: 34px;
-  height: 34px;
-  border-radius: 9px;
-  background: var(--primary);
-  color: #ffffff;
-  display: grid;
-  place-items: center;
-  flex-shrink: 0;
-}
-
-.map-guide-alert-body {
-  flex: 1;
-  min-width: 0;
-}
-
-.map-guide-alert-title {
-  font-size: 0.88rem;
-  font-weight: 800;
-  color: var(--text);
-  line-height: 1.25;
-}
-
-.map-guide-alert-text {
-  font-size: 0.77rem;
-  color: var(--text-secondary);
-  margin-top: 0.18rem;
-  line-height: 1.38;
-}
-
-.map-guide-alert-close {
-  width: 30px;
-  height: 30px;
-  border-radius: 8px;
-  border: 1px solid var(--primary-border);
-  background: var(--surface);
-  color: var(--text-secondary);
-  display: grid;
-  place-items: center;
-  cursor: pointer;
-  flex-shrink: 0;
-  touch-action: manipulation;
-}
-
-.map-guide-alert-close:hover {
-  color: var(--text);
-  background: var(--surface-subtle);
-}
-
-.map-guide-alert-footer {
-  display: flex;
 }
 

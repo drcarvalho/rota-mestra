@@ -1,5 +1,5 @@
-const STATIC_CACHE = 'rota-mestra-static-v7';
-const RUNTIME_CACHE = 'rota-mestra-runtime-v7';
+const STATIC_CACHE = 'rota-mestra-static-v8';
+const RUNTIME_CACHE = 'rota-mestra-runtime-v8';
 const ACTIVE_CACHES = new Set([STATIC_CACHE, RUNTIME_CACHE]);
 const MAX_RUNTIME_ENTRIES = 60;
 
@@ -92,7 +92,7 @@ self.addEventListener('fetch', (event) => {
         return fetch(event.request).then((response) => {
           if (isCacheable(response)) {
             const responseClone = response.clone();
-            caches.open(STATIC_CACHE).then((cache) => cache.put('/', responseClone));
+            caches.open(STATIC_CACHE).then((cache) => cache.put(event.request, responseClone));
           }
           return response;
         });

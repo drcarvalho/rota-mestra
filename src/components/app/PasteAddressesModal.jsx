@@ -42,7 +42,7 @@ const PasteAddressesForm = ({ onApplyAddresses, onClose }) => {
                         Cancelar e voltar
                     </Button>
                     <Button type="submit" variant="primary" size="sm" fullWidth disabled={parsedItems.length === 0}>
-                        <Zap size={14} /> {parsedItems.length > 0 ? `Usar estes ${parsedItems.length} ${parsedItems.length === 1 ? 'endereço' : 'endereços'}` : 'Usar estes endereços'}
+                        <Zap size={14} /> {parsedItems.length > 0 ? `Montar a rota com estes ${parsedItems.length} ${parsedItems.length === 1 ? 'endereço' : 'endereços'}` : 'Montar a rota com estes endereços'}
                     </Button>
                 </div>
             </form>

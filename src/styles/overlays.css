@@ -412,9 +412,6 @@
     bottom: calc(76px + env(safe-area-inset-bottom));
   }
 
-  .app-toast-above-callout {
-    bottom: calc(140px + env(safe-area-inset-bottom));
-  }
 }
 
 @media (max-width: 420px) {

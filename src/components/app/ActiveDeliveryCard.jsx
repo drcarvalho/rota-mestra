@@ -36,6 +36,7 @@ const ActiveStopCardBody = ({
     onFocusStopOnMap,
     onCopyText,
     onOpenNavigation,
+    onOpenAllPoints,
     onOpenAlternativeNav
 }) => {
     const [showMoreActions, setShowMoreActions] = useState(false);
@@ -265,6 +266,11 @@ const ActiveStopCardBody = ({
                             />
                         </label>
                         <div className="delivery-more-grid">
+                            {onOpenAllPoints && (
+                                <Button variant="outline" size="sm" fullWidth onClick={onOpenAllPoints}>
+                                    <Navigation size={14} /> Todos os pontos no Google Maps
+                                </Button>
+                            )}
                             {onOpenAlternativeNav && (
                                 <Button variant="outline" size="sm" fullWidth onClick={onOpenAlternativeNav}>
                                     <Navigation size={14} /> Abrir no {altNavLabel}
