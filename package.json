@@ -1,8 +1,13 @@
 {
   "name": "rotaboa",
+  "version": "1.0.0",
+  "description": "RotaBoa — otimizador de rotas de entrega: importa planilha, geocodifica endereços, otimiza paradas e acompanha o motorista (PWA).",
   "private": true,
-  "version": "0.0.0",
   "type": "module",
+  "engines": {
+    "node": ">=22.12.0",
+    "npm": ">=10"
+  },
   "scripts": {
     "dev": "vite",
     "dev:api": "node server/geocode-server.mjs",
@@ -18,7 +23,10 @@
     "test:upgrades": "node test-free-upgrades.cjs",
     "test:improvements": "node test-improvements.cjs",
     "test:pro": "node test-pro-features.cjs",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "start": "node prod-server.mjs",
+    "check": "npm run lint && npm test && npm run build",
+    "audit": "npm audit --audit-level=high"
   },
   "dependencies": {
     "canvas-confetti": "^1.9.4",

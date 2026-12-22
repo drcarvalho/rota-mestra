@@ -36,3 +36,13 @@ dist-ssr
 # Local exports / generated schemas
 projeto-completo.txt
 INFRA/schema*.json
+
+# Segredos locais (nunca commitar .env real; .env.example é o modelo)
+.env
+.env.*
+!.env.example
+
+# Testes / cobertura
+coverage/
+playwright-report/
+test-results/

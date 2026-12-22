@@ -248,16 +248,16 @@ const PIN_ICON_CACHE_LIMIT = 500;
 
 const createPinIcon = ({ label, color, size, isNext = false, isFocused = false, isDestination = false }) => {
     const safeLabel = String(label ?? '').replace(/[<>&"']/g, '').slice(0, 6);
-    const safeColor = /^#[0-9a-fA-F]{3,8}$/.test(String(color || '')) ? color : '#2563eb';
+    const safeColor = /^#[0-9a-fA-F]{3,8}$/.test(String(color || '')) ? color : '#c2410c';
     const cacheKey = `${safeLabel}|${safeColor}|${size}|${isNext ? 1 : 0}|${isFocused ? 1 : 0}|${isDestination ? 1 : 0}`;
     if (PIN_ICON_CACHE.has(cacheKey)) {
         return PIN_ICON_CACHE.get(cacheKey);
     }
-    const borderColor = isDestination ? '#0f1f3d' : '#ffffff';
+    const borderColor = isDestination ? '#201a17' : '#ffffff';
     const ring = isNext
         ? '0 0 0 5px rgba(217, 119, 6, 0.28), 0 4px 10px rgba(15, 23, 42, 0.34)'
         : isFocused
-            ? '0 0 0 5px rgba(37, 99, 235, 0.34), 0 4px 12px rgba(15, 23, 42, 0.34)'
+            ? '0 0 0 5px rgba(194, 65, 12, 0.34), 0 4px 12px rgba(28, 25, 23, 0.34)'
             : '0 2px 6px rgba(15, 23, 42, 0.28)';
     const icon = L.divIcon({
         className: 'custom-div-icon',
@@ -280,10 +280,10 @@ const DRIVER_ICON = L.divIcon({
 });
 
 const getMarkerColor = (status) => {
-    if (status === 'start' || status === 'done') return '#059669';
+    if (status === 'start' || status === 'done') return '#15803d';
     if (status === 'failed') return '#dc2626';
-    if (status === 'next') return '#d97706';
-    return '#2563eb';
+    if (status === 'next') return '#b45309';
+    return '#c2410c';
 };
 
 const renderPackageCard = (pkg, pkgIdx, stopStatuses, keyPrefix = '') => {
@@ -630,7 +630,7 @@ const MapView = ({
                     <>
                         <Polyline
                             positions={polyline}
-                            color={isDarkMode ? '#09111e' : '#ffffff'}
+                            color={isDarkMode ? '#171310' : '#ffffff'}
                             weight={8}
                             opacity={0.9}
                             lineCap="round"
@@ -638,7 +638,7 @@ const MapView = ({
                         />
                         <Polyline
                             positions={polyline}
-                            color={isDarkMode ? '#60a5fa' : '#2563eb'}
+                            color={isDarkMode ? '#fb923c' : '#c2410c'}
                             weight={4.5}
                             opacity={0.96}
                             lineCap="round"

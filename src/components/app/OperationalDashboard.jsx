@@ -1,14 +1,11 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
-    CheckCircle2,
     ChevronRight,
     ClipboardList,
     Clock,
-    MapPin,
     Package,
     Plus,
-    Route,
-    Sparkles
+    Route
 } from 'lucide-react';
 import FileUploader from '../FileUploader';
 import Button from '../ui/Button';
@@ -79,18 +76,22 @@ const OperationalDashboard = ({
         };
     }, [routeHistory]);
 
+    const [guideDismissed, setGuideDismissed] = useState(() => {
+        try { return localStorage.getItem('rota_mestra_onboarding_dismissed_v1') === '1'; } catch { return false; }
+    });
+    const dismissGuide = () => {
+        try { localStorage.setItem('rota_mestra_onboarding_dismissed_v1', '1'); } catch { /* noop */ }
+        setGuideDismissed(true);
+    };
     const latestRoute = routeHistory[0] || null;
     const latestMeta = useMemo(() => (latestRoute ? formatHistoryProgress(latestRoute) : null), [latestRoute]);
 
     return (
         <section className="animate-fade-in onboarding-stack" aria-label="Central de roteirização">
             <div className="dashboard-hero-head">
-                <span className="eyebrow-tag eyebrow-tag-info">
-                    <Sparkles size={11} aria-hidden="true" /> Roteirização inteligente
-                </span>
-                <h1 className="onboarding-title">Planeje e otimize suas entregas</h1>
+                <h1 className="onboarding-title">Importe, otimize, entregue</h1>
                 <p className="onboarding-subtitle">
-                    Importe planilhas, cole endereços ou monte manualmente para calcular a sequência mais eficiente.
+                    Envie a planilha do dia e saia com a rota na melhor ordem.
                 </p>
             </div>
 
@@ -142,22 +143,8 @@ const OperationalDashboard = ({
                         <StatCard
                             label="Entregas registradas"
                             value={historyStats.totalDeliveries}
-                            subtext={`${historyStats.completedDeliveries} concluída(s)`}
+                            subtext={`${historyStats.completedDeliveries} concluída(s) · ${historyStats.completionRate}%`}
                             icon={<Package size={13} />}
-                            tone="neutral"
-                        />
-                        <StatCard
-                            label="Taxa de conclusão"
-                            value={`${historyStats.completionRate}%`}
-                            subtext="Histórico acumulado"
-                            icon={<CheckCircle2 size={13} />}
-                            tone="success"
-                        />
-                        <StatCard
-                            label="Distância planejada"
-                            value={`${historyStats.totalKm.toFixed(1)} km`}
-                            subtext="Total das rotas salvas"
-                            icon={<MapPin size={13} />}
                             tone="neutral"
                         />
                     </div>
@@ -186,7 +173,7 @@ const OperationalDashboard = ({
                         </button>
                     )}
                 </div>
-            ) : (
+            ) : guideDismissed ? null : (
                 <Card variant="subtle" className="dashboard-guide-card">
                     <span className="settings-group-label">Fluxo operacional em 3 passos</span>
                     <ol className="guide-list">
@@ -212,6 +199,9 @@ const OperationalDashboard = ({
                             </div>
                         </li>
                     </ol>
+                    <Button variant="ghost" size="sm" fullWidth onClick={dismissGuide}>
+                        Entendi, ocultar guia
+                    </Button>
                 </Card>
             )}
         </section>

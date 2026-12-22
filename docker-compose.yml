@@ -4,17 +4,30 @@ services:
     ports:
       - "80:8787"
     environment:
+      - NODE_ENV=production
       - REDIS_URL=redis://redis:6379
       - PORT=8787
     depends_on:
-      - redis
-    restart: always
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
 
   redis:
-    image: redis:alpine
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    # Sem porta exposta no host: só o app acessa, pela rede interna.
     volumes:
       - redis_data:/data
-    restart: always
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
 
 volumes:
   redis_data:

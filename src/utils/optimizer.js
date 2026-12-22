@@ -1,3 +1,4 @@
+import { planTokenHeaders } from './planToken.js';
 import {
     buildBaselineOrder,
     getDistance,
@@ -84,10 +85,15 @@ const partitionIntoGeoClusters = (items, startIdx, maxClusterSize = 70) => {
     const nonStart = items.filter((_, idx) => idx !== startIdx);
     const k = Math.max(2, Math.ceil(nonStart.length / maxClusterSize));
 
-    // Deterministic farthest-first seeding for reproducible clusters
+    // Deterministic farthest-first seeding for reproducible clusters.
+    // The start point only seeds diversity: it must NOT count toward the k
+    // cluster centroids. Counting it (and shifting it out afterwards) left
+    // k-1 centroids — for 101-140 stops that is a single cluster holding
+    // every stop, so optimizeRoute recursed on the same >100 items forever
+    // and exhausted memory. Seed k real centroids instead.
     const centroids = [{ lat: startItem.coords.lat, lon: startItem.coords.lon }];
     const picked = new Set();
-    while (centroids.length < k && picked.size < nonStart.length) {
+    while (centroids.length < k + 1 && picked.size < nonStart.length) {
         let bestIdx = 0;
         let bestMinDist = -1;
         for (let i = 0; i < nonStart.length; i += 1) {
@@ -142,7 +148,25 @@ const partitionIntoGeoClusters = (items, startIdx, maxClusterSize = 70) => {
 
     const clusters = Array.from({ length: centroids.length }, () => []);
     nonStart.forEach((item, i) => clusters[assignments[i]].push(item));
-    return clusters.filter((cluster) => cluster.length > 0);
+
+    // Guarantee progress: k-means can still pile (almost) everything into one
+    // cluster — e.g. many stops at identical coordinates all tie-break to
+    // cluster 0. A cluster larger than maxClusterSize would make the caller
+    // recurse on >100 items again, so split oversized clusters into bounded
+    // chunks (sorted by position to keep neighbours together).
+    const bounded = [];
+    for (const cluster of clusters) {
+        if (cluster.length === 0) continue;
+        if (cluster.length <= maxClusterSize) {
+            bounded.push(cluster);
+            continue;
+        }
+        const sorted = [...cluster].sort((a, b) => (a.coords.lat - b.coords.lat) || (a.coords.lon - b.coords.lon));
+        for (let i = 0; i < sorted.length; i += maxClusterSize) {
+            bounded.push(sorted.slice(i, i + maxClusterSize));
+        }
+    }
+    return bounded;
 };
 
 const fetchChunkedOSRMRoute = async (orderedItems, roundTrip = false) => {
@@ -396,13 +420,13 @@ const fetchViaRouteProxy = async (service, coords, roundTrip, signal) => {
     const response = usePost
         ? await fetch(ROUTE_PROXY_ENDPOINT, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+            headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...planTokenHeaders() },
             body: JSON.stringify(body),
             signal
         })
         : await fetch(
             `${ROUTE_PROXY_ENDPOINT}?service=${encodeURIComponent(service)}&coords=${encodeURIComponent(coords)}&roundtrip=${roundTrip ? 'true' : 'false'}`,
-            { headers: { Accept: 'application/json' }, signal }
+            { headers: { Accept: 'application/json', ...planTokenHeaders() }, signal }
         );
     if (!response.ok) return null;
     const payload = await response.json().catch(() => null);

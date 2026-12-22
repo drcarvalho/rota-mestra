@@ -18,7 +18,13 @@ const run = async () => {
         incrRateLimit: async () => 1
     };
 
-    memMap.set('geocode:v3:br:rua das flores, 100, bauru:17010130:3', [
+    // Cache keys are hashes now: the customer address must not sit in a
+    // Redis key. Seed the v4 key for the normalized query.
+    const { createHash } = require('node:crypto');
+    const cacheDigest = createHash('sha256')
+        .update('br:rua das flores, 100, bauru:17010130:3')
+        .digest('hex');
+    memMap.set(`geocode:v4:${cacheDigest}`, [
         { lat: '-22.315', lon: '-49.061', display_name: 'Rua das Flores, 100, Bauru' }
     ]);
 

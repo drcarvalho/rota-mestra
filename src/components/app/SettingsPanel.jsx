@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
 import {
-    Trash2, History, Moon, Sun, Download, CheckCircle2, ArrowLeft, Navigation, Hand, ChevronDown, ChevronUp, Bell
+    Trash2, History, Moon, Sun, Download, CheckCircle2, ArrowLeft, Navigation, Hand, ChevronDown, ChevronUp, Bell, Crown, FileText, Database
 } from 'lucide-react';
 import Card from '../ui/Card';
 import SectionHeader from '../ui/SectionHeader';
 import Button from '../ui/Button';
+import { getPlanToken, setPlanToken } from '../../utils/planToken.js';
 
 const SettingsPanel = ({
     onClearWorkspace,
@@ -33,9 +34,15 @@ const SettingsPanel = ({
     serviceMinutesPerStop = 2,
     onChangeServiceMinutesPerStop,
     teamCode = '',
-    onChangeTeamCode
+    onChangeTeamCode,
+    onOpenPlans,
+    onOpenLegal,
+    onExportLocalData,
+    onEraseLocalData
 }) => {
     const [showAdvanced, setShowAdvanced] = useState(false);
+    const [confirmErase, setConfirmErase] = useState(false);
+    const [planToken, setPlanTokenState] = useState(() => getPlanToken());
 
     return (
         <Card className="animate-fade-in settings-card">
@@ -275,6 +282,67 @@ const SettingsPanel = ({
                         </div>
                     </div>
                 )}
+
+                <section className="settings-group">
+                    <h4 className="settings-group-label">Plano e meus dados</h4>
+                    <div className="field-grid-2">
+                        <Button variant="outline" size="sm" fullWidth onClick={onOpenPlans}>
+                            <Crown size={14} /> Planos Free/Pro
+                        </Button>
+                        <Button variant="outline" size="sm" fullWidth onClick={onOpenLegal}>
+                            <FileText size={14} /> Termos e privacidade
+                        </Button>
+                    </div>
+                    <div className="field-group">
+                        <label className="field-label" htmlFor="plan-token-input">Token do plano Pro (se você recebeu um)</label>
+                        <input
+                            id="plan-token-input"
+                            className="field-control"
+                            type="password"
+                            autoComplete="off"
+                            placeholder="Cole o token Pro"
+                            value={planToken}
+                            onChange={(e) => { setPlanTokenState(e.target.value); setPlanToken(e.target.value); }}
+                        />
+                        <span className="field-hint">
+                            Fica só neste aparelho e libera os limites Pro na API. Sem token, valem os limites Free.
+                        </span>
+                    </div>
+                    <span className="field-hint">
+                        Suas rotas e ajustes ficam neste aparelho. Exporte uma cópia ou apague tudo (LGPD).
+                    </span>
+                    <div className="field-grid-2">
+                        <Button variant="outline" size="sm" fullWidth onClick={onExportLocalData}>
+                            <Database size={14} /> Exportar meus dados
+                        </Button>
+                        {!confirmErase ? (
+                            <Button variant="danger-soft" size="sm" fullWidth onClick={() => setConfirmErase(true)}>
+                                <Trash2 size={14} /> Apagar meus dados
+                            </Button>
+                        ) : (
+                            <Button variant="danger" size="sm" fullWidth onClick={onEraseLocalData}>
+                                Confirmar apagar tudo
+                            </Button>
+                        )}
+                    </div>
+                    {confirmErase && (
+                        <span className="field-error">
+                            Isso apaga rota, histórico, ajustes e pins deste aparelho. Toque em
+                            &quot;Confirmar apagar tudo&quot; para continuar.
+                        </span>
+                    )}
+                    <Button
+                        variant="ghost"
+                        size="sm"
+                        fullWidth
+                        onClick={() => {
+                            try { localStorage.removeItem('rota_mestra_onboarding_dismissed_v1'); } catch { /* noop */ }
+                            onBackToOptimizer?.();
+                        }}
+                    >
+                        Rever guia inicial (3 passos)
+                    </Button>
+                </section>
 
                 <Button variant="outline" fullWidth onClick={onBackToOptimizer}>
                     <ArrowLeft size={15} /> Voltar

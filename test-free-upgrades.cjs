@@ -56,11 +56,23 @@ const run = async () => {
     assert.equal(isOriginAllowed({ headers: { origin: 'https://meu-app.vercel.app' } }, 'https://meu-app.vercel.app'), true);
     assert.equal(isOriginAllowed({ headers: { origin: 'https://intruso.com' } }, 'https://meu-app.vercel.app'), false);
 
-    // 5. Trusted client IP extraction & stream body parser
+    // 5. Client IP extraction (forwarded headers only behind a trusted
+    // proxy — otherwise they are spoofable and would bypass rate limits)
+    // & stream body parser
     assert.equal(
         getClientIp({ headers: { 'x-vercel-forwarded-for': '203.0.113.5, 10.0.0.1', 'x-forwarded-for': '198.51.100.9' } }),
-        '203.0.113.5'
+        'unknown',
+        'sem proxy confiável, header forjado é ignorado'
     );
+    process.env.TRUST_PROXY_HEADERS = '1';
+    try {
+        assert.equal(
+            getClientIp({ headers: { 'x-vercel-forwarded-for': '203.0.113.5, 10.0.0.1', 'x-forwarded-for': '198.51.100.9' } }),
+            '203.0.113.5'
+        );
+    } finally {
+        delete process.env.TRUST_PROXY_HEADERS;
+    }
     const streamReq = Readable.from([JSON.stringify({ service: 'route', coords: '-49.06,-22.31;-49.07,-22.32' })]);
     const parsedStreamBody = await parseRequestBody(streamReq);
     assert.equal(parsedStreamBody.service, 'route');

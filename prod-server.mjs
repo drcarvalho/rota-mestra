@@ -4,7 +4,7 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { createClient } from 'redis';
-import { parseRequestBody } from './api/_upstash.js';
+import { parseRequestBodyResult } from './api/_upstash.js';
 import { processGeocodeRequest, processPinsRequest, processRouteRequest, processShareRequest } from './api/_handlers.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -16,20 +16,25 @@ const REDIS_URL = process.env.REDIS_URL || '';
 
 let redisClient = null;
 if (REDIS_URL) {
-    redisClient = createClient({ url: REDIS_URL });
+    redisClient = createClient({
+        url: REDIS_URL,
+        socket: {
+            connectTimeout: 3000,
+            reconnectStrategy: (retries) => (retries > 5 ? false : Math.min(retries * 200, 2000))
+        },
+        disableOfflineQueue: true
+    });
     redisClient.on('error', (err) => console.error('Redis Client Error:', err.message));
-    try {
-        await redisClient.connect();
-        console.log('Connected to Redis for geocoding, route and pin cache');
-    } catch (error) {
-        console.warn('Could not connect to Redis, caching disabled:', error.message);
-    }
+    // Never block startup on Redis: handlers degrade to no-cache until it is up.
+    redisClient.connect()
+        .then(() => console.log('Connected to Redis for geocoding, route and pin cache'))
+        .catch((error) => console.warn('Could not connect to Redis, caching disabled:', error.message));
 }
 
 const redisStore = {
-    isConfigured: () => Boolean(redisClient?.isOpen),
+    isConfigured: () => Boolean(redisClient?.isReady),
     getJson: async (key) => {
-        if (!redisClient?.isOpen) return null;
+        if (!redisClient?.isReady) return null;
         try {
             const raw = await redisClient.get(key);
             return raw ? JSON.parse(raw) : null;
@@ -38,20 +43,23 @@ const redisStore = {
         }
     },
     setJson: async (key, value, ttlSeconds) => {
-        if (!redisClient?.isOpen) return;
+        if (!redisClient?.isReady) return false;
         try {
             const serialized = JSON.stringify(value);
+            if (!serialized || serialized.length > 1024 * 1024) return false;
             if (Number.isFinite(ttlSeconds) && ttlSeconds > 0) {
                 await redisClient.set(key, serialized, { EX: Math.floor(ttlSeconds) });
-                return;
+                return true;
             }
             await redisClient.set(key, serialized);
+            return true;
         } catch (cacheErr) {
             console.warn('Redis write error:', cacheErr.message);
+            return false;
         }
     },
     mGetJson: async (keys) => {
-        if (!redisClient?.isOpen || !Array.isArray(keys) || keys.length === 0) return [];
+        if (!redisClient?.isReady || !Array.isArray(keys) || keys.length === 0) return [];
         try {
             const values = await redisClient.mGet(keys);
             if (!Array.isArray(values)) return [];
@@ -68,7 +76,7 @@ const redisStore = {
         }
     },
     incrRateLimit: async (key, ttlSeconds = 70) => {
-        if (!redisClient?.isOpen) return null;
+        if (!redisClient?.isReady) return null;
         try {
             const count = await redisClient.incr(key);
             if (count === 1) await redisClient.expire(key, ttlSeconds);
@@ -98,8 +106,9 @@ const SECURITY_HEADERS = {
     'X-Content-Type-Options': 'nosniff',
     'X-Frame-Options': 'SAMEORIGIN',
     'Referrer-Policy': 'strict-origin-when-cross-origin',
-    'Permissions-Policy': 'camera=(), microphone=()',
-    'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https://*.tile.openstreetmap.org https://server.arcgisonline.com; connect-src 'self' https://nominatim.openstreetmap.org https://router.project-osrm.org https://routing.openstreetmap.de https://brasilapi.com.br https://viacep.com.br; worker-src 'self'; manifest-src 'self'; frame-ancestors 'self'; base-uri 'self'; form-action 'self'"
+    'Permissions-Policy': 'camera=(), microphone=(), geolocation=(self)',
+    'Strict-Transport-Security': 'max-age=31536000; includeSubDomains',
+    'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https://*.tile.openstreetmap.org https://server.arcgisonline.com; connect-src 'self' https://nominatim.openstreetmap.org https://router.project-osrm.org https://routing.openstreetmap.de https://brasilapi.com.br https://viacep.com.br; worker-src 'self'; manifest-src 'self'; frame-ancestors 'self'; base-uri 'self'; form-action 'self'; object-src 'none'"
 };
 
 const COMPRESSIBLE_CONTENT = /^(?:text\/|application\/javascript|application\/json|application\/manifest\+json|image\/svg\+xml)/i;
@@ -156,7 +165,7 @@ const sendJson = (res, statusCode, body, extraHeaders = {}, req = null) => {
 
 const checkRedisHealth = async () => {
     if (!REDIS_URL) return 'disabled';
-    if (!redisClient?.isOpen) return 'degraded';
+    if (!redisClient?.isReady) return 'degraded';
     try {
         await Promise.race([
             redisClient.ping(),
@@ -181,6 +190,19 @@ const logHttpEvent = (event, fields = {}) => {
     }
 };
 
+
+// Parses a POST body with the shared size cap; on error it has already
+// responded (400 invalid_json / 413 payload_too_large) and returns null.
+const readJsonBody = async (req, res, maxBytes) => {
+    const parsed = await parseRequestBodyResult(req, maxBytes);
+    if (parsed.error) {
+        sendJson(res, parsed.error === 'payload_too_large' ? 413 : 400,
+            { ok: false, error: parsed.error }, { 'Cache-Control': 'no-store' }, req);
+        return null;
+    }
+    return parsed.body;
+};
+
 const server = http.createServer(async (req, res) => {
     const startedAt = Date.now();
     try {
@@ -198,7 +220,8 @@ const server = http.createServer(async (req, res) => {
         }
 
         if (url.pathname === '/api/geocode') {
-            const body = req.method === 'POST' ? await parseRequestBody(req) : {};
+            const body = req.method === 'POST' ? await readJsonBody(req, res) : {};
+            if (body === null) return;
             const result = await processGeocodeRequest({
                 req,
                 query: Object.fromEntries(url.searchParams.entries()),
@@ -213,8 +236,9 @@ const server = http.createServer(async (req, res) => {
 
         if (url.pathname === '/api/route') {
             const input = req.method === 'POST'
-                ? await parseRequestBody(req)
+                ? await readJsonBody(req, res)
                 : Object.fromEntries(url.searchParams.entries());
+            if (input === null) return;
             const result = await processRouteRequest({
                 req,
                 input,
@@ -226,7 +250,8 @@ const server = http.createServer(async (req, res) => {
         }
 
         if (url.pathname === '/api/pins') {
-            const body = req.method === 'POST' ? await parseRequestBody(req) : {};
+            const body = req.method === 'POST' ? await readJsonBody(req, res) : {};
+            if (body === null) return;
             const result = await processPinsRequest({
                 req,
                 body,
@@ -238,7 +263,8 @@ const server = http.createServer(async (req, res) => {
         }
 
         if (url.pathname === '/api/share') {
-            const body = req.method === 'POST' ? await parseRequestBody(req, 512 * 1024) : {};
+            const body = req.method === 'POST' ? await readJsonBody(req, res, 512 * 1024) : {};
+            if (body === null) return;
             const result = await processShareRequest({
                 req,
                 query: Object.fromEntries(url.searchParams.entries()),
@@ -307,10 +333,14 @@ const server = http.createServer(async (req, res) => {
         }
         sendBuffer(req, res, 200, content, headers);
     } catch (error) {
-        console.error('Unhandled request error:', error);
+        console.error('Unhandled request error:', error?.message || 'unknown');
         sendJson(res, 500, { ok: false, error: 'internal_error' });
     }
 });
+
+server.headersTimeout = 10000;
+server.requestTimeout = 30000;
+server.keepAliveTimeout = 5000;
 
 server.listen(PORT, HOST, () => {
     console.log(`Server running at http://${HOST}:${PORT}`);
@@ -318,7 +348,7 @@ server.listen(PORT, HOST, () => {
 
 const shutdown = async () => {
     server.close(async () => {
-        if (redisClient?.isOpen) {
+        if (redisClient?.isReady) {
             await redisClient.quit().catch(() => {});
         }
         process.exit(0);

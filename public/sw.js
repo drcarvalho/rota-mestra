@@ -1,7 +1,20 @@
-const STATIC_CACHE = 'rota-mestra-static-v6';
-const RUNTIME_CACHE = 'rota-mestra-runtime-v6';
+const STATIC_CACHE = 'rota-mestra-static-v7';
+const RUNTIME_CACHE = 'rota-mestra-runtime-v7';
 const ACTIVE_CACHES = new Set([STATIC_CACHE, RUNTIME_CACHE]);
 const MAX_RUNTIME_ENTRIES = 60;
+
+// Only responses that are safe to keep on the device: successful, same-origin,
+// no cookies, and not marked no-store/private by the server. API responses
+// (addresses, pins, shared routes) are never cached — see the /api/ bypass in
+// the fetch handler — so stale personal data cannot outlive its TTL here.
+const isCacheable = (response) => {
+  if (!response || !response.ok || response.type !== 'basic') return false;
+  if (response.headers.has('set-cookie')) return false;
+  const cacheControl = response.headers.get('cache-control') || '';
+  return !/no-store|private/i.test(cacheControl);
+};
+
+const STATIC_FILE_PATTERN = /\.(?:png|jpe?g|gif|svg|ico|webp|woff2?|webmanifest)$/i;
 
 const trimCache = async (cacheName, maxEntries) => {
   const cache = await caches.open(cacheName);
@@ -32,15 +45,16 @@ self.addEventListener('message', (event) => {
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(
-        keys
-          .filter((key) => !ACTIVE_CACHES.has(key))
-          .map((key) => caches.delete(key))
+    caches.keys()
+      .then((keys) =>
+        Promise.all(
+          keys
+            .filter((key) => !ACTIVE_CACHES.has(key))
+            .map((key) => caches.delete(key))
+        )
       )
-    )
+      .then(() => self.clients.claim())
   );
-  self.clients.claim();
 });
 
 self.addEventListener('fetch', (event) => {
@@ -57,9 +71,9 @@ self.addEventListener('fetch', (event) => {
       try {
         const response = await fetch(event.request, { signal: controller.signal });
         clearTimeout(timeoutId);
-        if (response.ok) {
+        if (isCacheable(response)) {
           const responseClone = response.clone();
-          caches.open(STATIC_CACHE).then((cache) => cache.put(event.request, responseClone));
+          caches.open(STATIC_CACHE).then((cache) => cache.put('/', responseClone));
         }
         return response;
       } catch {
@@ -76,9 +90,9 @@ self.addEventListener('fetch', (event) => {
       caches.match(event.request).then((cachedResponse) => {
         if (cachedResponse) return cachedResponse;
         return fetch(event.request).then((response) => {
-          if (response.ok && response.type === 'basic') {
+          if (isCacheable(response)) {
             const responseClone = response.clone();
-            caches.open(STATIC_CACHE).then((cache) => cache.put(event.request, responseClone));
+            caches.open(STATIC_CACHE).then((cache) => cache.put('/', responseClone));
           }
           return response;
         });
@@ -87,11 +101,13 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
+  if (!STATIC_FILE_PATTERN.test(requestUrl.pathname)) return;
+
   event.respondWith(
     caches.match(event.request).then((cachedResponse) => {
       const networkFetch = fetch(event.request)
         .then((response) => {
-          if (response.ok && response.type === 'basic') {
+          if (isCacheable(response)) {
             const responseClone = response.clone();
             caches.open(RUNTIME_CACHE).then((cache) => {
               cache.put(event.request, responseClone);

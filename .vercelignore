@@ -8,8 +8,10 @@ docker-compose.yml
 *.tfstate.*
 *.tfvars
 test-*.cjs
+tests/
+playwright.config.js
+.agent/
 .agents/
+.github/
 projeto-completo.txt
-e2e/
-playwright.config.mjs
 scripts/

@@ -1,38 +1,42 @@
 :root {
-  /* Brand & Anchor Palette */
-  --navy-950: #091324;
-  --navy-900: #0f1f3d;
-  --navy-800: #172b4d;
-  --navy-700: #253d66;
+  /* Brand & Anchor Palette — carvão quente (topbar/botão secundário).
+     Benchmark: Spoke/Circuit e Google Maps usam azul; o RotaBoa se diferencia
+     com laranja-rota queimado, legível no sol e distinto das semânticas. */
+  --navy-950: #201a17;
+  --navy-900: #29211c;
+  --navy-800: #3a2f28;
+  --navy-700: #4a3d34;
 
   /* Surfaces & Canvas */
-  --bg: #f4f6fa;
+  --bg: #f7f5f2;
   --surface: #ffffff;
   --surface-elevated: #ffffff;
-  --surface-subtle: #eef2f7;
-  --surface-hover: #f8fafc;
+  --surface-subtle: #f0ebe5;
+  --surface-hover: #faf7f3;
 
   /* Typography Ink */
-  --text: #0f172a;
-  --text-secondary: #334155;
-  --text-muted: #64748b;
+  --text: #1c1917;
+  --text-secondary: #44403c;
+  --text-muted: #57534e;
 
   /* Borders */
-  --border: #e2e8f0;
-  --border-strong: #cbd5e1;
+  --border: #e7e0d8;
+  --border-strong: #d6cfc6;
 
-  /* Primary Interactive Blue */
-  --primary: #2563eb;
-  --primary-hover: #1d4ed8;
-  --primary-soft: #eff6ff;
-  --primary-border: #bfdbfe;
+  /* Primary — laranja-rota (ação primária / linha da rota). AA: branco sobre
+     #c2410c = 5.18:1; #9a3412 sobre soft = 6.88:1 (script WCAG, 2026-12-22). */
+  --primary: #c2410c;
+  --primary-hover: #9a3412;
+  --primary-soft: #fff7ed;
+  --primary-border: #fdba74;
+  --on-primary: #ffffff;
 
   /* Emerald Success (Optimized / Completed) */
-  --success: #059669;
-  --success-hover: #047857;
-  --success-soft: #ecfdf5;
-  --success-border: #a7f3d0;
-  --success-text: #065f46;
+  --success: #15803d;
+  --success-hover: #166534;
+  --success-soft: #f0fdf4;
+  --success-border: #86efac;
+  --success-text: #166534;
 
   /* Danger (Failures / Critical Alerts) */
   --danger: #dc2626;
@@ -42,9 +46,9 @@
   --danger-text: #991b1b;
 
   /* Warning / Next Stop / Operational Alerts */
-  --warning: #d97706;
+  --warning: #b45309;
   --warning-soft: #fffbeb;
-  --warning-border: #fde68a;
+  --warning-border: #fcd34d;
   --warning-text: #92400e;
 
   /* Typography Scale */
@@ -89,37 +93,40 @@
 }
 
 [data-theme='dark'] {
-  --navy-950: #060d19;
-  --navy-900: #0b1629;
-  --navy-800: #13223b;
-  --navy-700: #1d3254;
+  --navy-950: #171310;
+  --navy-900: #221c18;
+  --navy-800: #2e2620;
+  --navy-700: #3a312b;
 
-  --bg: #09111e;
-  --surface: #101b2e;
-  --surface-elevated: #152238;
-  --surface-subtle: #18263e;
-  --surface-hover: #1e2f4b;
+  --bg: #171310;
+  --surface: #221c18;
+  --surface-elevated: #2a221d;
+  --surface-subtle: #2e2620;
+  --surface-hover: #362c25;
 
-  --text: #f8fafc;
-  --text-secondary: #cbd5e1;
-  --text-muted: #94a3b8;
+  --text: #faf7f2;
+  --text-secondary: #e7ded4;
+  --text-muted: #c9beb4;
 
-  --border: #1e2d45;
-  --border-strong: #2d405e;
+  --border: #3a312b;
+  --border-strong: #4a3f36;
 
-  --primary: #3b82f6;
-  --primary-hover: #60a5fa;
-  --primary-soft: rgba(59, 130, 246, 0.14);
-  --primary-border: rgba(96, 165, 250, 0.34);
+  /* No escuro o primário clareia p/ texto AA (7.44:1 sobre surface) e o
+     preenchido usa texto escuro #431407 sobre #fb923c = 6.92:1. */
+  --primary: #fb923c;
+  --primary-hover: #fdba74;
+  --primary-soft: rgba(251, 146, 60, 0.14);
+  --primary-border: rgba(253, 186, 116, 0.38);
+  --on-primary: #431407;
 
-  --success: #10b981;
-  --success-hover: #34d399;
-  --success-soft: rgba(16, 185, 129, 0.14);
-  --success-border: rgba(52, 211, 153, 0.32);
-  --success-text: #6ee7b7;
+  --success: #15803d;
+  --success-hover: #166534;
+  --success-soft: rgba(74, 222, 128, 0.13);
+  --success-border: rgba(134, 239, 172, 0.34);
+  --success-text: #86efac;
 
-  --danger: #ef4444;
-  --danger-hover: #f87171;
+  --danger: #dc2626;
+  --danger-hover: #b91c1c;
   --danger-soft: rgba(239, 68, 68, 0.14);
   --danger-border: rgba(248, 113, 113, 0.34);
   --danger-text: #fca5a5;
@@ -237,14 +244,14 @@ textarea {
   width: 34px;
   height: 34px;
   border-radius: 10px;
-  background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
+  background: linear-gradient(135deg, #ea580c 0%, #c2410c 100%);
   color: #ffffff;
   display: grid;
   place-items: center;
   flex-shrink: 0;
   position: relative;
   border: 1px solid rgba(255, 255, 255, 0.16);
-  box-shadow: 0 2px 8px rgba(37, 99, 235, 0.35);
+  box-shadow: 0 2px 8px rgba(194, 65, 12, 0.35);
 }
 
 .brand-mark-accent {
@@ -254,7 +261,7 @@ textarea {
   width: 10px;
   height: 10px;
   border-radius: 999px;
-  background: #10b981;
+  background: #22c55e;
   border: 2px solid var(--navy-950);
 }
 
@@ -276,7 +283,7 @@ textarea {
 .brand-tagline {
   font-size: 0.66rem;
   font-weight: 500;
-  color: #94a3b8;
+  color: #d6cfc6;
   letter-spacing: 0.01em;
 }
 
@@ -312,13 +319,13 @@ textarea {
 }
 
 .dot-success {
-  background: #10b981;
-  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.22);
+  background: #22c55e;
+  box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.22);
 }
 
 .dot-busy {
-  background: #3b82f6;
-  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.25);
+  background: #fb923c;
+  box-shadow: 0 0 0 3px rgba(251, 146, 60, 0.25);
 }
 
 .dot-ready {
@@ -744,15 +751,15 @@ textarea {
 
 .btn-primary {
   background: var(--primary);
-  color: #ffffff;
+  color: var(--on-primary);
   border-color: var(--primary);
-  box-shadow: 0 1px 2px rgba(37, 99, 235, 0.25), 0 4px 12px rgba(37, 99, 235, 0.16);
+  box-shadow: 0 1px 2px rgba(194, 65, 12, 0.25), 0 4px 12px rgba(194, 65, 12, 0.16);
 }
 
 .btn-primary:hover:not(:disabled) {
   background: var(--primary-hover);
   border-color: var(--primary-hover);
-  box-shadow: 0 2px 4px rgba(29, 78, 216, 0.28), 0 6px 16px rgba(29, 78, 216, 0.22);
+  box-shadow: 0 2px 4px rgba(154, 52, 18, 0.28), 0 6px 16px rgba(154, 52, 18, 0.22);
 }
 
 .btn-secondary {
@@ -771,13 +778,13 @@ textarea {
   background: var(--success);
   color: #ffffff;
   border-color: var(--success);
-  box-shadow: 0 1px 2px rgba(5, 150, 105, 0.24), 0 4px 12px rgba(5, 150, 105, 0.16);
+  box-shadow: 0 1px 2px rgba(21, 128, 61, 0.24), 0 4px 12px rgba(21, 128, 61, 0.16);
 }
 
 .btn-success:hover:not(:disabled) {
   background: var(--success-hover);
   border-color: var(--success-hover);
-  box-shadow: 0 2px 4px rgba(4, 120, 87, 0.28), 0 6px 16px rgba(4, 120, 87, 0.22);
+  box-shadow: 0 2px 4px rgba(22, 101, 52, 0.28), 0 6px 16px rgba(22, 101, 52, 0.22);
 }
 
 .btn-danger {
@@ -945,7 +952,7 @@ textarea {
 .step-guide-active .step-guide-dot {
   background: var(--primary);
   border-color: var(--primary);
-  color: #ffffff;
+  color: var(--on-primary);
 }
 
 .step-guide-done {
@@ -1079,7 +1086,7 @@ textarea {
 
 .swipe-confirm:hover:not(.swipe-confirm-disabled) {
   border-color: var(--success);
-  box-shadow: 0 3px 10px rgba(5, 150, 105, 0.14);
+  box-shadow: 0 3px 10px rgba(21, 128, 61, 0.14);
 }
 
 .swipe-confirm-compact {
@@ -1140,7 +1147,7 @@ textarea {
   color: #ffffff;
   display: grid;
   place-items: center;
-  box-shadow: 0 2px 8px rgba(5, 150, 105, 0.35);
+  box-shadow: 0 2px 8px rgba(21, 128, 61, 0.35);
   touch-action: none;
   cursor: grab;
   z-index: 2;
@@ -1271,4 +1278,48 @@ textarea {
   margin-top: 0.15rem;
   text-transform: uppercase;
   letter-spacing: 0.04em;
+}
+
+/* Foco visível universal (a lista detalhada acima cobre os controles nomeados) */
+a:focus-visible,
+button:focus-visible,
+[role='tab']:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+/* Alvos de toque >= 44px no uso móvel (sol, uma mão, pressa) */
+@media (max-width: 1024px) {
+  .btn,
+  .btn-sm,
+  .panel-tab,
+  .segmented-btn,
+  .topbar-btn,
+  .field-control,
+  .step-guide-btn,
+  .step-guide-static,
+  .chip-btn,
+  .filter-pill,
+  .disclosure-row {
+    min-height: 44px;
+  }
+
+  .icon-btn,
+  .sheet-close-btn,
+  .toast-close-btn,
+  .map-overlay-ctrl-btn,
+  .mini-action-btn {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .btn {
+    font-size: 0.9rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto !important;
+  }
 }

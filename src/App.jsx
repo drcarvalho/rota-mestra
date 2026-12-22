@@ -16,6 +16,7 @@ import {
   formatStopAddressParts
 } from './utils/navigation';
 import { removeIdbItem } from './utils/idbStorage';
+import { exportLocalData, eraseLocalData } from './utils/localData';
 import { handleTabListKeyDown } from './utils/a11y';
 
 import Button from './components/ui/Button';
@@ -45,6 +46,8 @@ const AddStopModal = lazy(() => import('./components/app/AddStopModal'));
 const InstallShortcutBanner = lazy(() => import('./components/app/InstallShortcutBanner'));
 const RouteOptionsModal = lazy(() => import('./components/app/RouteOptionsModal'));
 const PasteAddressesModal = lazy(() => import('./components/app/PasteAddressesModal'));
+const PlansModal = lazy(() => import('./components/app/PlansModal'));
+const LegalModal = lazy(() => import('./components/app/LegalModal'));
 
 const WORKSPACE_KEY = 'rota_mestra_v4_elite';
 const HISTORY_KEY = 'rota_mestra_v4_history';
@@ -113,6 +116,8 @@ function App() {
   const [showAddStopModal, setShowAddStopModal] = useState(false);
   const [showRouteOptions, setShowRouteOptions] = useState(false);
   const [showPasteModal, setShowPasteModal] = useState(false);
+  const [showPlans, setShowPlans] = useState(false);
+  const [showLegal, setShowLegal] = useState(false);
   const [nowTick, setNowTick] = useState(() => Date.now());
   const [deliveryCountMode, setDeliveryCountMode] = useState('stops');
   const [autoReoptimize] = useState(true);
@@ -800,7 +805,7 @@ function App() {
                 {(() => {
                   const guideStep = status === 'ready' ? (currentItem ? 3 : 4) : (items.length > 0 || isProcessing) ? 2 : 1;
                   const steps = [
-                    { num: 1, label: 'Planilha' },
+                    { num: 1, label: 'Importar' },
                     { num: 2, label: 'Otimizar' },
                     { num: 3, label: 'Entregar' }
                   ];
@@ -1213,6 +1218,16 @@ function App() {
                   onChangeServiceMinutesPerStop={setServiceMinutesPerStop}
                   teamCode={teamCode}
                   onChangeTeamCode={setTeamCode}
+                  onOpenPlans={() => setShowPlans(true)}
+                  onOpenLegal={() => setShowLegal(true)}
+                  onExportLocalData={async () => {
+                    await exportLocalData();
+                    showToast('Cópia dos seus dados baixada (JSON).', 'success');
+                  }}
+                  onEraseLocalData={async () => {
+                    await eraseLocalData();
+                    window.location.reload();
+                  }}
                 />
               </Suspense>
             )}
@@ -1436,6 +1451,18 @@ function App() {
             }}
             onClose={() => setShowPasteModal(false)}
           />
+        </Suspense>
+      )}
+
+      {showPlans && (
+        <Suspense fallback={null}>
+          <PlansModal isOpen={showPlans} onClose={() => setShowPlans(false)} />
+        </Suspense>
+      )}
+
+      {showLegal && (
+        <Suspense fallback={null}>
+          <LegalModal isOpen={showLegal} onClose={() => setShowLegal(false)} />
         </Suspense>
       )}
 

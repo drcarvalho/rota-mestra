@@ -1,6 +1,9 @@
-# RotaBoa (RotaMestra)
+# RotaBoa (repositório `rota-mestra`)
 
-Contexto rápido do projeto para desenvolvimento e manutenção:
+Contexto rápido do projeto para desenvolvimento e manutenção. O produto se
+chama **RotaBoa**; `rota-mestra` é só o nome histórico do repositório.
+Documentação completa em `README.md`; estado da profissionalização e
+pendências em `MELHORIAS.md`. Node 22.12+/24 LTS (CI e Docker usam 24).
 
 ## Visão Geral
 Aplicação web/PWA em **React 19 + Vite** para importar planilhas de entregas (`.csv`, `.xlsx`, `.xls`), geocodificar endereços em cascata gratuita (**Pinos manuais compartilhados → Cache local/Upstash 30d → Nominatim → HERE opcional → BrasilAPI CEP v2 → ViaCEP**) e otimizar rotas via proxy `/api/route` (**OSRM primário + mirror OpenStreetMap.de + cache 24h**).
@@ -20,7 +23,13 @@ Aplicação web/PWA em **React 19 + Vite** para importar planilhas de entregas (
 - `src/utils/cacheExport.js`: exportação `.xlsx` preservando colunas originais + `Latitude`, `Longitude`, `Valkey Cache Status` e `Motivo Falha`.
 
 ## Comandos
-- `npm run dev` — desenvolvimento local (Vite + proxies `/api/geocode`, `/api/route`, `/api/pins`)
+- `npm run dev` — desenvolvimento local (Vite + proxies `/api/geocode`, `/api/route`, `/api/pins`, `/api/share`)
 - `npm run build` — build de produção (`dist/`)
+- `npm start` — servidor de produção próprio (`prod-server.mjs`, porta 8787)
 - `npm run lint` — ESLint
-- `npm test` — executa toda a suíte unitária (`test:logic`, `test:stops`, `test:address`, `test:spx`, `test:upgrades`)
+- `npm test` — suíte completa (`test:logic`, `test:stops`, `test:address`, `test:cleanup`, `test:spx`, `test:upgrades`, `test:improvements`, `test:pro`)
+- `npm run check` — lint + testes + build (o mesmo que o CI roda)
+
+## Convenções
+- Nunca commitar `.env` real, `*.tfstate` ou `*.tfvars` (já estão no `.gitignore`).
+- Skills de agente em `.agent/skills/` são só as do stack real (JS/TS, React, frontend, API, segurança); regras próprias em `.agents/rules/` e checklist em `.agents/skills/deploy-checklist/`.

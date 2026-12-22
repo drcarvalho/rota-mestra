@@ -1,3 +1,5 @@
+import { planTokenHeaders } from './planToken.js';
+
 const NOMINATIM_URL = 'https://nominatim.openstreetmap.org/search';
 import { buildPinKey, hasValidCoords } from './navigation.js';
 
@@ -162,7 +164,8 @@ export const lookupSharedManualPins = async (items, { teamCode = readStoredTeamC
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
-                Accept: 'application/json'
+                Accept: 'application/json',
+                ...planTokenHeaders()
             },
             body: JSON.stringify({ action: 'lookup', keys, ...(teamCode ? { teamCode } : {}) })
         }, 3000, signal);
@@ -201,7 +204,8 @@ const lookupSharedGeocodeCache = async (groups, signal) => {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
-                    Accept: 'application/json'
+                    Accept: 'application/json',
+                    ...planTokenHeaders()
                 },
                 body: JSON.stringify({ queries })
             }, 3500, signal);
@@ -244,7 +248,8 @@ export const saveManualPin = async (item, coords, { teamCode = readStoredTeamCod
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
-                Accept: 'application/json'
+                Accept: 'application/json',
+                ...planTokenHeaders()
             },
             body: JSON.stringify({
                 action: 'save',
@@ -450,7 +455,7 @@ const requestBackendGeocode = async (query, timeoutMs, { limit = 3, zipCode = ''
     }
     const url = `${BACKEND_ENDPOINT}?${params.toString()}`;
     const response = await fetchJsonWithTimeout(url, {
-        headers: { Accept: 'application/json' }
+        headers: { Accept: 'application/json', ...planTokenHeaders() }
     }, timeoutMs, signal);
     if (response.status === 403 || response.status === 429) {
         return { blocked: true, status: response.status, data: [], source: 'backend-blocked', cepHint: null };
