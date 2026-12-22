@@ -74,12 +74,14 @@ export const buildPendingGoogleMapsBlocks = (routeItems, {
     stopStatuses = {},
     dedupeByPoint = true,
     maxWaypoints = MAX_GOOGLE_MAPS_WAYPOINTS,
+    maxUrlLength = 2048,
     omitOrigin = false
 } = {}) => {
     const safeItems = Array.isArray(routeItems) ? routeItems : [];
     if (safeItems.length < 2) return [];
 
     let lastResolvedIdx = 0;
+    let seenPending = false;
     const pendingEntries = [];
     const seenPoints = new Set();
 
@@ -87,9 +89,10 @@ export const buildPendingGoogleMapsBlocks = (routeItems, {
         if (idx === 0) return;
         const st = stopStatuses[String(item.id)] || 'pending';
         if (st !== 'pending') {
-            lastResolvedIdx = idx;
+            if (!seenPending) lastResolvedIdx = idx;
             return;
         }
+        seenPending = true;
         const pointKey = formatMapsPoint(item).trim().toLowerCase();
         if (!pointKey) return;
         if (dedupeByPoint && seenPoints.has(pointKey)) return;
@@ -118,15 +121,23 @@ export const buildPendingGoogleMapsBlocks = (routeItems, {
     let currentOrigin = originItem;
 
     while (cursor < pendingEntries.length) {
-        const slice = pendingEntries.slice(cursor, cursor + maxStopsPerBlock);
-        const origin = formatMapsPoint(currentOrigin);
-        const destination = formatMapsPoint(slice[slice.length - 1].item);
-        const waypointsList = slice.slice(0, -1).map(({ item }) => formatMapsPoint(item));
-        const waypointsParam = waypointsList.length > 0 ? `&waypoints=${encodeURIComponent(waypointsList.join('|'))}` : '';
+        let take = Math.min(maxStopsPerBlock, pendingEntries.length - cursor);
+        let url = '';
         const shouldOmitOrigin = omitOrigin && blocks.length === 0;
+        const origin = formatMapsPoint(currentOrigin);
         const originParam = shouldOmitOrigin ? '' : `&origin=${encodeURIComponent(origin)}`;
-        const url = `https://www.google.com/maps/dir/?api=1${originParam}&destination=${encodeURIComponent(destination)}${waypointsParam}&travelmode=driving`;
 
+        while (take >= 1) {
+            const slice = pendingEntries.slice(cursor, cursor + take);
+            const destination = formatMapsPoint(slice[slice.length - 1].item);
+            const waypointsList = slice.slice(0, -1).map(({ item }) => formatMapsPoint(item));
+            const waypointsParam = waypointsList.length > 0 ? `&waypoints=${encodeURIComponent(waypointsList.join('|'))}` : '';
+            url = `https://www.google.com/maps/dir/?api=1${originParam}&destination=${encodeURIComponent(destination)}${waypointsParam}&travelmode=driving`;
+            if (url.length <= maxUrlLength || take === 1) break;
+            take -= 1;
+        }
+
+        const slice = pendingEntries.slice(cursor, cursor + take);
         blocks.push({
             index: blocks.length + 1,
             fromOrder: slice[0].order,
@@ -136,7 +147,7 @@ export const buildPendingGoogleMapsBlocks = (routeItems, {
         });
 
         currentOrigin = slice[slice.length - 1].item;
-        cursor += maxStopsPerBlock;
+        cursor += take;
     }
 
     return blocks;

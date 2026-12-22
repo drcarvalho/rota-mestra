@@ -41,7 +41,7 @@ const redisStore = {
         if (!redisClient.isReady) return false;
         try {
             const serialized = JSON.stringify(value);
-            if (!serialized || serialized.length > 1024 * 1024) return false;
+            if (!serialized || Buffer.byteLength(serialized, 'utf8') > 1024 * 1024) return false;
             await redisClient.set(key, serialized, { EX: Math.floor(ttlSeconds || 86400) });
             return true;
         } catch (err) {
@@ -60,7 +60,12 @@ const redisStore = {
         if (!redisClient.isReady) return null;
         try {
             const count = await redisClient.incr(key);
-            if (count === 1) await redisClient.expire(key, ttlSeconds);
+            if (count === 1) {
+                await redisClient.expire(key, ttlSeconds);
+            } else if (count % 5 === 0) {
+                const ttl = await redisClient.ttl(key);
+                if (ttl === -1) await redisClient.expire(key, ttlSeconds);
+            }
             return count;
         } catch {
             return null;
@@ -93,19 +98,12 @@ const server = http.createServer(async (req, res) => {
             return;
         }
 
-        let body = {};
-        if (req.method === 'POST') {
-            const parsed = await parseRequestBodyResult(req);
-            if (parsed.error) {
-                sendJson(res, parsed.error === 'payload_too_large' ? 413 : 400, { ok: false, error: parsed.error });
-                return;
-            }
-            body = parsed.body;
-        }
+        const parsed = req.method === 'POST' ? await parseRequestBodyResult(req) : { body: {}, error: null };
         const result = await processGeocodeRequest({
             req,
             query: Object.fromEntries(requestUrl.searchParams.entries()),
-            body,
+            body: parsed.body,
+            bodyError: parsed.error,
             store: redisStore,
             userAgent: USER_AGENT
         });

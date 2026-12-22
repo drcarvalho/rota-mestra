@@ -527,9 +527,9 @@ const geocodeAddress = async (item, settings, runtime, triedQueries, signal) => 
                 return null;
             }
 
-            const backendHitNominatim = !response
-                || response.source === 'nominatim-api'
-                || response.source === 'vite-proxy';
+            const backendHitNominatim = Boolean(
+                response && (response.source === 'nominatim-api' || response.source === 'vite-proxy')
+            );
             if (backendHitNominatim) {
                 runtime.lastNominatimAt = Date.now();
             }
@@ -547,10 +547,20 @@ const geocodeAddress = async (item, settings, runtime, triedQueries, signal) => 
             if (!Array.isArray(candidates) || candidates.length === 0) return null;
 
             const isCepResult = response.source === 'brasilapi-cep-v2';
-            const best = [...candidates].sort((a, b) => scoreResult(b, entry.query, item) - scoreResult(a, entry.query, item))[0];
+            const sorted = [...candidates]
+                .map((candidate) => ({
+                    candidate,
+                    lat: Number.parseFloat(candidate?.lat),
+                    lon: Number.parseFloat(candidate?.lon)
+                }))
+                .filter((entryCandidate) => Number.isFinite(entryCandidate.lat) && Number.isFinite(entryCandidate.lon)
+                    && Math.abs(entryCandidate.lat) <= 90 && Math.abs(entryCandidate.lon) <= 180)
+                .sort((a, b) => scoreResult(b.candidate, entry.query, item) - scoreResult(a.candidate, entry.query, item));
+            if (sorted.length === 0) return null;
+            const { candidate: best, lat, lon } = sorted[0];
             return {
-                lat: Number.parseFloat(best.lat),
-                lon: Number.parseFloat(best.lon),
+                lat,
+                lon,
                 display_name: best.display_name,
                 query_used: entry.query,
                 strategy: isCepResult ? 'brasilapi-cep' : entry.strategy,

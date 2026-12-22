@@ -278,6 +278,9 @@ const matrixToRowObjects = (matrix) => {
 
     const singleColumn = rows.every((row) => row.length <= 1);
     if (singleColumn) {
+        if (rows.length > MAX_IMPORT_ROWS) {
+            throw new Error(`A planilha tem ${rows.length} linhas. O limite por vez é ${MAX_IMPORT_ROWS} entregas; divida o arquivo.`);
+        }
         // A lone column is a pasted address list, with or without a header.
         return rows
             .map((row) => ({ endereco: String(row[0] ?? '').trim() }))
@@ -288,6 +291,9 @@ const matrixToRowObjects = (matrix) => {
         && firstScore === 0
         && headerRow.some((cell) => isLikelyAddressText(cell));
     if (headerLooksLikeData) {
+        if (rows.length > MAX_IMPORT_ROWS) {
+            throw new Error(`A planilha tem ${rows.length} linhas. O limite por vez é ${MAX_IMPORT_ROWS} entregas; divida o arquivo.`);
+        }
         // No header at all: each row's cells joined form the address.
         return rows.map((row) => ({
             endereco: row.map((cell) => String(cell ?? '').trim()).filter(Boolean).join(', ')
@@ -556,7 +562,7 @@ export const buildSanitizedAddress = ({ fullAddress, neighborhood, city, state, 
     if (sanitizedCity && !hasPartSegment(sanitizedCity)) parts.push(sanitizedCity);
     if (sanitizedState && !hasPartSegment(sanitizedState)) parts.push(sanitizedState);
     if (sanitizedZip && !parts.some((part) => part.includes(sanitizedZip))) parts.push(sanitizedZip);
-    if (!parts.some((part) => normalizeText(part) === 'brasil')) parts.push('Brasil');
+    if (!hasPartSegment('Brasil')) parts.push('Brasil');
 
     return parts.join(', ').replace(/\s{2,}/g, ' ').replace(/^,\s*|\s*,\s*$/g, '').trim();
 };
@@ -720,7 +726,10 @@ export const processData = (data, columnOverrides = null) => {
         let fullAddress = '';
         if (addrKey && safeRow[addrKey]) {
             fullAddress = normalizeAddressNumberNotation(safeRow[addrKey]);
-            if (normalizedNumber && !fullAddress.includes(normalizedNumber)) {
+            const escapedNum = normalizedNumber.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+            const alreadyHasNumber = normalizedNumber
+                && new RegExp(`(?:^|[,\\s#nº-])${escapedNum}(?:$|[,\\s-])`, 'i').test(fullAddress);
+            if (normalizedNumber && !alreadyHasNumber) {
                 fullAddress += `, ${normalizedNumber}`;
             }
         }

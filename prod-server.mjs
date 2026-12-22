@@ -205,19 +205,6 @@ const logHttpEvent = (event, fields = {}) => {
     }
 };
 
-
-// Parses a POST body with the shared size cap; on error it has already
-// responded (400 invalid_json / 413 payload_too_large) and returns null.
-const readJsonBody = async (req, res, maxBytes) => {
-    const parsed = await parseRequestBodyResult(req, maxBytes);
-    if (parsed.error) {
-        sendJson(res, parsed.error === 'payload_too_large' ? 413 : 400,
-            { ok: false, error: parsed.error }, { 'Cache-Control': 'no-store' }, req);
-        return null;
-    }
-    return parsed.body;
-};
-
 const server = http.createServer(async (req, res) => {
     const startedAt = Date.now();
     try {
