@@ -98,7 +98,7 @@ const RouteDetails = ({
     const openNextStopGoogleMaps = () => {
         const next = routeItems.find((item, idx) => idx > 0 && (stopStatuses[String(item.id)] || 'pending') === 'pending');
         if (!next) {
-            onActionFeedback?.('Nenhuma entrega pendente para navegar. Todas já foram marcadas.', 'info');
+            onActionFeedback?.('Nenhuma entrega pendente.', 'info');
             return;
         }
         openUrl(buildSingleStopGoogleMapsUrl(next));
@@ -107,7 +107,7 @@ const RouteDetails = ({
     const openNextStopWaze = () => {
         const next = routeItems.find((item, idx) => idx > 0 && (stopStatuses[String(item.id)] || 'pending') === 'pending');
         if (!next) {
-            onActionFeedback?.('Nenhuma entrega pendente para navegar. Todas já foram marcadas.', 'info');
+            onActionFeedback?.('Nenhuma entrega pendente.', 'info');
             return;
         }
         openUrl(buildSingleStopWazeUrl(next));
@@ -115,7 +115,7 @@ const RouteDetails = ({
 
     const shareWhatsApp = () => {
         if (routeItems.length < 2) {
-            onActionFeedback?.('Adicione entregas antes de compartilhar a rota.', 'info');
+            onActionFeedback?.('Adicione entregas para compartilhar.', 'info');
             return;
         }
         const lines = routeItems.slice(1, 26).map((item, i) => {
@@ -178,7 +178,7 @@ const RouteDetails = ({
             const count = await exportEnrichedExcel(routeItems, stopStatuses, { unresolvedItems, failureReasons, deliveryProofs });
             onActionFeedback?.(`Planilha baixada com ${pluralize(count, 'entrega')}.`, 'success');
         } catch {
-            onActionFeedback?.('Não foi possível baixar a planilha Excel. Tente de novo.', 'error');
+            onActionFeedback?.('Não baixou a planilha. Tente de novo.', 'error');
         }
     };
 
@@ -352,9 +352,9 @@ const RouteDetails = ({
         <div className="route-details-wrap">
             <Card>
                 <SectionHeader
-                    title={loadingOrder ? 'Ordem de carregamento' : 'Sequência de paradas'}
+                    title={loadingOrder ? 'Ordem de carregamento' : 'Ordem das paradas'}
                     subtitle={loadingOrder
-                        ? 'A lista está invertida para carregar o veículo: comece pelo topo.'
+                        ? 'Comece pelo topo ao carregar.'
                         : [
                             pluralize(filterCounts.pending, 'pendente'),
                             pluralize(filterCounts.done, 'entregue'),
@@ -371,7 +371,7 @@ const RouteDetails = ({
                                     onClick={() => (selectionMode ? exitSelectionMode() : setSelectionMode(true))}
                                     aria-pressed={selectionMode}
                                 >
-                                    <CheckSquare size={14} aria-hidden="true" /> {selectionMode ? 'Cancelar seleção' : 'Marcar várias'}
+                                    <CheckSquare size={14} aria-hidden="true" /> {selectionMode ? 'Cancelar' : 'Marcar várias'}
                                 </Button>
                             )}
                             <Button
@@ -382,10 +382,10 @@ const RouteDetails = ({
                                     setCargoZoneFilter('all');
                                     setLoadingOrder((prev) => !prev);
                                 }}
-                                title={loadingOrder ? 'Ver a lista na ordem da rota' : 'Inverter a lista para carregar o veículo'}
+                                title={loadingOrder ? 'Ver na ordem da rota' : 'Inverter para carregar o veículo'}
                                 aria-pressed={loadingOrder}
                             >
-                                <ArrowUpDown size={14} aria-hidden="true" /> {loadingOrder ? 'Ordem da rota' : 'Carregar veículo'}
+                                <ArrowUpDown size={14} aria-hidden="true" /> {loadingOrder ? 'Ordem da rota' : 'Carregar'}
                             </Button>
                             <Button variant="outline" size="sm" onClick={exportCSV} title="Baixar CSV" aria-label="Baixar CSV">
                                 <Download size={14} aria-hidden="true" /> Baixar CSV
@@ -399,8 +399,8 @@ const RouteDetails = ({
                         <Search size={14} className="route-search-icon" aria-hidden="true" />
                         <input
                             type="text"
-                            aria-label="Buscar entrega na lista por rua, bairro, CEP ou código de rastreio"
-                            placeholder="Buscar por rua, bairro, CEP, código de rastreio ou motivo"
+                            aria-label="Buscar entrega por rua, bairro, CEP ou código"
+                            placeholder="Rua, bairro, CEP, código ou motivo"
                             value={searchTerm}
                             onChange={(e) => {
                                 setSearchTerm(e.target.value);
@@ -442,7 +442,7 @@ const RouteDetails = ({
                 {deliveryCountMode === 'stops' && stopGroups.length > 0 && statusFilter === 'all' && !normalizedSearch && (
                     <details className="stop-groups-section">
                         <summary className="settings-group-label" style={{ cursor: 'pointer', listStyle: 'none' }}>
-                            Paradas da rota ({stopGroups.length})
+                            Por parada ({stopGroups.length})
                         </summary>
                         <div className="stop-groups-list">
                             {stopGroups.map((group) => {
@@ -470,13 +470,14 @@ const RouteDetails = ({
                                                         <p className="stop-group-pkg-title tabular-nums">
                                                             Entrega {packageIndex} {packageItem.trackingCode ? `· ${packageItem.trackingCode}` : (packageItem.label ? `· ${packageItem.label}` : '')}
                                                         </p>
-                                                        <p className="stop-group-pkg-addr">{packageItem.displayAddress || packageItem.address}</p>
                                                         {packageItem.observation && (
                                                             <p className="field-hint">Referência: {packageItem.observation}</p>
                                                         )}
-                                                        <p className="field-hint">
-                                                            {statusLabel}{reason ? ` · ${reason}` : ''}
-                                                        </p>
+                                                        {statusValue !== 'pending' && (
+                                                            <p className="field-hint">
+                                                                {statusLabel}{reason ? ` · ${reason}` : ''}
+                                                            </p>
+                                                        )}
                                                     </div>
                                                 );
                                             })}
@@ -490,14 +491,14 @@ const RouteDetails = ({
 
                 {routeOrderDirty && onRecalculatePath && (
                     <div className="order-dirty-banner" role="note">
-                        <span>Ordem alterada manualmente. Distância, tempo e linha no mapa ainda mostram a ordem anterior.</span>
+                        <span>Ordem alterada. Mapa e tempos ainda são da ordem anterior.</span>
                         <Button
                             variant="outline"
                             size="sm"
                             disabled={isRecalculatingPath}
                             onClick={onRecalculatePath}
                         >
-                            {isRecalculatingPath ? 'Atualizando...' : 'Atualizar traçado'}
+                            {isRecalculatingPath ? 'Atualizando...' : 'Atualizar'}
                         </Button>
                     </div>
                 )}
@@ -505,7 +506,7 @@ const RouteDetails = ({
                 {loadingOrder && (
                     <div className="filter-pill-row" role="group" aria-label="Filtrar por posição no veículo">
                         {[
-                            { key: 'all', label: 'Todas as posições' },
+                            { key: 'all', label: 'Todas' },
                             ...CARGO_ZONES.map((zone) => ({ key: zone, label: zone })),
                             { key: '__none__', label: 'Sem posição' }
                         ].map((opt) => (
@@ -526,7 +527,7 @@ const RouteDetails = ({
                     <div className="bulk-select-bar" role="region" aria-label="Marcar várias entregas">
                         <span className="bulk-select-count tabular-nums">
                             {selectedIds.size === 0
-                                ? 'Toque nas entregas que você quer atualizar.'
+                                ? 'Toque nas entregas.'
                                 : `${pluralize(selectedIds.size, 'entrega selecionada', 'entregas selecionadas')}`}
                         </span>
                         <div className="bulk-select-actions">
@@ -553,7 +554,7 @@ const RouteDetails = ({
                 <div className="route-stops-scroll">
                     {filteredItems.length === 0 ? (
                         <p className="clean-muted route-empty-filter">
-                            Nenhuma entrega com esse filtro. Toque em “Todas” ou apague a busca para ver a lista inteira.
+                            Nada com esse filtro. Toque em “Todas” ou apague a busca.
                         </p>
                     ) : (
                         <>
@@ -643,7 +644,7 @@ const RouteDetails = ({
                                             </span>
                                             <div className="route-stop-copy">
                                                 <p className="route-stop-addr">
-                                                    {idx === 0 ? `Ponto de partida · ${parts.primary}` : parts.primary}
+                                                    {parts.primary}
                                                 </p>
                                                 {(parts.secondary || item.trackingCode || item.zipCode) && (
                                                     <p className="route-stop-sub tabular-nums">
@@ -662,15 +663,13 @@ const RouteDetails = ({
                                                 {reason && (
                                                     <p className="route-stop-reason">Motivo: {reason}</p>
                                                 )}
-                                                <div className="badge-row">
-                                                    <StatusBadge tone={meta.tone} label={meta.label} />
-                                                    {idx === routeItems.length - 1 && idx > 0 && itemStatus === 'pending' && (
-                                                        <StatusBadge tone="neutral" label="Última parada" />
-                                                    )}
-                                                    {item.cargoZone && <StatusBadge tone="info" label={item.cargoZone} />}
-                                                    {item.geocodeMeta?.approximate && <StatusBadge tone="warning" label="Ponto aproximado no mapa" />}
-                                                    {item.geocodeMeta?.precision === 'manual' && <StatusBadge tone="info" label="Pino ajustado" />}
-                                                </div>
+                                                {(meta.label !== 'Pendente' || item.cargoZone || item.geocodeMeta?.approximate) && (
+                                                    <div className="badge-row">
+                                                        {meta.label !== 'Pendente' && <StatusBadge tone={meta.tone} label={meta.label} />}
+                                                        {item.cargoZone && <StatusBadge tone="info" label={item.cargoZone} />}
+                                                        {item.geocodeMeta?.approximate && <StatusBadge tone="warning" label="Ponto aproximado" />}
+                                                    </div>
+                                                )}
                                                 {loadingOrder && idx > 0 && onSetCargoZone && (
                                                     <div className="cargo-zone-row" role="group" aria-label="Posição no veículo">
                                                         {CARGO_ZONES.map((zone) => (
@@ -740,7 +739,7 @@ const RouteDetails = ({
                                                     className="field-control"
                                                     value={editingObs}
                                                     onChange={(e) => setEditingObs(e.target.value)}
-                                                    placeholder="Referência (opcional) — ex.: portão azul"
+                                                    placeholder="Referência — ex.: portão azul"
                                                     aria-label="Editar referência da parada"
                                                 />
                                                 <div className="field-grid-2">
@@ -748,7 +747,7 @@ const RouteDetails = ({
                                                         <X size={13} aria-hidden="true" /> Cancelar
                                                     </Button>
                                                     <Button variant="primary" size="sm" fullWidth onClick={() => saveEdit(item.id)}>
-                                                        <Check size={13} aria-hidden="true" /> Salvar alterações
+                                                        <Check size={13} aria-hidden="true" /> Salvar
                                                     </Button>
                                                 </div>
                                             </div>
@@ -761,9 +760,9 @@ const RouteDetails = ({
                                                         type="button"
                                                         className="mini-action-btn"
                                                         onClick={() => onNavigateStop(item)}
-                                                        title="Navegar até esta entrega"
+                                                        title="Navegar até aqui"
                                                     >
-                                                        <Navigation size={13} aria-hidden="true" /> Navegar até aqui
+                                                        <Navigation size={13} aria-hidden="true" /> Navegar
                                                     </button>
                                                 )}
                                                 {onMakeStopNext && idx !== nextStopIndex && (
@@ -808,7 +807,7 @@ const RouteDetails = ({
                                                     onClick={() => onMarkDone?.(idx)}
                                                     aria-pressed={itemStatus === 'done'}
                                                 >
-                                                    <Check size={13} aria-hidden="true" /> {itemStatus === 'done' ? 'Entregue' : 'Marcar entregue'}
+                                                    <Check size={13} aria-hidden="true" /> {itemStatus === 'done' ? 'Entregue' : 'Entreguei'}
                                                 </button>
                                             </div>
                                         )}
@@ -823,7 +822,7 @@ const RouteDetails = ({
                                         fullWidth
                                         onClick={() => setVisibleCount((prev) => prev + 60)}
                                     >
-                                        Mostrar mais {pluralize(filteredItems.length - visibleItems.length, 'entrega')}
+                                        Mostrar mais ({filteredItems.length - visibleItems.length})
                                     </Button>
                                     <Button
                                         variant="ghost"
@@ -831,7 +830,7 @@ const RouteDetails = ({
                                         fullWidth
                                         onClick={() => setVisibleCount(filteredItems.length)}
                                     >
-                                        Ver todas as {pluralize(filteredItems.length, 'entrega')}
+                                        Ver todas ({filteredItems.length})
                                     </Button>
                                 </div>
                             )}
@@ -843,15 +842,15 @@ const RouteDetails = ({
             <Card className="no-print">
                 <details open={defaultExportOpen}>
                     <summary className="disclosure-row" style={{ border: 'none', background: 'transparent', padding: '0.2rem 0' }}>
-                        <span>Compartilhar, baixar e abrir no Google Maps</span>
+                        <span>Compartilhar e baixar</span>
                     </summary>
                     <div className="stack-top-lg">
                         <div className="field-grid-2">
                             <Button variant="primary" size="sm" fullWidth onClick={openNextStopGoogleMaps} disabled={!hasPendingStop}>
-                                <Navigation size={14} aria-hidden="true" /> Abrir próxima no Google Maps
+                                <Navigation size={14} aria-hidden="true" /> Próxima no Google Maps
                             </Button>
                             <Button variant="outline" size="sm" fullWidth onClick={openNextStopWaze} disabled={!hasPendingStop}>
-                                <Navigation size={14} aria-hidden="true" /> Abrir próxima no Waze
+                                <Navigation size={14} aria-hidden="true" /> Próxima no Waze
                             </Button>
                         </div>
 
@@ -866,10 +865,10 @@ const RouteDetails = ({
 
                         <div className="export-action-row">
                             <Button variant="outline" size="sm" fullWidth onClick={shareWhatsApp} disabled={!hasRouteToOpen}>
-                                <Share2 size={14} aria-hidden="true" /> Compartilhar lista no WhatsApp
+                                <Share2 size={14} aria-hidden="true" /> Lista no WhatsApp
                             </Button>
                             <Button variant="outline" size="sm" fullWidth onClick={handleExportExcel} disabled={routeItems.length === 0}>
-                                <Download size={14} aria-hidden="true" /> Baixar planilha Excel
+                                <Download size={14} aria-hidden="true" /> Baixar planilha
                             </Button>
                         </div>
                         {onShareRouteLink && hasRouteToOpen && (
@@ -880,7 +879,7 @@ const RouteDetails = ({
                                 onClick={onShareRouteLink}
                                 className="stack-top"
                             >
-                                <Smartphone size={14} aria-hidden="true" /> Enviar a rota para outro celular
+                                <Smartphone size={14} aria-hidden="true" /> Enviar para outro celular
                             </Button>
                         )}
                         <Button
@@ -891,7 +890,7 @@ const RouteDetails = ({
                             disabled={routeItems.length === 0}
                             className="stack-top"
                         >
-                            <Printer size={14} aria-hidden="true" /> Imprimir lista de entregas
+                            <Printer size={14} aria-hidden="true" /> Imprimir lista
                         </Button>
                     </div>
                 </details>

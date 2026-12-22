@@ -8,7 +8,6 @@ const AppHeader = ({
   routeCount,
   routeCountLabel,
   headerStageLabel,
-  detectedCity,
   isOnline,
   isMobile,
   hasItems,
@@ -28,7 +27,6 @@ const AppHeader = ({
         </span>
         <div className="brand-text-wrap">
           <span className="brand-name">RotaBoa</span>
-          <span className="brand-tagline hide-mobile">Sua rota do dia, na melhor ordem</span>
         </div>
       </div>
 
@@ -39,12 +37,6 @@ const AppHeader = ({
           <>
             <span className="topbar-sep" aria-hidden="true">·</span>
             <span className="tabular-nums">{routeCountLabel}</span>
-          </>
-        )}
-        {detectedCity && (
-          <>
-            <span className="topbar-sep" aria-hidden="true">·</span>
-            <span>{detectedCity}</span>
           </>
         )}
         {!isOnline && (
@@ -74,10 +66,10 @@ const AppHeader = ({
     {FREE_BETA && !betaBannerDismissed && (
       <div className="beta-strip no-print" role="note">
         <span>
-          <strong>Beta gratuito</strong> — tudo liberado por tempo limitado, sem cartão.
+          <strong>Beta gratuito</strong> — tudo liberado, sem cartão.
         </span>
         <button type="button" className="beta-strip-link" onClick={onOpenPlans}>
-          Ver o que está liberado
+          Ver recursos
         </button>
         <button
           type="button"

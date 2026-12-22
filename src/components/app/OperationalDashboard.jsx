@@ -31,8 +31,8 @@ const summaryLine = (label, stats) => {
     if (stats.min > 0) {
         const totalMin = Math.round(stats.min);
         parts.push(totalMin >= 60
-            ? `cerca de ${Math.floor(totalMin / 60)} h ${totalMin % 60} min de trajeto`
-            : `cerca de ${totalMin} min de trajeto`);
+            ? `${Math.floor(totalMin / 60)} h ${totalMin % 60} min`
+            : `${totalMin} min`);
     }
     return `${label}: ${parts.join(' · ')}`;
 };
@@ -53,7 +53,7 @@ const OperationalDashboard = ({
     );
     const summary = useMemo(() => summarizeHistory(routeHistory), [routeHistory]);
     const todayLine = summaryLine('Hoje', summary?.today);
-    const weekLine = summaryLine('Últimos 7 dias', summary?.week);
+    const weekLine = summaryLine('7 dias', summary?.week);
     const frequent = useMemo(() => frequentAddresses(routeHistory), [routeHistory]);
     const favoriteKeys = useMemo(
         () => new Set(favorites.map((fav) => normalizeAddressKey(fav.address))), [favorites]
@@ -70,8 +70,7 @@ const OperationalDashboard = ({
             <div className="dashboard-hero-head">
                 <h1 className="onboarding-title">Sua rota do dia, na melhor ordem</h1>
                 <p className="onboarding-subtitle">
-                    Para quem entrega de Shopee, Mercado Livre ou por conta própria:
-                    envie a planilha e a rota monta sozinha, na melhor ordem. Aí é só entregar.
+                    Envie a planilha e a rota monta na melhor ordem.
                     {FREE_BETA && <strong> Grátis no beta, sem cartão.</strong>}
                 </p>
             </div>
@@ -89,7 +88,7 @@ const OperationalDashboard = ({
                             </span>
                             <span className="last-route-meta tabular-nums">
                                 {latestMeta.done > 0
-                                    ? `${latestMeta.done} de ${latestMeta.total} ${latestMeta.total === 1 ? 'entrega feita' : 'entregas feitas'}`
+                                    ? `${latestMeta.done} de ${latestMeta.total} ${latestMeta.total === 1 ? 'entrega' : 'entregas'}`
                                     : `${latestMeta.total} ${latestMeta.total === 1 ? 'entrega' : 'entregas'}`}
                                 {latestMeta.km ? ` · ${latestMeta.km} km` : ''}
                             </span>
@@ -136,7 +135,7 @@ const OperationalDashboard = ({
                             onClick={() => {
                                 trackEvent('template_downloaded');
                                 downloadCsvTemplate();
-                                onFeedback?.('Modelo baixado. Preencha, apague as linhas de exemplo e envie aqui.', 'success');
+                                onFeedback?.('Modelo baixado: apague os exemplos, preencha e envie aqui.', 'success');
                             }}
                         >
                             <Download size={13} aria-hidden="true" /> Baixar modelo
@@ -159,17 +158,16 @@ const OperationalDashboard = ({
                     onClick={() => {
                         trackEvent('template_downloaded');
                         downloadCsvTemplate();
-                        onFeedback?.('Modelo baixado. Preencha, apague as linhas de exemplo e envie aqui.', 'success');
+                        onFeedback?.('Modelo baixado: apague os exemplos, preencha e envie aqui.', 'success');
                     }}>
-                    <Download size={13} aria-hidden="true" /> Baixar modelo de planilha
+                    <Download size={13} aria-hidden="true" /> Baixar modelo
                 </button>
                 <details className="home-help-details">
                     <summary>Planilha não entrou?</summary>
                     <ul className="home-help-list">
-                        <li>Use arquivo <strong>CSV ou XLSX</strong> (PDF e foto não funcionam).</li>
-                        <li>Precisa ter uma coluna de <strong>endereço</strong> com rua e número.</li>
-                        <li>Bairro, cidade e CEP ajudam a achar cada parada.</li>
-                        <li>Sem planilha? Cole os endereços, um por linha, ou baixe o modelo acima.</li>
+                        <li>Arquivo <strong>CSV ou XLSX</strong> (PDF e foto não).</li>
+                        <li>Coluna de <strong>endereço</strong> com rua e número; bairro, cidade e CEP ajudam.</li>
+                        <li>Sem planilha? Cole os endereços, um por linha.</li>
                     </ul>
                 </details>
             </div>
@@ -195,7 +193,7 @@ const OperationalDashboard = ({
                             <Flag size={13} aria-hidden="true" />
                             <span>
                                 Ponto de partida salvo: <strong>{savedStart.address}</strong>
-                                {' '}— ele entra sozinho nas próximas rotas.
+                                {' '}— entra nas próximas rotas.
                             </span>
                             <button type="button" className="chip-btn"
                                 onClick={() => setSavedStart(saveSavedStart(null))}
@@ -211,14 +209,14 @@ const OperationalDashboard = ({
                                     address: latestStart.streetAddress || latestStart.address,
                                     coords: latestStart.coords || null
                                 }));
-                                onFeedback?.('Ponto de partida salvo. Ele entra sozinho nas próximas rotas.', 'success');
+                                onFeedback?.('Ponto de partida salvo para as próximas rotas.', 'success');
                             }}>
-                            <Flag size={13} aria-hidden="true" /> Salvar o ponto de partida da última rota
+                            <Flag size={13} aria-hidden="true" /> Salvar ponto de partida da última rota
                         </button>
                     )}
                     {frequent.length > 0 && (
                         <>
-                            <span className="settings-group-label">Endereços frequentes</span>
+                            <span className="settings-group-label">Frequentes</span>
                             <ul className="frequent-list">
                                 {frequent.map((entry) => {
                                     const isFavorite = favoriteKeys.has(normalizeAddressKey(entry.address));
@@ -231,7 +229,7 @@ const OperationalDashboard = ({
                                                         await navigator.clipboard.writeText(entry.address);
                                                         onFeedback?.('Endereço copiado.', 'success');
                                                     } catch {
-                                                        onFeedback?.('Não foi possível copiar o endereço. Tente de novo.', 'error');
+                                                        onFeedback?.('Não copiou. Tente de novo.', 'error');
                                                     }
                                                 }}>
                                                 {entry.address}

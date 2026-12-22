@@ -341,10 +341,10 @@ function App() {
         const nextUrl = new URL(window.location.href);
         nextUrl.searchParams.delete('route');
         window.history.replaceState({}, '', `${nextUrl.pathname}${nextUrl.search}`);
-        showToast(`Rota compartilhada aberta (código ${code}). Confira as paradas e comece.`, 'success');
+        showToast('Rota compartilhada aberta.', 'success');
       })
       .catch((err) => {
-        if (active) showToast(err.message || 'Não consegui abrir a rota compartilhada. Peça um link novo para quem enviou.', 'error');
+        if (active) showToast(err.message || 'Não consegui abrir a rota. Peça um link novo.', 'error');
       });
     return () => {
       active = false;
@@ -402,14 +402,14 @@ function App() {
       // noop
     }
     void removeIdbItem(WORKSPACE_KEY);
-    showToast('Rota apagada deste aparelho. Envie a planilha para montar outra.', 'info');
+    showToast('Rota apagada.', 'info');
   };
 
   const resetWorkspace = () => {
     setConfirmDialog({
-      title: 'Iniciar nova rota?',
-      message: 'A rota atual será apagada deste aparelho. As rotas salvas continuam no Histórico.',
-      confirmLabel: 'Apagar rota atual e recomeçar',
+      title: 'Começar nova rota?',
+      message: 'A rota atual sai deste aparelho. O histórico fica.',
+      confirmLabel: 'Apagar e recomeçar',
       onConfirm: () => {
         setConfirmDialog(null);
         performResetWorkspace();
@@ -421,7 +421,7 @@ function App() {
     if (routeHistory.length === 0) return;
     setConfirmDialog({
       title: 'Apagar histórico?',
-      message: 'Todas as rotas salvas serão apagadas deste aparelho. Não dá para desfazer.',
+      message: 'Todas as rotas salvas serão apagadas. Não dá para desfazer.',
       confirmLabel: 'Apagar todo o histórico',
       onConfirm: () => {
         setConfirmDialog(null);
@@ -487,7 +487,7 @@ function App() {
     setActiveTab('optimizer');
     if (isMobile) setMobileView('map');
     trackEvent('demo_started');
-    showToast('Rota de exemplo aberta. Pode testar à vontade: nada aqui é entrega de verdade.', 'info');
+    showToast('Rota de exemplo aberta.', 'info');
   };
 
   // Link de convite com ?demo=1 abre direto na rota de exemplo.
@@ -561,7 +561,7 @@ function App() {
         ...(addrChanged && status === 'idle' ? { coords: null, status: 'pending' } : {})
       };
     }));
-    showToast('Endereço da parada atualizado.', 'success');
+    showToast('Endereço atualizado.', 'success');
   }, [status, showToast]);
 
   const handleRemoveStop = useCallback((itemId) => {
@@ -811,7 +811,6 @@ function App() {
         routeCount={routeCount}
         routeCountLabel={routeCountLabel}
         headerStageLabel={headerStageLabel}
-        detectedCity={detectedCity}
         isOnline={isOnline}
         isMobile={isMobile}
         hasItems={items.length > 0}
@@ -908,13 +907,11 @@ function App() {
                       <div className="loading-spinner" aria-hidden="true" />
                       <div>
                         <h2 className="panel-heading">{processingLabel}</h2>
-                        <p className="clean-muted">
-                          {status === 'geocoding'
-                            ? `${geocodeMetrics.processed} de ${geocodeMetrics.total} endereços conferidos`
-                            : status === 'optimizing'
-                              ? 'Colocando as paradas na melhor ordem'
-                              : 'Lendo as entregas da planilha'}
-                        </p>
+                        {status === 'geocoding' && (
+                          <p className="clean-muted">
+                            {geocodeMetrics.processed} de {geocodeMetrics.total} endereços
+                          </p>
+                        )}
                       </div>
                       <span className="processing-pct tabular-nums">{progress}%</span>
                     </div>
@@ -932,7 +929,7 @@ function App() {
 
                     {status === 'geocoding' && (
                       <Button variant="outline" size="sm" fullWidth onClick={cancelGeocoding}>
-                        <X size={14} /> Cancelar a busca de endereços
+                        <X size={14} /> Cancelar busca
                       </Button>
                     )}
                   </section>
@@ -974,9 +971,7 @@ function App() {
                     {isDemo && (
                       <div className="demo-banner no-print" role="note">
                         <p>
-                          <strong>Rota de exemplo (dados fictícios).</strong>{' '}
-                          Teste Navegar, Entregue e Não entregue.
-                          Quando quiser, monte a sua rota com a planilha do dia.
+                          <strong>Rota de exemplo.</strong> Teste à vontade.
                         </p>
                         <Button variant="primary" size="sm" fullWidth onClick={performResetWorkspace}>
                           Enviar minha planilha
@@ -993,7 +988,6 @@ function App() {
                       <div className="demo-banner no-print" role="note">
                         <p>
                           <strong>{geocodeIssues.length} {geocodeIssues.length === 1 ? 'endereço não entrou' : 'endereços não entraram'} na rota.</strong>{' '}
-                          Corrija aqui mesmo, sem perder o que você já entregou.
                         </p>
                         <Button
                           variant="primary"
@@ -1002,7 +996,7 @@ function App() {
                           onClick={() => setShowIssuesFix((v) => !v)}
                           aria-expanded={showIssuesFix}
                         >
-                          {showIssuesFix ? 'Esconder a correção' : 'Corrigir endereços'}
+                          {showIssuesFix ? 'Esconder' : 'Corrigir endereços'}
                         </Button>
                         {showIssuesFix && (
                           <Suspense fallback={null}>
@@ -1011,11 +1005,11 @@ function App() {
                               edits={geocodeIssueEdits}
                               onChangeEdit={(id, value) => setGeocodeIssueEdits((prev) => ({ ...prev, [id]: value }))}
                               onApply={() => void applyGeocodeIssueFixes()}
-                              applyLabel="Corrigir e colocar na rota"
+                              applyLabel="Corrigir e incluir"
                               isSubmitting={isApplyingFixes}
                               onRemoveIssue={handleRemoveGeocodeIssue}
                               onDismiss={() => setShowIssuesFix(false)}
-                              dismissLabel="Esconder por agora"
+                              dismissLabel="Agora não"
                               onExportDiagnosticExcel={handleExportDiagnosticExcel}
                             />
                           </Suspense>
@@ -1036,7 +1030,6 @@ function App() {
                           savedKm={savedKm}
                           savedPct={savedPct}
                           estimatedFuelCost={estimatedFuelCost}
-                          routeCountLabel={routeCountLabel}
                         />
                       </Suspense>
 
@@ -1265,7 +1258,7 @@ function App() {
                   onCreateDailyReminder={handleCreateDailyReminder}
                   onClearGeocodeCache={() => {
                     clearGeocodeCache();
-                    showToast('Endereços guardados apagados deste aparelho.', 'success');
+                    showToast('Endereços guardados apagados.', 'success');
                   }}
                   fuelPrice={fuelConfig.fuelPrice}
                   autonomy={fuelConfig.autonomy}
@@ -1290,7 +1283,7 @@ function App() {
                   onOpenLegal={() => setShowLegal(true)}
                   onExportLocalData={async () => {
                     await exportLocalData();
-                    showToast('Cópia dos seus dados baixada.', 'success');
+                    showToast('Cópia baixada.', 'success');
                   }}
                   onEraseLocalData={async () => {
                     await eraseLocalData();
@@ -1522,7 +1515,7 @@ function App() {
 
       {swWaitingWorker && !toast && (
         <div className="app-toast app-toast-info no-print" role="status" aria-live="polite">
-          <span>Tem uma versão nova do RotaBoa.</span>
+          <span>Versão nova disponível.</span>
           <button type="button" className="toast-undo-btn" onClick={handleApplySwUpdate}>
             Atualizar agora
           </button>

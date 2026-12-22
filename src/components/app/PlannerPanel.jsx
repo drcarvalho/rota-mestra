@@ -91,32 +91,27 @@ const PlannerPanel = ({
             <section className="card planner-card">
                 <div className="card-head-row">
                     <div>
-                        <span className="eyebrow-tag eyebrow-tag-info">Confira as paradas e monte a rota</span>
                         <h2 className="panel-heading tabular-nums">{routeCountLabel}</h2>
-                        <p className="clean-muted">
-                            {subtitleParts.length > 0 ? subtitleParts.join(' · ') : 'Pronta para montar a rota na melhor ordem'}
-                        </p>
+                        {subtitleParts.length > 0 && (
+                            <p className="clean-muted">{subtitleParts.join(' · ')}</p>
+                        )}
                     </div>
                     <Button variant="outline" size="sm" onClick={onResetWorkspace} title="Enviar outra planilha">
                         <Upload size={14} /> Trocar planilha
                     </Button>
                 </div>
 
-                <p className="clean-muted tabular-nums">
-                    {importStats.total} {importStats.total === 1 ? 'endereço' : 'endereços'}
-                    {importStats.withCoords > 0 && ` · ${importStats.withCoords} já no mapa`}
-                    {importStats.pendingGeocode > 0 && ` · ${importStats.pendingGeocode} para achar no mapa`}
-                </p>
+                {importStats.pendingGeocode > 0 && (
+                    <p className="clean-muted tabular-nums">
+                        {importStats.pendingGeocode} {importStats.pendingGeocode === 1 ? 'endereço' : 'endereços'} para achar no mapa
+                    </p>
+                )}
 
                 {hasGpsOrigin ? (
                     <div className="planner-origin-hint planner-origin-hint-ok">
                         <Crosshair size={14} aria-hidden="true" />
-                        <span>Ponto de partida: sua localização atual ✓</span>
+                        <span>Ponto de partida: seu GPS ✓</span>
                     </div>
-                ) : !startPointId ? (
-                    <p className="clean-muted">
-                        Sem ponto de partida escolhido, a rota começa na primeira parada da lista.
-                    </p>
                 ) : null}
 
                 <div className="planner-form-grid">
@@ -139,7 +134,7 @@ const PlannerPanel = ({
                                     onClick={onStartOptimization}
                                     disabled={items.length < 2}
                                 >
-                                    Montar a partir da primeira parada
+                                    Montar da primeira parada
                                 </Button>
                             </>
                         ) : (
@@ -150,7 +145,7 @@ const PlannerPanel = ({
                                 onClick={onStartOptimization}
                                 disabled={items.length < 2}
                             >
-                                <Zap size={18} /> Montar a rota na melhor ordem <ArrowRight size={17} aria-hidden="true" />
+                                <Zap size={18} /> Montar a rota <ArrowRight size={17} aria-hidden="true" />
                             </Button>
                         )}
                     </div>
@@ -171,7 +166,7 @@ const PlannerPanel = ({
                                 fullWidth
                                 onClick={onOpenAddStop}
                             >
-                                <Plus size={14} /> Adicionar uma parada
+                                <Plus size={14} /> Adicionar parada
                             </Button>
                         )}
                     </div>
@@ -185,7 +180,7 @@ const PlannerPanel = ({
                             onClick={() => setShowStopsPreview((v) => !v)}
                             aria-expanded={showStopsPreview}
                         >
-                            <span>Paradas da planilha ({items.length})</span>
+                            <span>Paradas ({items.length})</span>
                             {showStopsPreview ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
                         </button>
 
@@ -214,15 +209,15 @@ const PlannerPanel = ({
                                                     className="field-control"
                                                     value={editingObs}
                                                     onChange={(e) => setEditingObs(e.target.value)}
-                                                    placeholder="Referência: portão azul, deixar na portaria (opcional)"
+                                                    placeholder="Referência: portão azul (opcional)"
                                                     aria-label="Editar referência ou observação da parada"
                                                 />
                                                 <div className="field-grid-2">
                                                     <Button variant="outline" size="sm" fullWidth onClick={cancelEdit}>
-                                                        <X size={13} /> Cancelar edição
+                                                        <X size={13} /> Cancelar
                                                     </Button>
                                                     <Button variant="primary" size="sm" fullWidth onClick={() => saveEdit(item.id)}>
-                                                        <Check size={13} /> Salvar endereço
+                                                        <Check size={13} /> Salvar
                                                     </Button>
                                                 </div>
                                             </div>
@@ -240,7 +235,6 @@ const PlannerPanel = ({
                                                     {parts.secondary && <span>{parts.secondary}</span>}
                                                     {item.trackingCode && <span className="tabular-nums">{item.trackingCode}</span>}
                                                     {isStart && <StatusBadge tone="success" label="Ponto de partida" />}
-                                                    {hasCoords && !isStart && <StatusBadge tone="info" label="Já no mapa" />}
                                                 </div>
                                             </div>
                                             <div className="planner-stop-actions">

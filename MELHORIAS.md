@@ -540,3 +540,56 @@ troca ficou como decisão pendente (não foi feita sem teste dedicado).
 - [ ] **Validação final:** testar com planilhas reais dos formatos que os
       entregadores usam, revisar visual no celular (PWA) e rodar o smoke
       E2E após instalar o Playwright.
+
+---
+
+# Rodada v5 — git pull + textos menos poluídos
+
+Pedido do Daniel: "faça um git pull, melhore os texto do rota mestra, quero
+deixar menos poluido".
+
+## Git pull
+
+- Backup do estado local anterior (patch + arquivos novos + status) e stash
+  antes de puxar; nada foi apagado.
+- O `origin/main` já continha as rodadas v1–v4 commitadas e foi além:
+  7 commits novos (`2ac5797` planos/legal/CI, `4afcec9` beta gratuito,
+  `a4de7ce` textos pt-BR, `2c74e05` Google Maps em partes + fluxo enxuto,
+  `2d6595b` confiança de coluna + arrastar paradas + fallback de mapa,
+  `d1070e5` modularização/mobile/testes do servidor, `4ceed26` mapa da rota
+  e links externos). Pull foi fast-forward, sem conflitos.
+- O estado local antigo era subconjunto do que já estava no GitHub (a única
+  diferença relevante: a limpeza de skills `.agent/` não foi aplicada lá —
+  mantido o estado do GitHub, que é a verdade do Daniel).
+- Linha de base pós-pull: lint limpo, 13 suítes de teste e build ok.
+
+## Despoluição de textos (sem mudar comportamento)
+
+Meta: título curto + no máximo uma linha de apoio; botão curto com
+verbo+resultado; badge só quando muda a decisão; beta dito uma vez.
+
+- **Entrada** (home, enviar/colar, colunas, planos, compartilhar, instalar):
+  714 → 418 palavras visíveis nos componentes (−41%). Saíram tagline e
+  cidade do topo, subtítulos que repetiam os botões/selos, selo "Já no mapa"
+  de cada linha e a repetição do beta em compartilhar. Ex.: "Montar a rota
+  na melhor ordem" → "Montar a rota"; "Montar a rota com estes X endereços"
+  → "Montar a rota · X"; "Usar estas colunas e montar a rota" → "Montar a
+  rota".
+- **Rota e motorista** (lista, resumo, HUD, Google Maps, histórico,
+  configurações, modais): 2.847 → 2.297 palavras (−19%, incluindo
+  aria-labels mantidos). Badge "Pendente" some (linha limpa = pendente);
+  par de resultado curto em todo lugar: "Entreguei / Não entreguei";
+  Google Maps em 1 linha ("Máx. 10 paradas por link…") com botões
+  "Parte 1 · 1–10"; resumo só com os números grandes; configurações sem
+  subtítulo de seção e dicas de 1 linha.
+- **App/mapa**: toasts de uma frase ("Rota apagada.", "Cópia baixada."),
+  banner da rota de exemplo em 1 linha, tela de montagem sem subtítulo
+  repetindo o título (fica só a contagem de endereços).
+- Mantidos de propósito: glossário de entregador, beta gratuito explícito
+  na home e na faixa do topo, endereço/referência/código na parada,
+  confirmações nomeando o que apaga, aria-labels descritivos, toque ≥44px
+  e contraste AA. E2E atualizado para os novos textos.
+
+## Validação
+
+`npm run check` verde: lint limpo, 13/13 suítes e build de produção ok.

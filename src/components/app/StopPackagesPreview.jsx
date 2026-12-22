@@ -43,8 +43,8 @@ const StopPackagesPreview = ({
                                     type="button"
                                     className="stop-pkg-btn stop-pkg-btn-done"
                                     onClick={() => onMarkItemDone?.(pkg.id)}
-                                    title="Marcar este pacote como entregue"
-                                    aria-label="Marcar este pacote como entregue"
+                                    title="Entreguei"
+                                    aria-label={`Entreguei: ${pkg.trackingCode || labelText || 'pacote'}`}
                                 >
                                     <Check size={13} aria-hidden="true" />
                                 </button>
@@ -52,8 +52,8 @@ const StopPackagesPreview = ({
                                     type="button"
                                     className="stop-pkg-btn stop-pkg-btn-fail"
                                     onClick={() => onRequestItemFail?.(pkg.id)}
-                                    title="Não consegui entregar este pacote"
-                                    aria-label="Não consegui entregar este pacote"
+                                    title="Não entreguei"
+                                    aria-label={`Não entreguei: ${pkg.trackingCode || labelText || 'pacote'}`}
                                 >
                                     <X size={13} aria-hidden="true" />
                                 </button>

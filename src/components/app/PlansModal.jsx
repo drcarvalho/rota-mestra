@@ -7,13 +7,13 @@ import { CHECKOUT_URL, PLANS } from '../../config/plans';
 import { FEEDBACK_URL, FREE_BETA } from '../../utils/growth';
 
 const BETA_FEATURES = [
-    'Enviar planilha da Shopee, Mercado Livre, CSV ou Excel',
-    'Montar a rota na melhor ordem, sem limite de paradas',
-    'Entregar parada por parada com Google Maps ou Waze',
-    'Reordenar as paradas que faltam pelo seu GPS',
-    'Pontos conferidos compartilhados com a sua equipe',
-    'Compartilhar a rota por link com outro celular',
-    'Histórico e favoritos salvos neste aparelho'
+    'Enviar planilha: Shopee, Mercado Livre, CSV, Excel',
+    'Rota na melhor ordem, sem limite de paradas',
+    'Entregar com Google Maps ou Waze',
+    'Reordenar o que falta pelo GPS',
+    'Pontos conferidos da equipe',
+    'Rota por link em outro celular',
+    'Histórico e favoritos neste aparelho'
 ];
 
 // No beta gratuito esta tela é de benefícios, não de venda: sem paywall,
@@ -24,9 +24,8 @@ const PlansModal = ({ isOpen, onClose, teamCode = '', onFeedback }) => {
         return (
             <Modal isOpen={isOpen} onClose={onClose} title="Beta gratuito" ariaLabel="Beta gratuito do RotaBoa">
                 <p className="sheet-modal-subtitle">
-                    <strong>Todos os recursos liberados, de graça, por tempo limitado.</strong>{' '}
-                    Sem cartão e sem cadastro. Quanto mais entregador usar e der
-                    opinião, melhor o RotaBoa fica.
+                    <strong>Tudo liberado, de graça, por tempo limitado.</strong>{' '}
+                    Sem cartão, sem cadastro.
                 </p>
                 <ul className="plan-features beta-features">
                     {BETA_FEATURES.map((feature) => (
@@ -34,11 +33,10 @@ const PlansModal = ({ isOpen, onClose, teamCode = '', onFeedback }) => {
                     ))}
                 </ul>
                 <p className="field-hint">
-                    Um dia deve existir um plano pago para quem entrega todo dia.
-                    O preço ainda não está definido — e nada muda sem aviso aqui no app.
+                    Um dia pode haver plano pago. Nada muda sem aviso aqui.
                 </p>
                 <Button variant="primary" fullWidth onClick={onClose}>
-                    Começar a usar grátis
+                    Começar grátis
                 </Button>
                 <ShareAppCard teamCode={teamCode} onFeedback={onFeedback} />
                 {FEEDBACK_URL && (
@@ -58,7 +56,7 @@ const PlansModal = ({ isOpen, onClose, teamCode = '', onFeedback }) => {
     return (
         <Modal isOpen={isOpen} onClose={onClose} title="Planos" ariaLabel="Planos Free e Pro">
             <p className="sheet-modal-subtitle">
-                Comece grátis. O Pro é para quem entrega todo dia e quer menos limite e mais equipe.
+                Comece grátis. Pro para quem entrega todo dia.
             </p>
             <div className="plans-grid">
                 {PLANS.map((plan) => (
@@ -86,16 +84,14 @@ const PlansModal = ({ isOpen, onClose, teamCode = '', onFeedback }) => {
                                     <Button variant="primary" fullWidth disabled>
                                         Assinatura em breve
                                     </Button>
-                                    <p className="field-hint">
-                                        A assinatura ainda não está aberta. Nada é cobrado aqui.
-                                    </p>
+                                    <p className="field-hint">Nada é cobrado aqui.</p>
                                 </>
                             )
                         )}
                     </section>
                 ))}
             </div>
-            <p className="field-hint">* Os limites finais dos planos Free e Pro serão definidos quando o Pro for lançado.</p>
+            <p className="field-hint">* Limites finais definidos no lançamento do Pro.</p>
         </Modal>
     );
 };

@@ -1,6 +1,5 @@
 import React from 'react';
 import {
-    AlertTriangle,
     CheckCircle2,
     Clock,
     Fuel,
@@ -21,7 +20,6 @@ const RouteSummaryDashboard = ({
     savedKm,
     savedPct,
     estimatedFuelCost,
-    routeCountLabel
 }) => {
     const km = (value) => value.toFixed(1).replace('.', ',');
     const minutes = (value) => (value >= 60
@@ -37,7 +35,7 @@ const RouteSummaryDashboard = ({
         ? `de ${km(optimizedKm)} km no total`
         : savedKm !== null && savedKm >= 0.3 && savedPct > 0
             ? `${km(savedKm)} km a menos (${savedPct}%)`
-            : routeCountLabel;
+            : null;
 
     const timeDisplay = remainingMin !== null
         ? minutes(remainingMin)
@@ -46,25 +44,18 @@ const RouteSummaryDashboard = ({
             : '--';
 
     const timeSub = etaClock
-        ? `Termina por volta das ${etaClock}`
+        ? `Termina ~${etaClock}`
         : estimatedFuelCost !== null
-            ? `Combustível: cerca de R$ ${estimatedFuelCost.toFixed(2).replace('.', ',')}`
-            : 'Previsão aproximada';
+            ? `Combustível ~R$ ${estimatedFuelCost.toFixed(2).replace('.', ',')}`
+            : null;
 
     return (
         <section className="card route-kpi-dashboard" aria-label="Resumo da rota">
             <div className="route-kpi-header">
                 <div className="route-kpi-title-wrap">
-                    <span className="route-kpi-eyebrow">Sua rota agora</span>
                     <div className="route-kpi-headline tabular-nums">
                         <strong>{deliveryStats.done + deliveryStats.failed}</strong>
                         <span>de {deliveryStats.total} finalizadas</span>
-                        {deliveryStats.failed > 0 && (
-                            <span className="route-kpi-alert-pill">
-                                <AlertTriangle size={11} aria-hidden="true" />
-                                {deliveryStats.failed} {deliveryStats.failed === 1 ? 'não entregue' : 'não entregues'}
-                            </span>
-                        )}
                     </div>
                 </div>
                 <span className="active-stop-pct tabular-nums">{deliveryProgressPercent}%</span>
@@ -85,7 +76,6 @@ const RouteSummaryDashboard = ({
                 <StatCard
                     label="Entregues"
                     value={deliveryStats.done}
-                    subtext={`${deliveryStats.pending} ${deliveryStats.pending === 1 ? 'pendente' : 'pendentes'}`}
                     icon={<CheckCircle2 size={13} />}
                     tone="success"
                     subtle
@@ -95,13 +85,13 @@ const RouteSummaryDashboard = ({
                     value={deliveryStats.pending}
                     subtext={deliveryStats.failed > 0
                         ? `${deliveryStats.failed} ${deliveryStats.failed === 1 ? 'não entregue' : 'não entregues'}`
-                        : deliveryStats.pending > 0 ? 'Faltam entregar' : 'Nada pendente'}
+                        : null}
                     icon={<MapPin size={13} />}
                     tone={deliveryStats.pending > 0 ? 'primary' : 'neutral'}
                     subtle
                 />
                 <StatCard
-                    label={remainingKm !== null ? 'Distância que falta' : 'Distância total'}
+                    label={remainingKm !== null ? 'Km que faltam' : 'Distância total'}
                     value={distanceDisplay}
                     subtext={distanceSub}
                     icon={savedKm !== null && savedKm >= 0.3 ? <TrendingDown size={13} /> : <Navigation size={13} />}

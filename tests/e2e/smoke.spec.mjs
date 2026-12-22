@@ -29,7 +29,7 @@ test.describe('RotaBoa Smoke E2E', () => {
     await expect(textarea).toBeVisible();
     await textarea.fill('Rua das Flores, 120, Bauru, SP\nAvenida Paulista, 1000, São Paulo, SP');
     await expect(
-      page.getByRole('button', { name: /Montar a rota com estes 2 endereços/i })
+      page.getByRole('button', { name: /Montar a rota · 2/i })
     ).toBeVisible();
   });
 });

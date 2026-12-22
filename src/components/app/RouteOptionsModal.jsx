@@ -54,15 +54,15 @@ const RouteOptionsModal = ({
 
                 {onChangeOptimizeBy && (
                     <div className="field-group">
-                        <span className="field-label">Montar a rota pensando em</span>
-                        <div className="segmented-control" role="group" aria-label="Montar a rota pensando em">
+                        <span className="field-label">Priorizar</span>
+                        <div className="segmented-control" role="group" aria-label="Priorizar">
                             <button
                                 type="button"
                                 className={`segmented-btn ${optimizeBy === 'distance' ? 'segmented-btn-active' : ''}`}
                                 onClick={() => onChangeOptimizeBy('distance')}
                                 aria-pressed={optimizeBy === 'distance'}
                             >
-                                Menor distância
+                                Distância
                             </button>
                             <button
                                 type="button"
@@ -70,15 +70,15 @@ const RouteOptionsModal = ({
                                 onClick={() => onChangeOptimizeBy('duration')}
                                 aria-pressed={optimizeBy === 'duration'}
                             >
-                                Menor tempo
+                                Tempo
                             </button>
                         </div>
                     </div>
                 )}
 
                 <div className="field-group">
-                    <span className="field-label">Onde a rota termina</span>
-                    <div className="segmented-control" role="group" aria-label="Onde a rota termina">
+                    <span className="field-label">Terminar em</span>
+                    <div className="segmented-control" role="group" aria-label="Terminar em">
                         <button
                             type="button"
                             className={`segmented-btn ${!roundTrip ? 'segmented-btn-active' : ''}`}
@@ -123,10 +123,10 @@ const RouteOptionsModal = ({
                 >
                     <Crosshair size={14} />
                     {isLocatingGps
-                        ? 'Buscando sua localização...'
+                        ? 'Buscando GPS...'
                         : hasGpsOrigin
-                            ? 'Atualizar ponto de partida pelo GPS'
-                            : 'Usar meu GPS como ponto de partida'}
+                            ? 'Atualizar partida pelo GPS'
+                            : 'Partida pelo meu GPS'}
                 </Button>
 
                 {canMapColumns && (
@@ -139,7 +139,7 @@ const RouteOptionsModal = ({
                             onOpenColumnMapper();
                         }}
                     >
-                        <SlidersHorizontal size={14} /> Dizer qual coluna é o endereço
+                        <SlidersHorizontal size={14} /> Qual coluna é o endereço?
                     </Button>
                 )}
 
@@ -153,12 +153,12 @@ const RouteOptionsModal = ({
                             onOpenSettings();
                         }}
                     >
-                        <SettingsIcon size={14} /> Ajustes do app
+                        <SettingsIcon size={14} /> Configurações
                     </Button>
                 )}
 
                 <Button variant="primary" size="md" fullWidth onClick={onClose}>
-                    Voltar para a rota
+                    Voltar
                 </Button>
             </div>
         </Modal>

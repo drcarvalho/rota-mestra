@@ -51,7 +51,6 @@ const SettingsPanel = ({
         <Card className="animate-fade-in settings-card">
             <SectionHeader
                 title="Configurações"
-                subtitle="Ajuste o app do seu jeito de entregar."
             />
 
             <div className="settings-body">
@@ -89,7 +88,7 @@ const SettingsPanel = ({
                                 onClick={() => onChangeConfirmMode?.('tap')}
                                 aria-pressed={confirmMode === 'tap'}
                             >
-                                <Hand size={14} aria-hidden="true" /> Botão (padrão)
+                                <Hand size={14} aria-hidden="true" /> Botão
                             </button>
                             <button
                                 type="button"
@@ -100,11 +99,9 @@ const SettingsPanel = ({
                                 Deslizar
                             </button>
                         </div>
-                        <span className="field-hint">
-                            {confirmMode === 'tap'
-                                ? 'Toque direto nos botões Entregue ou Não entregue.'
-                                : 'Arraste o botão até o fim para confirmar, sem toque acidental.'}
-                        </span>
+                        {confirmMode === 'swipe' && (
+                            <span className="field-hint">Evita toque acidental.</span>
+                        )}
                     </div>
 
                     <div className="field-group">
@@ -127,7 +124,7 @@ const SettingsPanel = ({
                                 Automática
                             </button>
                         </div>
-                        <span className="field-hint">Com a tela acesa, o celular não apaga enquanto você dirige. Gasta mais bateria.</span>
+                        <span className="field-hint">Gasta mais bateria.</span>
                     </div>
                 </section>
 
@@ -136,21 +133,21 @@ const SettingsPanel = ({
                     <div className="field-grid-2">
                         <Button variant="outline" size="sm" fullWidth onClick={onToggleTheme}>
                             {isDarkMode ? <Sun size={14} /> : <Moon size={14} />}
-                            {isDarkMode ? 'Usar tema claro' : 'Usar tema escuro'}
+                            {isDarkMode ? 'Tema claro' : 'Tema escuro'}
                         </Button>
                         {!isAppInstalled ? (
                             <Button variant="outline" size="sm" fullWidth onClick={onInstallApp}>
-                                <Download size={14} /> Criar atalho na tela inicial
+                                <Download size={14} /> Atalho na tela inicial
                             </Button>
                         ) : (
                             <Button variant="outline" size="sm" fullWidth disabled>
-                                <CheckCircle2 size={14} /> Atalho já criado
+                                <CheckCircle2 size={14} /> Atalho criado
                             </Button>
                         )}
                     </div>
                     {onCreateDailyReminder && (
                         <Button variant="outline" size="sm" fullWidth onClick={onCreateDailyReminder}>
-                            <Bell size={14} /> Baixar lembrete diário das 8h
+                            <Bell size={14} /> Baixar lembrete das 8h
                         </Button>
                     )}
                 </section>
@@ -177,7 +174,7 @@ const SettingsPanel = ({
                                         onClick={() => onChangeMapsNavMode?.('single')}
                                         aria-pressed={mapsNavMode === 'single'}
                                     >
-                                        Só a próxima parada
+                                        Só a próxima
                                     </button>
                                     <button
                                         type="button"
@@ -185,10 +182,9 @@ const SettingsPanel = ({
                                         onClick={() => onChangeMapsNavMode?.('block')}
                                         aria-pressed={mapsNavMode === 'block'}
                                     >
-                                        Bloco de 10 paradas
+                                        10 de uma vez
                                     </button>
                                 </div>
-                                <span className="field-hint">Só a próxima abre uma parada por vez; o bloco abre 10 de uma vez.</span>
                             </div>
                         )}
 
@@ -201,7 +197,7 @@ const SettingsPanel = ({
                                     onClick={() => onChangeGeocodeMode?.('fast')}
                                     aria-pressed={geocodeMode === 'fast'}
                                 >
-                                    Rápida (padrão)
+                                    Rápida
                                 </button>
                                 <button
                                     type="button"
@@ -214,14 +210,14 @@ const SettingsPanel = ({
                             </div>
                             <span className="field-hint">
                                 {geocodeMode === 'accurate'
-                                    ? 'Tenta mais jeitos de escrever número e bairro quando não acha o endereço.'
-                                    : 'Acha mais rápido e tenta de novo só nos endereços que faltarem.'}
+                                    ? 'Tenta mais jeitos quando não acha.'
+                                    : 'Mais rápido; repete só as que faltam.'}
                             </span>
                         </div>
 
                         <div className="field-grid-2">
                             <label className="field-group">
-                                <span className="field-label">Preço do combustível (R$/L)</span>
+                                <span className="field-label">Combustível (R$/L)</span>
                                 <input
                                     type="number"
                                     step="0.10"
@@ -234,7 +230,7 @@ const SettingsPanel = ({
                                 />
                             </label>
                             <label className="field-group">
-                                <span className="field-label">Consumo do veículo (km/L)</span>
+                                <span className="field-label">Consumo (km/L)</span>
                                 <input
                                     type="number"
                                     step="0.5"
@@ -275,8 +271,7 @@ const SettingsPanel = ({
                             </label>
                         </div>
                         <span className="field-hint">
-                            Com o mesmo código, sua equipe compartilha os pontos já conferidos no mapa.
-                            Convide pelo cartão &quot;Convide outro entregador&quot; abaixo.
+                            Quem usa o mesmo código compartilha os pontos conferidos.
                         </span>
 
                         <Button variant="outline" size="sm" fullWidth onClick={onClearGeocodeCache}>
@@ -298,51 +293,51 @@ const SettingsPanel = ({
                     <h4 className="settings-group-label">{FREE_BETA ? 'Beta gratuito e meus dados' : 'Plano e meus dados'}</h4>
                     <div className="field-grid-2">
                         <Button variant="outline" size="sm" fullWidth onClick={onOpenPlans}>
-                            <Crown size={14} /> {FREE_BETA ? 'Ver o que o beta libera' : 'Ver planos Free e Pro'}
+                            <Crown size={14} /> {FREE_BETA ? 'O que o beta libera' : 'Planos Free e Pro'}
                         </Button>
                         <Button variant="outline" size="sm" fullWidth onClick={onOpenLegal}>
-                            <FileText size={14} /> Ler termos e privacidade
+                            <FileText size={14} /> Termos e privacidade
                         </Button>
                     </div>
                     {!FREE_BETA && (
                     <div className="field-group">
-                        <label className="field-label" htmlFor="plan-token-input">Código de acesso do plano Pro (se você recebeu um)</label>
+                        <label className="field-label" htmlFor="plan-token-input">Código do plano Pro</label>
                         <input
                             id="plan-token-input"
                             className="field-control"
                             type="password"
                             autoComplete="off"
-                            placeholder="Ex.: cole aqui o código que você recebeu"
+                            placeholder="Cole o código recebido"
                             value={planToken}
                             onChange={(e) => { setPlanTokenState(e.target.value); setPlanToken(e.target.value); }}
                         />
                         <span className="field-hint">
-                            Fica só neste aparelho e libera os limites do Pro. Sem código, valem os limites do Free.
+                            Fica neste aparelho e libera o Pro.
                         </span>
                     </div>
                     )}
                     {FREE_BETA && (
                         <span className="field-hint">
-                            No beta está tudo liberado: não precisa de código de acesso, cartão nem cadastro.
+                            Tudo liberado no beta: sem código, cartão ou cadastro.
                         </span>
                     )}
                     <ShareAppCard teamCode={teamCode} onFeedback={onFeedback} />
                     {FEEDBACK_URL && (
                         <a className="btn btn-outline btn-sm btn-full" href={FEEDBACK_URL}
                             target="_blank" rel="noopener noreferrer">
-                            Dar minha opinião sobre o RotaBoa
+                            Dar opinião
                         </a>
                     )}
                     <span className="field-hint">
-                        Suas rotas e ajustes ficam neste aparelho. Baixe uma cópia ou apague tudo quando quiser.
+                        Tudo fica neste aparelho.
                     </span>
                     <div className="field-grid-2">
                         <Button variant="outline" size="sm" fullWidth onClick={onExportLocalData}>
-                            <Database size={14} /> Baixar cópia dos meus dados
+                            <Database size={14} /> Baixar meus dados
                         </Button>
                         {!confirmErase ? (
                             <Button variant="danger-soft" size="sm" fullWidth onClick={() => setConfirmErase(true)}>
-                                <Trash2 size={14} /> Apagar todos os meus dados
+                                <Trash2 size={14} /> Apagar meus dados
                             </Button>
                         ) : (
                             <Button variant="danger" size="sm" fullWidth onClick={onEraseLocalData}>
@@ -352,8 +347,7 @@ const SettingsPanel = ({
                     </div>
                     {confirmErase && (
                         <span className="field-error">
-                            Isso apaga a rota, o histórico, os ajustes e os pontos salvos deste aparelho, sem volta. Toque em
-                            &quot;Apagar tudo agora&quot; para confirmar.
+                            Apaga rota, histórico, ajustes e pontos salvos. Sem volta.
                         </span>
                     )}
                     <Button
@@ -362,7 +356,7 @@ const SettingsPanel = ({
                         fullWidth
                         onClick={onBackToOptimizer}
                     >
-                        Voltar para a tela inicial
+                        Voltar ao início
                     </Button>
                 </section>
 

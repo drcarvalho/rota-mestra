@@ -9,7 +9,7 @@ const GeocodeIssuesCard = ({
     edits = {},
     onChangeEdit,
     onApply,
-    applyLabel = 'Salvar e montar a rota de novo',
+    applyLabel = 'Corrigir e montar a rota',
     isSubmitting = false,
     onRemoveIssue,
     onDismiss,
@@ -22,8 +22,10 @@ const GeocodeIssuesCard = ({
             <div className="geocode-issues-head">
                 <p className="field-label">Não achei estes endereços ({issues.length})</p>
                 <p className="field-hint">
-                    Confira a rua e o número e escreva bairro e cidade por extenso,
-                    sem abreviar. Se não resolver, toque em <strong>Usar só o CEP</strong>.
+                    Escreva rua, número, bairro e cidade por extenso.
+                    {issues.some((issue) => issue.zipCode) && (
+                        <> Ou toque em <strong>Usar só o CEP</strong>.</>
+                    )}
                 </p>
             </div>
             <div className="geocode-issues-list">
@@ -54,7 +56,7 @@ const GeocodeIssuesCard = ({
                                         disabled={isSubmitting}
                                         onClick={() => onRemoveIssue(issue.id)}
                                     >
-                                        Remover da rota
+                                        Remover
                                     </button>
                                 )}
                             </div>
@@ -82,7 +84,7 @@ const GeocodeIssuesCard = ({
             </div>
             {onExportDiagnosticExcel && (
                 <Button variant="outline" size="sm" fullWidth onClick={onExportDiagnosticExcel} disabled={isSubmitting}>
-                    Baixar planilha com os endereços que faltaram (.xlsx)
+                    Baixar endereços que faltaram (.xlsx)
                 </Button>
             )}
         </div>

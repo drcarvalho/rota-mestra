@@ -26,10 +26,10 @@ const ShareAppCard = ({ teamCode = '', compact = false, onFeedback }) => {
         const result = await shareText({ text, url });
         if (result === 'copied') {
             setCopied(true);
-            onFeedback?.('Convite copiado. Cole onde quiser enviar.', 'success');
+            onFeedback?.('Convite copiado.', 'success');
             setTimeout(() => setCopied(false), 2500);
         } else if (result === 'failed') {
-            onFeedback?.('Não consegui compartilhar agora. Tente pelo WhatsApp ou copie o link da barra do navegador.', 'error');
+            onFeedback?.('Não consegui compartilhar. Tente pelo WhatsApp ou copie o link.', 'error');
         }
     };
 
@@ -37,7 +37,7 @@ const ShareAppCard = ({ teamCode = '', compact = false, onFeedback }) => {
         return (
             <div className="share-invite-row">
                 <span className="share-invite-copy">
-                    Conhece outro entregador? <strong>Convide para o beta gratuito.</strong>
+                    <strong>Conhece outro entregador?</strong>
                 </span>
                 <div className="share-invite-actions">
                     <button type="button" className="chip-btn chip-btn-share" onClick={handleShare} aria-label="Compartilhar convite do RotaBoa">
@@ -61,16 +61,16 @@ const ShareAppCard = ({ teamCode = '', compact = false, onFeedback }) => {
 
     return (
         <div className="share-app-card">
-            <p className="share-app-title">Chame outro entregador para o beta gratuito</p>
-            <p className="field-hint">
-                {teamCode.trim()
-                    ? 'A mensagem leva o código da sua equipe para vocês usarem os mesmos pontos dos endereços no mapa.'
-                    : 'Envie pelo WhatsApp ou Telegram, ou copie o link. Quem recebe entra grátis no beta, sem cartão.'}
-            </p>
+            <p className="share-app-title">Convide outro entregador</p>
+            {teamCode.trim() && (
+                <p className="field-hint">
+                    O convite leva o código da equipe: mesmos pontos no mapa.
+                </p>
+            )}
             <div className="field-grid-2">
                 <Button variant="primary" size="sm" fullWidth onClick={handleShare}>
                     {copied ? <Check size={14} /> : <Share2 size={14} />}
-                    {copied ? 'Convite copiado' : 'Compartilhar convite'}
+                    {copied ? 'Convite copiado' : 'Compartilhar'}
                 </Button>
                 <a
                     className="btn btn-outline btn-sm btn-full"
@@ -100,10 +100,10 @@ const ShareAppCard = ({ teamCode = '', compact = false, onFeedback }) => {
                         try {
                             await navigator.clipboard.writeText(url);
                             setCopied(true);
-                            onFeedback?.('Link do convite copiado.', 'success');
+                            onFeedback?.('Link copiado.', 'success');
                             setTimeout(() => setCopied(false), 2500);
                         } catch {
-                            onFeedback?.('Não consegui copiar o link. Copie o endereço da barra do navegador.', 'error');
+                            onFeedback?.('Não consegui copiar. Copie o link da barra do navegador.', 'error');
                         }
                     }}
                 >

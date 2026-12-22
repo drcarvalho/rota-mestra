@@ -18,7 +18,7 @@ const FileUploader = forwardRef(({ onUpload, onValidationError }, ref) => {
         if (ACCEPTED_EXTENSIONS.has(ext)) {
             onUpload(file);
         } else {
-            onValidationError?.('Esse arquivo não serve: envie a planilha em CSV ou XLSX. PDF e foto não funcionam. Se for um .xls antigo, abra no Excel e salve como .xlsx.');
+            onValidationError?.('Arquivo não aceito: envie CSV ou XLSX. PDF e foto não funcionam; .xls antigo, salve como .xlsx no Excel.');
         }
     };
 
@@ -70,10 +70,6 @@ const FileUploader = forwardRef(({ onUpload, onValidationError }, ref) => {
             <p className="upload-title">
                 {isDragActive ? 'Solte a planilha aqui' : 'Enviar planilha de entregas'}
             </p>
-            <p className="upload-subtitle">
-                Toque para escolher a planilha do dia: Shopee, Mercado Livre, CSV ou Excel.
-            </p>
-
             <span className="upload-cta">
                 Escolher planilha <ArrowRight size={16} aria-hidden="true" />
             </span>

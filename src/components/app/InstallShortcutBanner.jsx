@@ -14,10 +14,10 @@ const InstallShortcutBanner = ({
     if (isAppInstalled || isDismissed) return null;
 
     const hintText = canNativeInstall
-        ? 'Abra o RotaBoa com 1 toque, direto da tela inicial.'
+        ? null
         : isIos
-            ? 'No Safari, toque em Compartilhar e depois em “Adicionar à Tela de Início”.'
-            : 'Abra o menu do navegador (⋮) e toque em “Adicionar à tela inicial”.';
+            ? 'Safari: Compartilhar → “Adicionar à Tela de Início”.'
+            : 'Menu do navegador (⋮) → “Adicionar à tela inicial”.';
 
     return (
         <div className="install-shortcut-card no-print" role="region" aria-label="Instalar o RotaBoa na tela inicial">
@@ -27,11 +27,11 @@ const InstallShortcutBanner = ({
                 </div>
                 <div className="install-shortcut-copy">
                     <p className="install-shortcut-title">Deixe o RotaBoa na tela inicial</p>
-                    <p className="install-shortcut-text">{hintText}</p>
+                    {hintText && <p className="install-shortcut-text">{hintText}</p>}
                 </div>
                 {canNativeInstall ? (
                     <Button variant="primary" size="sm" onClick={onInstall}>
-                        <Download size={14} /> Instalar app
+                        <Download size={14} /> Instalar
                     </Button>
                 ) : (
                     <Button

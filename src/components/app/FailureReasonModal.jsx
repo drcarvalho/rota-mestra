@@ -23,11 +23,9 @@ const FailureReasonBody = ({ target, onConfirm, onPostpone }) => {
             {target?.address && (
                 <p className="sheet-modal-subtitle">{target.address}</p>
             )}
-            <p className="field-hint">Toque em um motivo para marcar como não entregue.</p>
-
             {onPostpone && (
                 <Button type="button" variant="outline" size="sm" fullWidth onClick={onPostpone}>
-                    <SkipForward size={14} /> Pular e tentar mais tarde
+                    <SkipForward size={14} /> Tentar mais tarde
                 </Button>
             )}
 
@@ -51,16 +49,16 @@ const FailureReasonBody = ({ target, onConfirm, onPostpone }) => {
                     className="field-control"
                     value={customReason}
                     onChange={(e) => setCustomReason(e.target.value)}
-                    placeholder="Outro motivo (opcional)"
+                    placeholder="Outro motivo"
                     aria-label="Outro motivo"
                     maxLength={120}
                 />
                 <div className="field-grid-2">
                     <Button type="button" variant="outline" size="sm" fullWidth onClick={() => handleQuickPick('')}>
-                        Marcar sem motivo
+                        Sem motivo
                     </Button>
                     <Button type="submit" variant="danger" size="sm" fullWidth>
-                        Marcar não entregue
+                        Não entregue
                     </Button>
                 </div>
             </form>
@@ -73,8 +71,8 @@ const FailureReasonModal = ({ target, onConfirm, onPostpone, onCancel }) => {
         <Modal
             isOpen={Boolean(target)}
             onClose={onCancel}
-            title="Não consegui entregar porque..."
-            ariaLabel="Não consegui entregar porque"
+            title="Por que não entregou?"
+            ariaLabel="Por que não entregou"
         >
             {target && (
                 <FailureReasonBody

@@ -79,7 +79,7 @@ const PackageFinderBody = ({
                 timerId = setTimeout(scanFrame, 300);
             } catch {
                 if (!cancelled) {
-                    setCameraError('Não foi possível abrir a câmera. Confira a permissão da câmera ou busque pelo código.');
+                    setCameraError('Câmera não abriu. Confira a permissão ou busque pelo código.');
                     releaseStream();
                     setCameraActive(false);
                 }
@@ -132,11 +132,11 @@ const PackageFinderBody = ({
                     <Search size={14} className="route-search-icon" aria-hidden="true" />
                     <input
                         type="text"
-                        aria-label="Buscar pacote pelos 4 últimos dígitos, código de rastreio ou rua"
+                        aria-label="Buscar pacote por dígitos, código ou rua"
                         className="field-control route-search-input"
                         value={query}
                         onChange={(e) => setQuery(e.target.value)}
-                        placeholder="4 últimos dígitos, código de rastreio ou rua"
+                        placeholder="4 últimos dígitos, código ou rua"
                     />
                 </div>
                 {canScanCamera && (
@@ -162,7 +162,7 @@ const PackageFinderBody = ({
             {cameraActive && (
                 <div className="finder-camera-box">
                     <video ref={videoRef} playsInline muted className="finder-camera-video" />
-                    <p className="clean-muted">Aponte a câmera para o código do pacote.</p>
+                    <p className="clean-muted">Aponte para o código.</p>
                 </div>
             )}
 
@@ -170,8 +170,8 @@ const PackageFinderBody = ({
                 {results.length === 0 ? (
                     <p className="clean-muted route-empty-filter">
                         {query.trim()
-                            ? `Nenhum pacote encontrado para “${query.trim()}”. Confira os dígitos ou tente buscar pela rua.`
-                            : 'Nenhum pacote pendente nesta rota. Todos já foram marcados.'}
+                            ? `Nada para “${query.trim()}”. Confira os dígitos ou busque pela rua.`
+                            : 'Nenhum pacote pendente.'}
                     </p>
                 ) : (
                     results.map(({ item, idx }) => {
@@ -188,7 +188,7 @@ const PackageFinderBody = ({
                                     <span className="finder-stop-tag tabular-nums">
                                         {stopInfo ? `Parada ${stopInfo.stopOrder}` : `Entrega ${idx}`}
                                     </span>
-                                    <StatusBadge tone={statusTone} label={statusLabel} />
+                                    {st !== 'pending' && <StatusBadge tone={statusTone} label={statusLabel} />}
                                 </div>
 
                                 {item.trackingCode && (
@@ -214,7 +214,7 @@ const PackageFinderBody = ({
                                                 onClose();
                                             }}
                                         >
-                                            <Play size={13} aria-hidden="true" /> Fazer esta agora
+                                            <Play size={13} aria-hidden="true" /> Fazer agora
                                         </Button>
                                     )}
                                     {st === 'pending' && onMarkDone && (
@@ -224,7 +224,7 @@ const PackageFinderBody = ({
                                             fullWidth
                                             onClick={() => onMarkDone(idx)}
                                         >
-                                            <Check size={13} aria-hidden="true" /> Marcar entregue
+                                            <Check size={13} aria-hidden="true" /> Entreguei
                                         </Button>
                                     )}
                                 </div>

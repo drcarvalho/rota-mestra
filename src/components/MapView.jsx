@@ -298,7 +298,7 @@ const renderPackageCard = (pkg, pkgIdx, stopStatuses, keyPrefix = '') => {
             {pkg.zipCode && <p className="map-popup-meta tabular-nums">CEP {pkg.zipCode}</p>}
             {pkg.observation && <p className="map-popup-meta">Referência: {pkg.observation}</p>}
             {pkg.geocodeMeta?.approximate && (
-                <p className="map-popup-approx">Ponto aproximado no mapa — arraste o ponto para o lugar certo</p>
+                <p className="map-popup-approx">Ponto aproximado — arraste para o lugar certo</p>
             )}
             <p className="map-popup-meta">Situação: {pkgLabel}</p>
         </div>
@@ -615,7 +615,7 @@ const MapView = ({
                                         <p className="map-popup-addr">{item.displayAddress || item.address}</p>
                                         {item.zipCode && <p className="map-popup-meta tabular-nums">CEP {item.zipCode}</p>}
                                         {item.geocodeMeta?.approximate && (
-                                            <p className="map-popup-approx">Ponto aproximado no mapa — arraste o ponto para o lugar certo</p>
+                                            <p className="map-popup-approx">Ponto aproximado — arraste para o lugar certo</p>
                                         )}
                                         {idx > 0 && (
                                             <StopPopupActions
@@ -709,8 +709,8 @@ const MapView = ({
                         <MapPin size={18} />
                     </span>
                     <div>
-                        <p className="map-overlay-empty-title">O mapa da sua rota aparece aqui</p>
-                        <p className="map-overlay-empty-sub">Envie sua planilha ou adicione endereços para ver as paradas no mapa.</p>
+                        <p className="map-overlay-empty-title">Sua rota aparece aqui</p>
+                        <p className="map-overlay-empty-sub">Envie a planilha para ver as paradas.</p>
                     </div>
                 </div>
             )}

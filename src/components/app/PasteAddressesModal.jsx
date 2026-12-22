@@ -16,15 +16,6 @@ const PasteAddressesForm = ({ onApplyAddresses, onClose }) => {
 
     return (
         <>
-            <p className="sheet-modal-subtitle">
-                Cole um endereço por linha — pode vir do WhatsApp, das suas notas ou de uma planilha.
-                {parsedItems.length > 0 && (
-                    <strong className="tabular-nums">
-                        {' '}· {parsedItems.length} {parsedItems.length === 1 ? 'endereço reconhecido' : 'endereços reconhecidos'}
-                    </strong>
-                )}
-            </p>
-
             <form onSubmit={handleSubmit} className="panel-stack">
                 <label className="field-label" htmlFor="paste-addresses">Endereços, um por linha</label>
                 <textarea
@@ -39,10 +30,10 @@ const PasteAddressesForm = ({ onApplyAddresses, onClose }) => {
 
                 <div className="field-grid-2">
                     <Button type="button" variant="outline" size="sm" fullWidth onClick={onClose}>
-                        Cancelar e voltar
+                        Cancelar
                     </Button>
                     <Button type="submit" variant="primary" size="sm" fullWidth disabled={parsedItems.length === 0}>
-                        <Zap size={14} /> {parsedItems.length > 0 ? `Montar a rota com estes ${parsedItems.length} ${parsedItems.length === 1 ? 'endereço' : 'endereços'}` : 'Montar a rota com estes endereços'}
+                        <Zap size={14} /> {parsedItems.length > 0 ? `Montar a rota · ${parsedItems.length}` : 'Montar a rota'}
                     </Button>
                 </div>
             </form>
@@ -55,7 +46,7 @@ const PasteAddressesModal = ({ isOpen, onApplyAddresses, onClose }) => {
         <Modal
             isOpen={isOpen}
             onClose={onClose}
-            title="Colar endereços e montar a rota"
+            title="Colar endereços"
             ariaLabel="Colar lista de endereços para montar a rota"
             size="lg"
         >

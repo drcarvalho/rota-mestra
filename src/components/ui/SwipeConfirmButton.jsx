@@ -6,7 +6,7 @@ const THUMB_SIZE = 44;
 const TRACK_PADDING = 4;
 
 const SwipeConfirmButton = ({
-    label = 'Deslize para confirmar a entrega',
+    label = 'Deslize para entregar',
     confirmedLabel = 'Confirmando…',
     onConfirm,
     disabled = false,

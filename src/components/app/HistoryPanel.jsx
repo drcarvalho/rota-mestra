@@ -74,13 +74,13 @@ const HistoryPanel = ({ routeHistory, onClear, onDeleteEntry, onLoad, onFeedback
                 deliveryProofs: entry.deliveryProofs || {},
                 filename: 'rotaboa-historico.xlsx'
             });
-            onFeedback?.(`Planilha do histórico baixada com ${count} ${count === 1 ? 'registro' : 'registros'}.`, 'success');
+            onFeedback?.(`Planilha baixada: ${count} ${count === 1 ? 'registro' : 'registros'}.`, 'success');
         } catch {
             const kmlPoints = downloadKml(entry);
             if (kmlPoints > 0) {
-                onFeedback?.(`Não consegui gerar Excel; baixei em KML (${kmlPoints} pontos).`, 'info');
+                onFeedback?.(`Excel falhou; baixei KML (${kmlPoints} pontos).`, 'info');
             } else {
-                onFeedback?.('Não consegui baixar essa rota do histórico.', 'error');
+                onFeedback?.('Não consegui baixar essa rota.', 'error');
             }
         }
     };
@@ -103,10 +103,9 @@ const HistoryPanel = ({ routeHistory, onClear, onDeleteEntry, onLoad, onFeedback
         <Card className="animate-fade-in">
             <SectionHeader
                 title="Histórico"
-                subtitle="Suas rotas ficam salvas neste aparelho."
                 actions={routeHistory.length > 0 ? (
                     <Button variant="ghost" size="sm" className="btn-text-danger" onClick={handleClearAll}>
-                        <Trash2 size={14} aria-hidden="true" /> Apagar todo o histórico
+                        <Trash2 size={14} aria-hidden="true" /> Apagar histórico
                     </Button>
                 ) : null}
             />
@@ -117,7 +116,7 @@ const HistoryPanel = ({ routeHistory, onClear, onDeleteEntry, onLoad, onFeedback
                     <input
                         type="text"
                         aria-label="Buscar no histórico por data, cidade ou rua"
-                        placeholder="Buscar por data, cidade ou rua"
+                        placeholder="Buscar data, cidade ou rua"
                         value={searchQuery}
                         onChange={(e) => setSearchQuery(e.target.value)}
                         className="field-control route-search-input"
@@ -128,13 +127,12 @@ const HistoryPanel = ({ routeHistory, onClear, onDeleteEntry, onLoad, onFeedback
             {routeHistory.length === 0 ? (
                 <EmptyState
                     icon={<Clock size={22} />}
-                    title="Nenhuma rota por aqui ainda"
-                    description="Quando você montar a primeira rota, ela fica salva aqui para continuar de onde parou."
+                    title="Nenhuma rota ainda"
+                    description="Sua primeira rota fica salva aqui."
                 />
             ) : filteredHistory.length === 0 ? (
                 <p className="clean-muted route-empty-filter">
-                        Nenhuma rota encontrada para “{searchQuery.trim()}”.
-                        Confira a palavra ou apague a busca para ver todas as rotas.
+                        Nada para “{searchQuery.trim()}”. Confira ou apague a busca.
                     </p>
             ) : (
                 <div className="history-list">
@@ -172,7 +170,7 @@ const HistoryPanel = ({ routeHistory, onClear, onDeleteEntry, onLoad, onFeedback
                                     className="history-delete-btn"
                                     onClick={() => void handleExportEntry(entry)}
                                     aria-label={`Baixar planilha de ${entry.title}`}
-                                    title="Baixar planilha desta rota"
+                                    title="Baixar planilha"
                                 >
                                     <Download size={14} aria-hidden="true" />
                                 </button>
@@ -182,7 +180,7 @@ const HistoryPanel = ({ routeHistory, onClear, onDeleteEntry, onLoad, onFeedback
                                         className="history-delete-btn"
                                         onClick={() => onDeleteEntry(entry.id)}
                                         aria-label={`Apagar ${entry.title} do histórico`}
-                                        title="Apagar esta rota do histórico"
+                                        title="Apagar do histórico"
                                     >
                                         <X size={14} aria-hidden="true" />
                                     </button>

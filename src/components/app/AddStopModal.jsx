@@ -13,7 +13,7 @@ const AddStopForm = ({ isSubmitting, onAddStop, onClose }) => {
         e.preventDefault();
         const trimmed = address.trim();
         if (trimmed.length < 4) {
-            setErrorMsg('Escreva o endereço com rua e número, ou o CEP.');
+            setErrorMsg('Escreva rua e número, ou o CEP.');
             return;
         }
         setErrorMsg('');
@@ -23,7 +23,7 @@ const AddStopForm = ({ isSubmitting, onAddStop, onClose }) => {
             trackingCode: trackingCode.trim()
         });
         if (ok === false) {
-            setErrorMsg('Não achei esse endereço. Confira o número e acrescente bairro, cidade ou CEP.');
+            setErrorMsg('Não achei esse endereço. Some bairro, cidade ou CEP.');
         }
     };
 
@@ -76,7 +76,7 @@ const AddStopForm = ({ isSubmitting, onAddStop, onClose }) => {
                     Cancelar
                 </Button>
                 <Button type="submit" variant="primary" size="sm" fullWidth disabled={isSubmitting}>
-                    <Plus size={14} /> {isSubmitting ? 'Buscando endereço...' : 'Adicionar parada'}
+                    <Plus size={14} /> {isSubmitting ? 'Buscando...' : 'Adicionar parada'}
                 </Button>
             </div>
         </form>

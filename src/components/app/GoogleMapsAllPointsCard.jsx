@@ -64,26 +64,26 @@ const GoogleMapsAllPointsCard = ({
             setCopied(true);
             onFeedback?.(
                 blocks.length === 1
-                    ? 'Link do Google Maps copiado.'
-                    : `${blocks.length} links do Google Maps copiados, na ordem da rota.`,
+                    ? 'Link copiado.'
+                    : `${blocks.length} links copiados, na ordem.`,
                 'success'
             );
         } catch {
-            onFeedback?.('Não consegui copiar os links. Toque numa parte para abrir direto.', 'error');
+            onFeedback?.('Não copiou. Toque numa parte para abrir.', 'error');
         }
     };
 
     const downloadKml = () => {
         const { content, pointCount, skipped: noCoords } = buildRouteKml(items, { deliveryCountMode });
         if (pointCount === 0) {
-            onFeedback?.('Nenhuma parada tem ponto no mapa ainda para baixar.', 'info');
+            onFeedback?.('Nenhuma parada com ponto no mapa.', 'info');
             return;
         }
         downloadTextFile(content, 'rotaboa-rota.kml', 'application/vnd.google-earth.kml+xml;charset=utf-8');
         onFeedback?.(
             noCoords > 0
-                ? `Arquivo baixado com ${pluralize(pointCount, 'ponto')}. ${pluralize(noCoords, 'parada')} sem ponto no mapa ficou de fora. Abra no Google My Maps para ver tudo de uma vez.`
-                : `Arquivo baixado com todos os ${pluralize(pointCount, 'ponto')}. Abra no Google My Maps para ver tudo de uma vez.`,
+                ? `Baixado com ${pluralize(pointCount, 'ponto')}; ${pluralize(noCoords, 'parada')} sem ponto ficou fora.`
+                : `Baixado com ${pluralize(pointCount, 'ponto')}.`,
             'success'
         );
     };
@@ -91,11 +91,11 @@ const GoogleMapsAllPointsCard = ({
     const downloadGpx = () => {
         const { content, pointCount } = buildRouteGpx(items, { deliveryCountMode });
         if (pointCount === 0) {
-            onFeedback?.('Nenhuma parada tem ponto no mapa ainda para baixar.', 'info');
+            onFeedback?.('Nenhuma parada com ponto no mapa.', 'info');
             return;
         }
         downloadTextFile(content, 'rotaboa-rota.gpx', 'application/gpx+xml;charset=utf-8');
-        onFeedback?.(`Arquivo GPX baixado com ${pluralize(pointCount, 'ponto')}, na ordem da rota.`, 'success');
+        onFeedback?.(`GPX baixado com ${pluralize(pointCount, 'ponto')}.`, 'success');
     };
 
     return (
@@ -110,27 +110,27 @@ const GoogleMapsAllPointsCard = ({
                     onClick={() => { setOnlyPending((prev) => !prev); setCopied(false); setOpenedBlocks(new Set()); }}
                     aria-pressed={onlyPending}
                 >
-                    {onlyPending ? 'Mostrar todas as paradas' : 'Mostrar só as que faltam'}
+                    {onlyPending ? 'Mostrar todas' : 'Só as que faltam'}
                 </button>
             </div>
 
             {blocks.length === 0 ? (
                 <p className="clean-muted">
                     {onlyPending
-                        ? 'Nenhuma entrega faltando para abrir no Google Maps. Toque em “Mostrar todas as paradas” para rever a rota inteira.'
-                        : 'Nenhuma parada com endereço para abrir no Google Maps.'}
+                        ? 'Nada faltando. Toque em “Mostrar todas” para rever.'
+                        : 'Nenhuma parada com endereço.'}
                 </p>
             ) : (
                 <>
                     <p className="clean-muted">
                         {blocks.length === 1
-                            ? `${pluralize(totalStops, 'parada')} ${totalStops === 1 ? 'cabe' : 'cabem'} num link só. Toque para abrir a rota inteira no Google Maps.`
-                            : `O Google Maps aceita no máximo 10 paradas por link, então suas ${pluralize(totalStops, 'parada')} abrem em ${blocks.length} partes, na ordem. Abra uma parte, entregue, depois abra a próxima.`}
-                        {skipped > 0 && ` ${pluralize(skipped, 'parada')} sem endereço ficou de fora.`}
+                            ? `${pluralize(totalStops, 'parada')} num link só.`
+                            : `Máx. 10 paradas por link: abra uma parte, entregue, abra a próxima.`}
+                        {skipped > 0 && ` ${pluralize(skipped, 'parada')} sem endereço fora.`}
                     </p>
                     {hasOversizedUrl && (
                         <p className="field-hint">
-                            Um endereço ficou grande demais para o limite de link do Google Maps. Se o link não abrir direito, baixe o arquivo KML abaixo.
+                            Endereço longo demais para o link. Se não abrir, baixe o KML abaixo.
                         </p>
                     )}
                     <div className="maps-blocks-grid">
@@ -145,27 +145,30 @@ const GoogleMapsAllPointsCard = ({
                                     size="sm"
                                     className="maps-block-btn tabular-nums"
                                     onClick={() => openBlock(block)}
+                                    aria-label={blocks.length === 1
+                                        ? `Abrir ${pluralize(block.stopCount, 'parada')} no Google Maps${isOpened ? ' (aberta)' : ''}`
+                                        : `Parte ${block.index}: paradas ${block.fromOrder} a ${block.toOrder} no Google Maps${isOpened ? ' (aberta)' : ''}`}
                                 >
                                     {isOpened
                                         ? <Check size={12} aria-hidden="true" />
                                         : <ExternalLink size={12} aria-hidden="true" />}
                                     {blocks.length === 1
-                                        ? `Abrir ${pluralize(block.stopCount, 'parada')} no Google Maps`
-                                        : `Parte ${block.index}: paradas ${block.fromOrder} a ${block.toOrder}${isOpened ? ' (aberta)' : ''}`}
+                                        ? `Abrir rota · ${pluralize(block.stopCount, 'parada')}`
+                                        : `Parte ${block.index} · ${block.fromOrder}–${block.toOrder}`}
                                 </Button>
                             );
                         })}
                     </div>
                     <div className="field-grid-2">
-                        <Button variant="outline" size="sm" fullWidth onClick={copyLinks}>
-                            <Copy size={14} aria-hidden="true" /> {copied ? 'Links copiados' : 'Copiar os links'}
+                        <Button variant="outline" size="sm" fullWidth onClick={copyLinks} aria-label="Copiar os links do Google Maps">
+                            <Copy size={14} aria-hidden="true" /> {copied ? 'Links copiados' : 'Copiar links'}
                         </Button>
-                        <Button variant="outline" size="sm" fullWidth onClick={downloadKml}>
-                            <Download size={14} aria-hidden="true" /> Baixar todos os pontos (KML)
+                        <Button variant="outline" size="sm" fullWidth onClick={downloadKml} aria-label="Baixar todos os pontos (KML)">
+                            <Download size={14} aria-hidden="true" /> Baixar KML
                         </Button>
                     </div>
                     <p className="clean-muted">
-                        Quer ver todos os pontos de uma vez? Baixe o arquivo KML e importe no
+                        Ver tudo de uma vez: baixe o KML e importe no
                         {' '}
                         <a
                             href="https://www.google.com/maps/d/"
@@ -176,8 +179,7 @@ const GoogleMapsAllPointsCard = ({
                             Google My Maps
                         </a>
                         {' '}
-                        (no navegador). Ele leva só a ordem e o endereço de cada parada,
-                        sem telefone de cliente.
+                        (sem telefone de cliente).
                         {' '}
                         <button type="button" className="text-link-btn" onClick={downloadGpx}>
                             Baixar em GPX

@@ -137,7 +137,7 @@ const ActiveStopCardBody = ({
                         </span>
                     )}
                     {currentItem.geocodeMeta?.approximate && (
-                        <span className="meta-chip meta-chip-warning" title="Confira o endereço: o ponto pode não estar no lugar exato">Ponto aproximado no mapa</span>
+                        <span className="meta-chip meta-chip-warning" title="Confira o endereço: o ponto pode não estar no lugar exato">Ponto aproximado</span>
                     )}
                 </div>
             )}
@@ -156,7 +156,7 @@ const ActiveStopCardBody = ({
                 <div className="stop-packages-box">
                     <div className="stop-packages-head">
                         <span className="field-label tabular-nums">
-                            {currentStopItems.length} pacotes nesta parada · {pendingInCurrentStop} {pendingInCurrentStop === 1 ? 'pendente' : 'pendentes'}
+                            {currentStopItems.length} pacotes · {pendingInCurrentStop} {pendingInCurrentStop === 1 ? 'pendente' : 'pendentes'}
                         </span>
                         {pendingInCurrentStop > 1 && onMarkStopDone && (
                             <button
@@ -164,7 +164,7 @@ const ActiveStopCardBody = ({
                                 className="chip-btn"
                                 onClick={() => onMarkStopDone(currentStopInfo.itemIds)}
                             >
-                                Marcar todos entregues
+                                Todos entregues
                             </button>
                         )}
                     </div>
@@ -178,9 +178,6 @@ const ActiveStopCardBody = ({
             )}
 
             <div className="active-stop-actions">
-                <p className="delivery-step-hint">
-                    <span>1º</span> Abra a navegação → <span>2º</span> Marque como foi a entrega
-                </p>
                 <Button variant="primary" size="lg" fullWidth onClick={onOpenNavigation}>
                     <Navigation size={17} /> {primaryNavLabel}
                 </Button>
@@ -189,7 +186,7 @@ const ActiveStopCardBody = ({
                     <>
                         <SwipeConfirmButton
                             key={`swipe-${currentItem.id}`}
-                            label="Deslize para marcar entregue"
+                            label="Deslize: entreguei"
                             confirmedLabel="Entregue!"
                             onConfirm={completeCurrentDelivery}
                         />
@@ -226,7 +223,7 @@ const ActiveStopCardBody = ({
                                 onClick={handleInteractiveDone}
                             >
                                 <Check size={19} strokeWidth={2.7} />
-                                {isConfirmingDone ? 'Entregue!' : 'Marcar entregue'}
+                                {isConfirmingDone ? 'Entregue!' : 'Entreguei'}
                             </Button>
                             <Button
                                 variant="danger-soft"
@@ -235,7 +232,7 @@ const ActiveStopCardBody = ({
                                 className="outcome-btn-fail"
                                 onClick={() => onRequestFail(currentIdx)}
                             >
-                                <X size={18} strokeWidth={2.4} aria-hidden="true" /> Não consegui entregar
+                                <X size={18} strokeWidth={2.4} aria-hidden="true" /> Não entreguei
                             </Button>
                         </div>
                         <div className="delivery-footer-row delivery-footer-row-end">
@@ -268,7 +265,7 @@ const ActiveStopCardBody = ({
                         <div className="delivery-more-grid">
                             {onOpenAllPoints && (
                                 <Button variant="outline" size="sm" fullWidth onClick={onOpenAllPoints}>
-                                    <Navigation size={14} /> Todos os pontos no Google Maps
+                                    <Navigation size={14} /> Todos no Google Maps
                                 </Button>
                             )}
                             {onOpenAlternativeNav && (
@@ -302,7 +299,7 @@ const ActiveStopCardBody = ({
                                     disabled={isLocatingGps}
                                     onClick={() => onSnapStopToGps(isMultiPackageStop ? currentStopInfo.itemIds : [currentItem.id])}
                                 >
-                                    <Crosshair size={14} aria-hidden="true" /> {isLocatingGps ? 'Buscando sua localização...' : 'Ajustar o ponto pelo meu GPS'}
+                                    <Crosshair size={14} aria-hidden="true" /> {isLocatingGps ? 'Buscando GPS...' : 'Ajustar pelo meu GPS'}
                                 </Button>
                             )}
                         </div>
@@ -354,16 +351,16 @@ const ActiveDeliveryCard = (props) => {
                     <div className="field-grid-2">
                         {onShareDaySummary && (
                             <Button variant="success-soft" size="sm" fullWidth onClick={onShareDaySummary}>
-                                <Share2 size={14} aria-hidden="true" /> Compartilhar resumo no WhatsApp
+                                <Share2 size={14} aria-hidden="true" /> Resumo no WhatsApp
                             </Button>
                         )}
                         <Button variant="outline" size="sm" fullWidth onClick={onExportExcel}>
-                            <Download size={14} aria-hidden="true" /> Baixar planilha Excel
+                            <Download size={14} aria-hidden="true" /> Baixar planilha
                         </Button>
                     </div>
                     {canUndo && onUndo && (
                         <Button variant="outline" size="sm" fullWidth onClick={onUndo}>
-                            <RotateCcw size={14} /> Desfazer última ação
+                            <RotateCcw size={14} /> Desfazer
                         </Button>
                     )}
                 </div>

@@ -10,9 +10,9 @@ const MAPPER_FIELDS = [
     { key: 'state', label: 'Estado (UF)' },
     { key: 'zip', label: 'CEP' },
     { key: 'trackingCode', label: 'Código da entrega' },
-    { key: 'name', label: 'Nome de quem recebe' },
+    { key: 'name', label: 'Quem recebe' },
     { key: 'phone', label: 'Telefone / WhatsApp' },
-    { key: 'observation', label: 'Referência ou observação' },
+    { key: 'observation', label: 'Referência' },
     { key: 'lat', label: 'Latitude' },
     { key: 'lon', label: 'Longitude' }
 ];
@@ -35,8 +35,8 @@ const ColumnMapperForm = ({ inspection, onApply, onCancel }) => {
         <>
             <p className="sheet-modal-subtitle">
                 {inspection.suggestedMapping?.address
-                    ? 'Não tenho certeza se escolhi a coluna certa da sua planilha. Confira qual coluna é o endereço — só ele é obrigatório.'
-                    : 'Não reconheci as colunas da sua planilha. Aponte qual coluna é o endereço — só ele é obrigatório. O resto ajuda a achar cada parada no mapa.'}
+                    ? 'Confira a coluna do endereço — só ele é obrigatório.'
+                    : 'Aponte a coluna do endereço — só ele é obrigatório.'}
             </p>
             {Array.isArray(inspection.warnings) && inspection.warnings.length > 0 && (
                 <p className="field-hint">{inspection.warnings[0]}</p>
@@ -96,16 +96,12 @@ const ColumnMapperForm = ({ inspection, onApply, onCancel }) => {
                     </div>
                 </details>
 
-                {!canConfirm && (
-                    <p className="field-hint">Escolha a coluna do endereço para continuar.</p>
-                )}
-
                 <div className="field-grid-2 mapper-actions">
                     <Button type="button" variant="outline" size="sm" fullWidth onClick={onCancel}>
-                        Cancelar e voltar
+                        Cancelar
                     </Button>
                     <Button type="submit" variant="primary" size="sm" fullWidth disabled={!canConfirm}>
-                        Usar estas colunas e montar a rota
+                        Montar a rota
                     </Button>
                 </div>
             </form>
@@ -119,7 +115,7 @@ const ColumnMapperModal = ({ inspection, onApply, onCancel }) => {
             isOpen={Boolean(inspection)}
             onClose={onCancel}
             title="Qual coluna é o quê?"
-            countLabel={inspection ? `${inspection.totalRows || 0} ${(inspection.totalRows || 0) === 1 ? 'linha' : 'linhas'} na planilha` : null}
+            countLabel={inspection ? `${inspection.totalRows || 0} ${(inspection.totalRows || 0) === 1 ? 'linha' : 'linhas'}` : null}
             ariaLabel="Escolher as colunas da planilha"
             size="lg"
         >
