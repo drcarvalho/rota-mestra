@@ -70,26 +70,27 @@ const MobileMapHud = ({
         if (confirmTimerRef.current) clearTimeout(confirmTimerRef.current);
     }, []);
 
-    // Nova entrega = sheet recolhido de novo (mapa máximo a cada parada).
-    const currentItemId = currentItem?.id ?? null;
-    const [sheetItemId, setSheetItemId] = useState(currentItemId);
-    if (sheetItemId !== currentItemId) {
-        setSheetItemId(currentItemId);
+    // Nova parada = sheet recolhido de novo (mapa máximo a cada parada).
+    const currentStopKey = (deliveryCountMode === 'stops' && currentStopInfo?.stopKey)
+        ? currentStopInfo.stopKey
+        : (currentItem?.id ?? null);
+    const [sheetStopKey, setSheetStopKey] = useState(currentStopKey);
+    if (sheetStopKey !== currentStopKey) {
+        setSheetStopKey(currentStopKey);
         setExpanded(false);
+        setDragging(false);
     }
 
     const setSheetExpanded = useCallback((next) => {
-        setExpanded((prev) => {
-            if (prev && !next) {
-                // Não deixar o foco preso num elemento que vai sumir.
-                const active = typeof document !== 'undefined' ? document.activeElement : null;
-                if (active && detailsRef.current?.contains(active)) {
-                    toggleRef.current?.focus();
-                }
+        if (expanded && !next) {
+            // Não deixar o foco preso num elemento que vai sumir.
+            const active = typeof document !== 'undefined' ? document.activeElement : null;
+            if (active && detailsRef.current?.contains(active)) {
+                toggleRef.current?.focus();
             }
-            return next;
-        });
-    }, []);
+        }
+        setExpanded(next);
+    }, [expanded]);
 
     const clearDragOffset = useCallback(() => {
         sheetRef.current?.style.setProperty('--sheet-drag', '0px');

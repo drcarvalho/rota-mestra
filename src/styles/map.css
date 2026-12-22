@@ -535,13 +535,15 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 0.5rem;
+  gap: 0.45rem;
 }
 
 .hud-head-left {
   display: inline-flex;
   align-items: center;
-  gap: 0.4rem;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.4rem;
+  flex: 1 1 auto;
   min-width: 0;
 }
 
@@ -650,6 +652,7 @@
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
+  flex-shrink: 0;
 }
 
 .hud-recipient {
@@ -795,7 +798,8 @@
     left: 10px;
     right: 10px;
     height: 52px;
-    padding: 0 0.55rem 0 0.7rem;
+    gap: 0.35rem;
+    padding: 0 0.45rem 0 0.55rem;
     border-radius: 16px;
     border: 1px solid rgba(255, 255, 255, 0.14);
     background: color-mix(in srgb, var(--navy-950) 92%, transparent);
@@ -810,17 +814,33 @@
     display: none;
   }
 
+  .app-shell.is-mobile-map .brand {
+    min-width: 0;
+    gap: 0.4rem;
+  }
+
   .app-shell.is-mobile-map .brand-beta-chip {
     display: inline-flex;
     align-items: center;
     min-height: 28px;
-    padding: 0.12rem 0.55rem;
+    padding: 0.1rem 0.45rem;
     border-radius: 999px;
     border: 1px solid rgba(134, 239, 172, 0.45);
     background: rgba(34, 197, 94, 0.18);
     color: #bbf7d0;
-    font-size: 0.7rem;
+    font-size: 0.66rem;
     font-weight: 800;
+    white-space: nowrap;
+  }
+
+  .app-shell.is-mobile-map .topbar-actions {
+    flex-shrink: 0;
+    gap: 0.3rem;
+  }
+
+  .app-shell.is-mobile-map .offline-pill {
+    padding: 0.12rem 0.4rem;
+    font-size: 0.65rem;
     white-space: nowrap;
   }
 
@@ -833,6 +853,12 @@
   .app-shell.is-mobile-map .topbar-btn,
   .app-shell.is-mobile-map .icon-btn {
     border-radius: 12px;
+  }
+
+  .app-shell.is-mobile-map .topbar-btn {
+    padding: 0 0.55rem;
+    font-size: 0.74rem;
+    white-space: nowrap;
   }
 
   /* "Começar nova rota" vira "Nova rota" no mapa (nome acessível inteiro). */
@@ -872,6 +898,8 @@
   .map-mobile-summary-chip {
     display: inline-flex;
     align-items: center;
+    flex: 0 1 auto;
+    min-width: 0;
     min-height: 44px;
     padding: 0.5rem 0.85rem;
     border-radius: 999px;
@@ -881,7 +909,11 @@
     font-size: 0.82rem;
     font-weight: 800;
     letter-spacing: 0.01em;
-    max-width: 52%;
+    max-width: none;
+  }
+
+  .map-mobile-top-actions {
+    flex-shrink: 0;
   }
 
   .map-mobile-top-actions .map-overlay-ctrl-btn {
@@ -893,6 +925,7 @@
     backdrop-filter: blur(8px) saturate(1.1);
     font-size: 0.78rem;
     font-weight: 800;
+    white-space: nowrap;
   }
 
   .map-mobile-top-actions .map-overlay-ctrl-warn {
