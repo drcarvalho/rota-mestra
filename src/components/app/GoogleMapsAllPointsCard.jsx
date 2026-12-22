@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Copy, Download, ExternalLink, MapPin } from 'lucide-react';
+import { Check, Copy, Download, ExternalLink, MapPin } from 'lucide-react';
 import Button from '../ui/Button';
 import {
     buildAllPointsGoogleMapsBlocks,
@@ -31,11 +31,27 @@ const GoogleMapsAllPointsCard = ({
 }) => {
     const [onlyPending, setOnlyPending] = useState(true);
     const [copied, setCopied] = useState(false);
+    const [openedBlocks, setOpenedBlocks] = useState(() => new Set());
 
     const { blocks, totalStops, skipped, hasOversizedUrl } = useMemo(
         () => buildAllPointsGoogleMapsBlocks(items, { onlyPending, stopStatuses, deliveryCountMode }),
         [items, onlyPending, stopStatuses, deliveryCountMode]
     );
+
+    const nextUnopenedIndex = useMemo(() => {
+        const found = blocks.find((block) => !openedBlocks.has(`${onlyPending ? 'p' : 'a'}:${block.fromOrder}-${block.toOrder}`));
+        return found ? found.index : blocks[0]?.index;
+    }, [blocks, openedBlocks, onlyPending]);
+
+    const openBlock = (block) => {
+        const key = `${onlyPending ? 'p' : 'a'}:${block.fromOrder}-${block.toOrder}`;
+        setOpenedBlocks((prev) => {
+            const next = new Set(prev);
+            next.add(key);
+            return next;
+        });
+        window.open(block.url, '_blank', 'noopener,noreferrer');
+    };
 
     if (!Array.isArray(items) || items.length < 2) return null;
 
@@ -91,7 +107,7 @@ const GoogleMapsAllPointsCard = ({
                 <button
                     type="button"
                     className="chip-btn"
-                    onClick={() => { setOnlyPending((prev) => !prev); setCopied(false); }}
+                    onClick={() => { setOnlyPending((prev) => !prev); setCopied(false); setOpenedBlocks(new Set()); }}
                     aria-pressed={onlyPending}
                 >
                     {onlyPending ? 'Mostrar todas as paradas' : 'Mostrar só as que faltam'}
@@ -118,20 +134,27 @@ const GoogleMapsAllPointsCard = ({
                         </p>
                     )}
                     <div className="maps-blocks-grid">
-                        {blocks.map((block) => (
-                            <Button
-                                key={`all-points-${block.index}`}
-                                variant={block.index === 1 ? 'primary' : 'outline'}
-                                size="sm"
-                                className="maps-block-btn tabular-nums"
-                                onClick={() => window.open(block.url, '_blank', 'noopener,noreferrer')}
-                            >
-                                <ExternalLink size={12} aria-hidden="true" />
-                                {blocks.length === 1
-                                    ? `Abrir ${pluralize(block.stopCount, 'parada')} no Google Maps`
-                                    : `Parte ${block.index}: paradas ${block.fromOrder} a ${block.toOrder}`}
-                            </Button>
-                        ))}
+                        {blocks.map((block) => {
+                            const key = `${onlyPending ? 'p' : 'a'}:${block.fromOrder}-${block.toOrder}`;
+                            const isOpened = openedBlocks.has(key);
+                            const isSuggested = block.index === nextUnopenedIndex && !isOpened;
+                            return (
+                                <Button
+                                    key={`all-points-${block.index}`}
+                                    variant={isSuggested ? 'primary' : 'outline'}
+                                    size="sm"
+                                    className="maps-block-btn tabular-nums"
+                                    onClick={() => openBlock(block)}
+                                >
+                                    {isOpened
+                                        ? <Check size={12} aria-hidden="true" />
+                                        : <ExternalLink size={12} aria-hidden="true" />}
+                                    {blocks.length === 1
+                                        ? `Abrir ${pluralize(block.stopCount, 'parada')} no Google Maps`
+                                        : `Parte ${block.index}: paradas ${block.fromOrder} a ${block.toOrder}${isOpened ? ' (aberta)' : ''}`}
+                                </Button>
+                            );
+                        })}
                     </div>
                     <div className="field-grid-2">
                         <Button variant="outline" size="sm" fullWidth onClick={copyLinks}>
@@ -142,8 +165,18 @@ const GoogleMapsAllPointsCard = ({
                         </Button>
                     </div>
                     <p className="clean-muted">
-                        Quer ver todos os pontos de uma vez? Baixe o arquivo KML e abra no
-                        Google My Maps. Ele leva só a ordem e o endereço de cada parada,
+                        Quer ver todos os pontos de uma vez? Baixe o arquivo KML e importe no
+                        {' '}
+                        <a
+                            href="https://www.google.com/maps/d/"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-link-btn"
+                        >
+                            Google My Maps
+                        </a>
+                        {' '}
+                        (no navegador). Ele leva só a ordem e o endereço de cada parada,
                         sem telefone de cliente.
                         {' '}
                         <button type="button" className="text-link-btn" onClick={downloadGpx}>

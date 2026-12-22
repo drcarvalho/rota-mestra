@@ -126,6 +126,14 @@ e aplicar as sugestões. Beta gratuito e linguagem de entregador mantidos.
    `test-roundtrip-summary.cjs` (resumo WhatsApp, `.xlsx` Shopee/ML em
    `parseFileWithInspection`, `exportEnrichedExcel` e `recalculateRoutePath`).
    `npm audit` zerado (0 vulnerabilidades) e audit do CI agora bloqueante.
+5. **Mapa após importar + atalhos Google Maps / KML:** ao montar a rota, o
+   mapa abre mostrando **toda a rota (`fitBounds`)** em vez de dar zoom 17
+   direto na parada 1 (o zoom automático só entra após a 1ª entrega
+   resolvida). No celular, abre sempre no mapa com barra superior compacta
+   trazendo resumo, **Maps / KML** e **Corrigir N**; no desktop, os mesmos
+   atalhos ficam na legenda. No `GoogleMapsAllPointsCard`, partes já abertas
+   ficam marcadas com `✓`, a próxima parte vira o botão principal e há link
+   direto para o Google My Maps no navegador.
 
 ## Pendências que dependem de decisão ou infra externa
 

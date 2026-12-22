@@ -1321,6 +1321,17 @@ function App() {
                 deliveryCountMode={deliveryCountMode}
                 isVisible={!(isMobile && mobileView === 'panel')}
                 isDarkMode={isDarkMode}
+                unresolvedCount={geocodeIssues.length}
+                onOpenAllPoints={status === 'ready' ? () => {
+                  setActiveTab('optimizer');
+                  setReadyView('export');
+                  setMobileView('panel');
+                } : undefined}
+                onOpenIssuesFix={geocodeIssues.length > 0 ? () => {
+                  setActiveTab('optimizer');
+                  setShowIssuesFix(true);
+                  setMobileView('panel');
+                } : undefined}
                 onUpdateCoords={handleUpdateStopCoords}
                 onNavigateStop={openNavigationForItem}
                 onMakeStopNext={handleMakeStopNext}

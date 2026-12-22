@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { MapContainer, TileLayer, Marker, Popup, Polyline, Circle, useMap } from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { Check, Crosshair, LocateFixed, MapPin, Maximize2, Navigation, Play, X } from 'lucide-react';
+import { Check, Crosshair, ExternalLink, LocateFixed, MapPin, Maximize2, Navigation, Play, X } from 'lucide-react';
 import { buildStopGroups } from '../utils/stopGrouping';
 import { hasValidCoords } from '../utils/navigation';
 
@@ -173,8 +173,8 @@ function MapViewportController({
             lastBoundsKeyRef.current = boundsKey;
             try {
                 map.fitBounds(bounds, {
-                    paddingTopLeft: [42, 48],
-                    paddingBottomRight: [42, hasBottomOverlay ? 215 : 42]
+                    paddingTopLeft: [42, hasBottomOverlay ? 64 : 48],
+                    paddingBottomRight: [42, hasBottomOverlay ? 225 : 48]
                 });
             } catch (err) {
                 console.warn('Map fitBounds error:', err);
@@ -321,6 +321,9 @@ const MapView = ({
     deliveryCountMode = 'packages',
     isVisible = true,
     isDarkMode = false,
+    unresolvedCount = 0,
+    onOpenAllPoints,
+    onOpenIssuesFix,
     onUpdateCoords,
     onNavigateStop,
     onMakeStopNext,
@@ -353,12 +356,19 @@ const MapView = ({
 
     const currentFocusId = isRouteActive && hasValidCoords(focusStop) ? String(focusStop.id) : null;
     const hasFocusTarget = Boolean(currentFocusId);
+    // Mostra a rota INTEIRA ao terminar de importar (melhor visão geral para
+    // conferir os pinos e o traçado). Só dá zoom 17 na parada atual depois que
+    // o entregador começar a concluir/falhar entregas ou tocar em "Entrega atual".
+    const hasResolvedDelivery = useMemo(
+        () => items.some((item, idx) => idx > 0 && ['done', 'failed'].includes(stopStatuses[String(item.id)])),
+        [items, stopStatuses]
+    );
     const hasDriverLocation = Boolean(
         driverLocation && Number.isFinite(driverLocation.lat) && Number.isFinite(driverLocation.lon)
     );
     const followMode = manualModeState.forFocusId === currentFocusId && manualModeState.mode !== 'auto'
         ? manualModeState.mode
-        : (hasFocusTarget ? 'delivery' : 'route');
+        : (hasFocusTarget && hasResolvedDelivery ? 'delivery' : 'route');
     const followDelivery = followMode === 'delivery';
 
     const handleUserDrag = useCallback(() => {
@@ -717,6 +727,51 @@ const MapView = ({
                         <span className="map-legend-item"><i className="legend-dot legend-dot-next" /> Próxima</span>
                         <span className="map-legend-item"><i className="legend-dot legend-dot-pending" /> Pendente</span>
                         <span className="map-legend-item"><i className="legend-dot legend-dot-fail" /> Não entregue</span>
+                    </div>
+                    {(onOpenAllPoints || (unresolvedCount > 0 && onOpenIssuesFix)) && (
+                        <div className="map-legend-actions">
+                            {onOpenAllPoints && (
+                                <button type="button" className="map-legend-action-btn" onClick={onOpenAllPoints}>
+                                    <ExternalLink size={12} aria-hidden="true" /> Google Maps / KML
+                                </button>
+                            )}
+                            {unresolvedCount > 0 && onOpenIssuesFix && (
+                                <button type="button" className="map-legend-action-btn map-legend-action-warn" onClick={onOpenIssuesFix}>
+                                    Corrigir {unresolvedCount}
+                                </button>
+                            )}
+                        </div>
+                    )}
+                </div>
+            )}
+
+            {isRouteActive && coords.length > 0 && (routeSummary || onOpenAllPoints || unresolvedCount > 0) && (
+                <div className="map-mobile-top-bar" aria-label="Resumo rápido da rota no mapa">
+                    {routeSummary && (
+                        <span className="map-overlay-card map-mobile-summary-chip tabular-nums">
+                            {routeSummary}
+                        </span>
+                    )}
+                    <div className="map-mobile-top-actions">
+                        {unresolvedCount > 0 && onOpenIssuesFix && (
+                            <button
+                                type="button"
+                                className="map-overlay-card map-overlay-ctrl-btn map-overlay-ctrl-warn"
+                                onClick={onOpenIssuesFix}
+                            >
+                                Corrigir {unresolvedCount}
+                            </button>
+                        )}
+                        {onOpenAllPoints && (
+                            <button
+                                type="button"
+                                className="map-overlay-card map-overlay-ctrl-btn"
+                                onClick={onOpenAllPoints}
+                            >
+                                <ExternalLink size={13} aria-hidden="true" />
+                                <span>Maps / KML</span>
+                            </button>
+                        )}
                     </div>
                 </div>
             )}

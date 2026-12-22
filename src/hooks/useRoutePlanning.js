@@ -580,9 +580,10 @@ export const useRoutePlanning = ({
             setShowRouteOptions(false);
             setStatus('ready');
             if (isMobile) {
-                // Rota pronta abre direto no mapa; com endereço para
-                // corrigir, fica no painel onde o aviso está visível.
-                setMobileView(unresolvedItems.length > 0 ? 'panel' : 'map');
+                // Rota pronta abre SEMPRE no mapa (visão inteira da rota).
+                // Se houver endereços não encontrados, o botão "Corrigir N"
+                // no topo do mapa leva direto ao card de correção.
+                setMobileView('map');
             }
             const now = new Date();
             const autoHistoryEntry = {
