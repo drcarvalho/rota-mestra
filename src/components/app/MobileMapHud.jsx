@@ -113,10 +113,8 @@ const MobileMapHud = ({
     const navLabelShort = navApp === 'waze' ? 'Waze' : 'Maps';
 
     const toggleCompactMode = () => {
-        setCompactMode((wasCompact) => {
-            if (!wasCompact) setExtraForStopKey(null);
-            return !wasCompact;
-        });
+        if (!compactMode) setExtraForStopKey(null);
+        setCompactMode((wasCompact) => !wasCompact);
     };
 
     return (
