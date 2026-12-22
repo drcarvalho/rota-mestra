@@ -593,3 +593,148 @@ verbo+resultado; badge só quando muda a decisão; beta dito uma vez.
 ## Validação
 
 `npm run check` verde: lint limpo, 13/13 suítes e build de produção ok.
+
+---
+
+# Rodada v6 — Tela Mapa no celular (bottom sheet, mapa máximo)
+
+Pedido do Daniel: redesenhar a tela Mapa no celular (~390px) no estilo
+Circuit/Waze/Google Maps — máximo de mapa visível, uma mão na rua, alvos
+≥44px, temas claro/escuro com contraste AA, identidade laranja-rota, textos
+enxutos no glossário do entregador e beta gratuito. Sem push/commit; a v5
+(textos) foi preservada e esta rodada entra por cima dela.
+
+## Wireframe (390px)
+
+Recolhido (estado padrão a cada parada):
+
+```
+┌─────────────────────────────────────┐
+│ [🚚] RotaBoa [Beta grátis] [Nova rota][☾]│  topbar flutuante
+│ (12,4 km · 95 min · fim 14:30) [Maps/KML]│  resumo em pílula
+│                              (◎)    │  Onde estou (48px)
+│        mapa / pinos / trajeto (⌖)   │  Entrega atual
+│                              (⛶)    │  Rota toda
+│ ╭─────────────────────────────────╮ │
+│ │            ─────                │ │  alça de arrastar
+│ │ PARADA 3 [código⧉] [Desfazer][⌃]│ │
+│ │ Rua das Flores, 120             │ │
+│ │ Referência: portaria azul       │ │
+│ │ [Navegar·Maps][Entreguei][Não…] │ │  ações do polegar (54px)
+│ ╰─────────────────────────────────╯ │
+│        ( [Rota] [Mapa●] )           │  abas em pílula flutuante
+└─────────────────────────────────────┘
+```
+
+Expandido (arrastar para cima, tocar na alça ou no chevron):
+
+```
+│ ╭─────────────────────────────────╮ │
+│ │            ─────                │ │
+│ │ PARADA 3 [código⧉] [Desfazer][⌄]│ │
+│ │ Rua das Flores, 120             │ │
+│ │ Centro · Bauru                  │ │
+│ │ Referência: portaria azul,      │ │  referência inteira
+│ │   deixar com o porteiro         │ │
+│ │ Para: Maria S.                  │ │
+│ │ A seguir: Parada 4 · Av. …      │ │
+│ │ [pacotes da parada, se houver]  │ │  área rolável (máx. 40dvh)
+│ │ [Achar pacote] [Deixar p/ depois]│ │
+│ │ [Ajustar pelo meu GPS] [WhatsApp]│ │
+│ │ [Navegar·Maps][Entreguei][Não…] │ │  ações fixas embaixo
+│ ╰─────────────────────────────────╯ │
+│        ( [Rota] [Mapa●] )           │
+```
+
+Rota inteira (logo após importar/montar): o mapa enquadra todos os pinos e o
+trajeto com respiro para topbar/resumo (topo) e sheet recolhido + abas
+(embaixo); o sheet já nasce recolhido. Ao concluir/falhar a primeira entrega
+— ou tocar em "Entrega atual" (⌖) — o mapa passa a seguir a próxima parada
+com zoom 17 deslocado para cima do sheet. "Rota toda" (⛶) volta à visão
+geral a qualquer momento; arrastar o mapa pausa o acompanhamento até o
+próximo toque num controle ou a próxima entrega resolvida. (Transição já
+existia no `MapView`; a v6 ajustou os respiros para o novo chrome e
+documentou o comportamento.)
+
+## Visível recolhido × só expandido
+
+- **Recolhido:** parada/entrega atual, código copiável, posição no veículo,
+  contagem de pacotes da parada, Desfazer (quando há o que desfazer),
+  endereço (até 2 linhas), referência em 1 linha e
+  Navegar/Entreguei/Não entreguei (ou deslize, se o modo de confirmação for
+  "deslize"). No topo: resumo do que falta (km · min · fim), Corrigir N
+  (quando há endereço para corrigir) e Maps/KML.
+- **Expandido:** bairro/cidade, referência inteira, destinatário, "a seguir",
+  lista de pacotes da parada com marcar/falhar por pacote, Achar pacote,
+  Todos entregues (N), Deixar para depois, Deixar para o fim, Ajustar pelo
+  meu GPS, Falar no WhatsApp e Não entreguei (N) da parada inteira.
+- **Nada foi removido:** todas as ações anteriores continuam acessíveis; o
+  botão "Mais opções" (⋯) e o modo compacto antigo foram **fundidos** no
+  próprio sheet — expandir é o "mais opções", recolher é o compacto.
+
+## Gestos e uma mão
+
+- Arrastar alça/cabeçalho/endereço para cima/baixo com snap (Pointer Events,
+  sem biblioteca nova): passou de ~48px ou soltou com velocidade, troca de
+  estado; senão volta. Toque na alça/endereço ou no chevron alterna;
+  chevron tem `aria-expanded`/`aria-controls`, aceita ↑/↓ do teclado e
+  recebe o foco de volta se o sheet recolher com foco nos detalhes.
+- Durante o arrasto só a CSS var `--sheet-drag` muda via ref +
+  `transform`: o Leaflet não re-renderiza e os pinos não piscam.
+- Ações principais ficam sempre no mesmo lugar (embaixo do sheet), com
+  54px de altura; controles do mapa são círculos de 48px à direita;
+  resumo/Corrigir/Maps-KML e abas têm ≥44px. Clique duplo nas ações
+  principais é barrado (janela de 700ms) e o "Entreguei" mantém a
+  confirmação visual+vibração curta.
+- Nova entrega = sheet recolhido de novo. Toast com Desfazer sobe para
+  baixo do resumo no mapa, para não cobrir as ações do polegar.
+- `prefers-reduced-motion`: sem transição do sheet/detalhes (snap direto).
+- Safe-area: topbar, sheet, abas e atribuição respeitam
+  `env(safe-area-inset-*)`.
+
+## CSS, temas e contraste
+
+- Chrome flutuante translúcido leve (`color-mix` 92–96% da superfície +
+  `blur(8–12px) saturate`), raios 14–20px (pílulas 999px), sombras dos
+  tokens existentes, poucos degraus de tipo (endereço 1,18rem/800,
+  resumo 0,82rem/800 tabular, ações 0,88rem/800) e números tabulares.
+- AA calculado (script WCAG): claro — texto/superfície 17,49:1,
+  secundário 10,27:1, muted 7,63:1, branco/laranja-rota 5,18:1,
+  branco/verde 5,02:1, não-entregue 7,60:1, aviso/Corrigir 6,84:1,
+  selo Beta grátis/topbar 14,19:1. Escuro — texto 15,75:1, muted 9,23:1,
+  texto escuro/laranja claro 6,92:1, laranja/superfície 7,44:1,
+  verde 11,99:1, vermelho 8,87:1, amarelo 11,68:1, selo beta 15,24:1.
+  Como o chrome é ≥92% opaco, o mapa atrás não derruba esses valores.
+- Pinos maiores sob sol (pendente 28–30px, próxima 36px com pulso; número
+  branco sobre verde 5,02:1, laranja próxima 5,02:1, laranja pendente
+  5,18:1, vermelho 4,83:1), trajeto 5px laranja com contorno 9px
+  (branco no claro, carvão no escuro) e GPS azul mantido (convenção
+  Google Maps/Waze). Zoom +/- do Leaflet some no celular (pinça substitui;
+  alvo de 30px ocupava mapa) e a atribuição sobe para cima das abas.
+- Topbar vira flutuante só na aba Mapa com rota pronta (`.is-mobile-map`);
+  a faixa do beta some da frente do mapa e o selo "Beta grátis" na topbar
+  assume — beta dito uma vez, sem ocupar uma faixa inteira. "Começar nova
+  rota" encurta para "Nova rota" só visualmente (nome acessível inteiro).
+- Desktop sem regressão: sheet, pílulas e círculos só existem ≤1024px /
+  `isMobile`; no desktop ficam legenda, controles com rótulo e layout
+  dividido como antes (só pinos/trajeto um pouco mais legíveis).
+
+## Removido / fundido
+
+- Removidos da tela Mapa mobile: faixa do beta (virou selo), topbar fixa de
+  largura total (virou flutuante), resumo longo truncado (virou pílula do
+  que falta: km · min · fim), rótulos dos controles do mapa (viraram
+  círculos com `aria-label`/`title`/`aria-pressed`), zoom +/- do Leaflet e
+  a barra de abas de largura total (virou pílula segmentada Rota|Mapa).
+- Fundidos: modo compacto + cartão inteiro + gaveta "Mais opções" →
+  bottom sheet recolhido/expandido. Nenhuma ação foi apagada.
+
+## Validação
+
+Ver números exatos no relatório da rodada: `npm run check` (lint + todas as
+suítes + build). E2E mobile novo em `tests/e2e/smoke.spec.mjs` (390px:
+sheet recolhido com ações do polegar, expandir mostra Achar pacote) —
+Playwright não está instalado neste ambiente, então ele não rodou aqui.
+Conferência no celular: abrir a rota de exemplo, arrastar o sheet,
+expandir/recolher, conferir sol/tema escuro e a transição rota inteira →
+próxima entrega após marcar a primeira.

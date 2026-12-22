@@ -728,10 +728,15 @@ function App() {
     return parts.join(' · ');
   }, [optimizedKm, optimizedMin, totalWithServiceMin, etaClock, savedKm, savedPct, estimatedFuelCost]);
 
-  const mobileRouteSummary = useMemo(() => {
+  // Resumo curto da pílula sobre o mapa no celular: só o que falta.
+  const routeSummaryShort = useMemo(() => {
     if (optimizedKm === null || optimizedMin === null) return '';
-    return `${optimizedKm.toFixed(1).replace('.', ',')} km · ${totalWithServiceMin} min`;
-  }, [optimizedKm, optimizedMin, totalWithServiceMin]);
+    const km = remainingKm ?? optimizedKm;
+    const min = remainingMin ?? totalWithServiceMin;
+    const parts = [`${km.toFixed(1).replace('.', ',')} km`, `${min} min`];
+    if (etaClock) parts.push(`fim ${etaClock}`);
+    return parts.join(' · ');
+  }, [optimizedKm, optimizedMin, remainingKm, remainingMin, totalWithServiceMin, etaClock]);
 
   const currentStopProgress = useMemo(() => {
     if (!currentStopInfo?.itemIds) return null;
@@ -808,10 +813,8 @@ function App() {
     setMobileView('map');
   }, []);
 
-  const hideBetaBanner = betaBannerDismissed || (isMobile && status === 'ready' && mobileView === 'map');
-
   return (
-    <div className={`app-shell ${FREE_BETA && !hideBetaBanner ? 'has-beta-strip' : ''}`}>
+    <div className={`app-shell ${FREE_BETA && !betaBannerDismissed ? 'has-beta-strip' : ''} ${isMobile && mobileView === 'map' && status === 'ready' ? 'is-mobile-map' : ''}`}>
       <AppHeader
         status={status}
         isProcessing={isProcessing}
@@ -822,7 +825,7 @@ function App() {
         isMobile={isMobile}
         hasItems={items.length > 0}
         isDarkMode={isDarkMode}
-        betaBannerDismissed={hideBetaBanner}
+        betaBannerDismissed={betaBannerDismissed}
         onResetWorkspace={resetWorkspace}
         onToggleTheme={toggleTheme}
         onOpenPlans={() => setShowPlans(true)}
@@ -1309,7 +1312,7 @@ function App() {
                 items={items}
                 routeGeometry={routeInfo?.geometry}
                 routeSummary={routeSummaryLine}
-                mobileRouteSummary={mobileRouteSummary}
+                routeSummaryShort={routeSummaryShort}
                 stopStatuses={stopStatuses}
                 nextStopIndex={currentIdx}
                 focusStop={currentItem}
@@ -1376,11 +1379,6 @@ function App() {
                 onSnapStopToGps={handleSnapStopToCurrentGps}
                 onCopyText={handleCopyText}
                 onOpenPackageFinder={() => setShowPackageFinder(true)}
-                onOpenAllPoints={() => {
-                  setActiveTab('optimizer');
-                  setReadyView('export');
-                  setMobileView('panel');
-                }}
                 onShareDaySummary={shareDaySummary}
               />
             </Suspense>
@@ -1393,6 +1391,7 @@ function App() {
           <button
             type="button"
             className={`mobile-nav-btn ${mobileView === 'panel' ? 'mobile-nav-btn-active' : ''}`}
+            aria-current={mobileView === 'panel' ? 'page' : undefined}
             onClick={() => switchToTab('optimizer')}
           >
             <LayoutGrid size={18} />
@@ -1405,6 +1404,7 @@ function App() {
                 'mobile-nav-btn',
                 mobileView === 'map' ? 'mobile-nav-btn-active' : '',
               ].filter(Boolean).join(' ')}
+              aria-current={mobileView === 'map' ? 'page' : undefined}
               onClick={openMapFromGuide}
             >
               <span className="mobile-nav-icon-wrap">

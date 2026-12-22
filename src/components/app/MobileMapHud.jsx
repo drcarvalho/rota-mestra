@@ -1,7 +1,7 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
-    Check, ChevronDown, ChevronUp, Crosshair, ExternalLink, MessageCircle,
-    MoreHorizontal, Navigation, Package, RotateCcw, Search, Share2, SkipForward, X
+    Check, ChevronDown, ChevronUp, Crosshair, MessageCircle,
+    Navigation, Package, RotateCcw, Search, Share2, SkipForward, X
 } from 'lucide-react';
 import Button from '../ui/Button';
 import SwipeConfirmButton from '../ui/SwipeConfirmButton';
@@ -9,6 +9,22 @@ import TrackingCodeChip from './TrackingCodeChip';
 import StopPackagesPreview from './StopPackagesPreview';
 import { buildWhatsAppDeliveryUrl, formatStopAddressParts } from '../../utils/navigation';
 
+/**
+ * Bottom sheet da tela Mapa no celular (v6, estilo Circuit/Waze).
+ *
+ * Dois estados com snap:
+ * - recolhido (peek): parada atual, endereço, referência (1 linha) e as três
+ *   ações do polegar — Navegar / Entreguei / Não entreguei. Mapa máximo.
+ * - expandido: bairro/cidade, destinatário, referência inteira, "a seguir",
+ *   pacotes da parada e ações secundárias (achar pacote, adiar, WhatsApp,
+ *   ajustar pino pelo GPS...). As ações principais ficam fixas embaixo,
+ *   sempre no mesmo lugar do polegar.
+ *
+ * Gesto: arrastar a alça/cabeçalho/endereço para cima ou para baixo (Pointer
+ * Events, sem biblioteca nova); toque na alça ou no chevron alterna. Durante
+ * o arrasto só uma CSS var (--sheet-drag) muda via ref — o mapa Leaflet não
+ * re-renderiza. Ao trocar de entrega o sheet volta recolhido.
+ */
 const MobileMapHud = ({
     currentItem,
     currentIdx,
@@ -37,24 +53,118 @@ const MobileMapHud = ({
     onSnapStopToGps,
     onCopyText,
     onOpenPackageFinder,
-    onOpenAllPoints,
     onShareDaySummary,
     onResetWorkspace
 }) => {
-    const [extraForStopKey, setExtraForStopKey] = useState(null);
-    // Começa enxuto (2 linhas) para deixar a maior parte do mapa livre no celular.
-    const [compactMode, setCompactMode] = useState(true);
+    const [expanded, setExpanded] = useState(false);
+    const [dragging, setDragging] = useState(false);
     const [confirmingId, setConfirmingId] = useState(null);
     const confirmTimerRef = useRef(null);
+    const sheetRef = useRef(null);
+    const detailsRef = useRef(null);
+    const toggleRef = useRef(null);
+    const dragRef = useRef(null);
+    const actionGuardRef = useRef(0);
 
     useEffect(() => () => {
         if (confirmTimerRef.current) clearTimeout(confirmTimerRef.current);
     }, []);
 
+    // Nova entrega = sheet recolhido de novo (mapa máximo a cada parada).
+    const currentItemId = currentItem?.id ?? null;
+    const [sheetItemId, setSheetItemId] = useState(currentItemId);
+    if (sheetItemId !== currentItemId) {
+        setSheetItemId(currentItemId);
+        setExpanded(false);
+    }
+
+    const setSheetExpanded = useCallback((next) => {
+        setExpanded((prev) => {
+            if (prev && !next) {
+                // Não deixar o foco preso num elemento que vai sumir.
+                const active = typeof document !== 'undefined' ? document.activeElement : null;
+                if (active && detailsRef.current?.contains(active)) {
+                    toggleRef.current?.focus();
+                }
+            }
+            return next;
+        });
+    }, []);
+
+    const clearDragOffset = useCallback(() => {
+        sheetRef.current?.style.setProperty('--sheet-drag', '0px');
+    }, []);
+
+    const handlePointerDown = (event) => {
+        if (event.button !== undefined && event.button !== 0) return;
+        if (event.target.closest('button, a')) return;
+        dragRef.current = {
+            pointerId: event.pointerId,
+            startY: event.clientY,
+            lastY: event.clientY,
+            lastT: event.timeStamp,
+            velocity: 0,
+            moved: false,
+            wasExpanded: expanded
+        };
+        try {
+            event.currentTarget.setPointerCapture(event.pointerId);
+        } catch {
+            // noop
+        }
+    };
+
+    const handlePointerMove = (event) => {
+        const drag = dragRef.current;
+        if (!drag || drag.pointerId !== event.pointerId) return;
+        const dy = event.clientY - drag.startY;
+        const dt = Math.max(1, event.timeStamp - drag.lastT);
+        drag.velocity = (event.clientY - drag.lastY) / dt;
+        drag.lastY = event.clientY;
+        drag.lastT = event.timeStamp;
+        if (Math.abs(dy) > 6) {
+            drag.moved = true;
+            if (!dragging) setDragging(true);
+        }
+        if (!drag.moved) return;
+        const clamped = drag.wasExpanded
+            ? Math.max(-32, Math.min(180, dy))
+            : Math.max(-180, Math.min(32, dy));
+        sheetRef.current?.style.setProperty('--sheet-drag', `${clamped}px`);
+    };
+
+    const finishDrag = (event, cancelled = false) => {
+        const drag = dragRef.current;
+        if (!drag || drag.pointerId !== event.pointerId) return;
+        dragRef.current = null;
+        setDragging(false);
+        clearDragOffset();
+        if (cancelled) return;
+        const dy = event.clientY - drag.startY;
+        if (!drag.moved) {
+            // Toque na alça/cabeçalho/endereço alterna o sheet.
+            setSheetExpanded(!drag.wasExpanded);
+            return;
+        }
+        const flingUp = drag.velocity < -0.45;
+        const flingDown = drag.velocity > 0.45;
+        if (dy < -48 || flingUp) setSheetExpanded(true);
+        else if (dy > 56 || flingDown) setSheetExpanded(false);
+        else setSheetExpanded(drag.wasExpanded);
+    };
+
     const isConfirmingDone = confirmingId !== null && confirmingId === currentItem?.id;
 
+    // Evita clique duplo (rua, pressa): uma ação principal por vez.
+    const guardAction = () => {
+        const now = Date.now();
+        if (now - actionGuardRef.current < 700) return false;
+        actionGuardRef.current = now;
+        return true;
+    };
+
     const handleInteractiveDone = () => {
-        if (!currentItem || isConfirmingDone) return;
+        if (!currentItem || isConfirmingDone || !guardAction()) return;
         setConfirmingId(currentItem.id);
         if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
             try {
@@ -70,9 +180,19 @@ const MobileMapHud = ({
         }, 170);
     };
 
+    const handleOpenNavigation = () => {
+        if (!guardAction()) return;
+        onOpenNavigation();
+    };
+
+    const handleRequestFail = () => {
+        if (!guardAction()) return;
+        onRequestFail(currentIdx);
+    };
+
     if (!currentItem) {
         return (
-            <div className="hud-card" role="region" aria-label="Rota concluída">
+            <section className="hud-card hud-sheet hud-sheet-done" role="region" aria-label="Rota concluída">
                 <div className="hud-head">
                     <span className="hud-title">Rota concluída</span>
                     {deliveryStats && (
@@ -91,228 +211,114 @@ const MobileMapHud = ({
                         <RotateCcw size={15} aria-hidden="true" /> Começar nova rota
                     </Button>
                 </div>
-            </div>
+            </section>
         );
     }
 
     const addressParts = formatStopAddressParts(currentItem);
     const isMultiPackageStop = deliveryCountMode === 'stops' && currentStopInfo?.itemIds?.length > 1;
-    const currentStopKey = currentStopInfo?.stopKey || String(currentItem.id);
-    const showExtra = extraForStopKey === currentStopKey;
-    const setShowExtra = (next) => {
-        setExtraForStopKey((prev) => {
-            const isOpen = prev === currentStopKey;
-            const resolved = typeof next === 'function' ? next(isOpen) : Boolean(next);
-            return resolved ? currentStopKey : null;
-        });
-    };
     const pendingInStop = currentStopProgress?.pending ?? 0;
     const whatsappUrl = buildWhatsAppDeliveryUrl(currentItem);
-    const hasExtraActions = canSkipCurrent || isMultiPackageStop || Boolean(whatsappUrl) || Boolean(onSnapStopToGps) || Boolean(onOpenPackageFinder) || Boolean(onOpenAllPoints);
     const navLabel = navApp === 'waze' ? 'Abrir no Waze' : 'Abrir no Google Maps';
-    const navLabelShort = navApp === 'waze' ? 'Waze' : 'Maps';
-
-    const toggleCompactMode = () => {
-        if (!compactMode) setExtraForStopKey(null);
-        setCompactMode((wasCompact) => !wasCompact);
-    };
+    const navLabelShort = navApp === 'waze' ? 'Navegar · Waze' : 'Navegar · Maps';
+    const stopTitle = deliveryCountMode === 'stops' && currentStopInfo
+        ? `Parada ${currentStopInfo.stopOrder}`
+        : `Entrega ${currentIdx}`;
 
     return (
-        <div className={`hud-card ${compactMode ? 'hud-card-compact' : ''}`} role="region" aria-label="Próxima entrega no mapa">
-            <button
-                type="button"
-                className="hud-sheet-handle"
-                onClick={toggleCompactMode}
-                aria-label={compactMode ? 'Expandir detalhes da entrega' : 'Recolher detalhes da entrega'}
-                aria-expanded={!compactMode}
+        <section
+            ref={sheetRef}
+            className={`hud-card hud-sheet ${expanded ? 'hud-sheet-expanded' : 'hud-sheet-peek'} ${dragging ? 'hud-sheet-dragging' : ''}`}
+            role="region"
+            aria-label="Próxima entrega no mapa"
+        >
+            <div
+                className="hud-drag-zone"
+                onPointerDown={handlePointerDown}
+                onPointerMove={handlePointerMove}
+                onPointerUp={(event) => finishDrag(event)}
+                onPointerCancel={(event) => finishDrag(event, true)}
             >
-                <span className="hud-sheet-grip" aria-hidden="true" />
-            </button>
-
-            <div className="hud-head">
-                <div className="hud-head-left">
-                    <span className="hud-title tabular-nums">
-                        {deliveryCountMode === 'stops' && currentStopInfo
-                            ? `Parada ${currentStopInfo.stopOrder}`
-                            : `Entrega ${currentIdx}`}
-                    </span>
-                    {!compactMode && <TrackingCodeChip code={currentItem.trackingCode} onCopy={onCopyText} compact />}
-                    {!compactMode && currentItem.cargoZone && (
-                        <span className="meta-chip meta-chip-info">
-                            <Package size={10} aria-hidden="true" /> {currentItem.cargoZone}
-                        </span>
-                    )}
-                    {compactMode && isMultiPackageStop && (
-                        <span className="hud-meta tabular-nums">
-                            · {currentStopProgress?.done > 0
-                                ? `${currentStopProgress.done}/${currentStopProgress.total} pct`
-                                : `${currentStopInfo.packageCount} pct`}
-                        </span>
-                    )}
-                </div>
-                <div className="hud-head-right">
-                    {canUndo && onUndo && (
-                        <button type="button" className="chip-btn chip-btn-undo" onClick={onUndo} aria-label="Desfazer última marcação">
-                            <RotateCcw size={10} aria-hidden="true" /> Desfazer
+                <span className="hud-grabber" aria-hidden="true" />
+                <div className="hud-head">
+                    <div className="hud-head-left">
+                        <span className="hud-title tabular-nums">{stopTitle}</span>
+                        <TrackingCodeChip code={currentItem.trackingCode} onCopy={onCopyText} compact />
+                        {currentItem.cargoZone && (
+                            <span className="meta-chip meta-chip-info">
+                                <Package size={10} aria-hidden="true" /> {currentItem.cargoZone}
+                            </span>
+                        )}
+                    </div>
+                    <div className="hud-head-right">
+                        {isMultiPackageStop && (
+                            <span className="hud-meta tabular-nums">
+                                {currentStopProgress
+                                    ? `${currentStopProgress.done} de ${currentStopProgress.total} pacotes`
+                                    : `${currentStopInfo.packageCount} ${currentStopInfo.packageCount === 1 ? 'pacote' : 'pacotes'}`}
+                            </span>
+                        )}
+                        {canUndo && onUndo && (
+                            <button type="button" className="chip-btn chip-btn-undo" onClick={onUndo} aria-label="Desfazer última marcação">
+                                <RotateCcw size={12} aria-hidden="true" /> Desfazer
+                            </button>
+                        )}
+                        <button
+                            ref={toggleRef}
+                            type="button"
+                            className="hud-sheet-toggle"
+                            onClick={() => setSheetExpanded(!expanded)}
+                            onKeyDown={(event) => {
+                                if (event.key === 'ArrowUp') {
+                                    event.preventDefault();
+                                    setSheetExpanded(true);
+                                } else if (event.key === 'ArrowDown') {
+                                    event.preventDefault();
+                                    setSheetExpanded(false);
+                                }
+                            }}
+                            aria-expanded={expanded}
+                            aria-controls="hud-sheet-details"
+                            aria-label={expanded ? 'Recolher detalhes da entrega' : 'Expandir detalhes da entrega'}
+                            title={expanded ? 'Recolher' : 'Detalhes'}
+                        >
+                            {expanded
+                                ? <ChevronDown size={20} aria-hidden="true" />
+                                : <ChevronUp size={20} aria-hidden="true" />}
                         </button>
-                    )}
-                    {!compactMode && isMultiPackageStop && (
-                        <span className="hud-meta tabular-nums">
-                            {currentStopProgress
-                                ? `${currentStopProgress.done} de ${currentStopProgress.total} pacotes`
-                                : `${currentStopInfo.packageCount} ${currentStopInfo.packageCount === 1 ? 'pacote' : 'pacotes'}`}
-                        </span>
-                    )}
-                    <button
-                        type="button"
-                        className="hud-toggle-btn"
-                        onClick={toggleCompactMode}
-                        aria-label={compactMode ? 'Mostrar detalhes da entrega' : 'Recolher detalhes da entrega'}
-                        aria-expanded={!compactMode}
-                        title={compactMode ? 'Ver mais' : 'Recolher'}
-                    >
-                        {compactMode ? <ChevronUp size={15} aria-hidden="true" /> : <ChevronDown size={15} aria-hidden="true" />}
-                    </button>
+                    </div>
                 </div>
-            </div>
 
-            <div className="hud-address-wrap">
-                <h2 className="hud-address">{addressParts.primary}</h2>
-                {!compactMode && addressParts.secondary && (
-                    <p className="hud-subaddress">{addressParts.secondary}</p>
+                <div className="hud-address-wrap">
+                    <h2 className="hud-address">{addressParts.primary}</h2>
+                    {expanded && addressParts.secondary && (
+                        <p className="hud-subaddress">{addressParts.secondary}</p>
+                    )}
+                </div>
+
+                {currentItem.observation && (
+                    <p className={`hud-ref ${expanded ? 'hud-ref-full' : ''}`}>
+                        <strong>Referência:</strong> {currentItem.observation}
+                    </p>
                 )}
             </div>
 
-            {!compactMode && currentItem.observation && (
-                <p className="hud-ref">
-                    <strong>Referência:</strong> {currentItem.observation}
-                </p>
-            )}
-
-            {compactMode ? (
-                <div className="hud-compact-actions">
-                    <Button variant="primary" size="sm" className="hud-compact-nav" onClick={onOpenNavigation} aria-label={navLabel}>
-                        <Navigation size={15} aria-hidden="true" /> {navLabelShort}
-                    </Button>
-                    <Button
-                        variant="success"
-                        size="sm"
-                        className={`hud-compact-done ${isConfirmingDone ? 'outcome-btn-confirming' : ''}`}
-                        onClick={handleInteractiveDone}
-                    >
-                        <Check size={16} strokeWidth={2.7} aria-hidden="true" /> {isConfirmingDone ? 'Feito!' : 'Entreguei'}
-                    </Button>
-                    <Button
-                        variant="danger-soft"
-                        size="sm"
-                        className="hud-compact-icon-btn"
-                        onClick={() => onRequestFail(currentIdx)}
-                        aria-label="Não entreguei"
-                        title="Não entreguei"
-                    >
-                        <X size={16} strokeWidth={2.4} aria-hidden="true" />
-                    </Button>
-                    {hasExtraActions && (
-                        <Button
-                            variant="outline"
-                            size="sm"
-                            className="hud-compact-icon-btn"
-                            onClick={() => {
-                                setCompactMode(false);
-                                setShowExtra(true);
-                            }}
-                            aria-label="Mais opções desta entrega"
-                            title="Mais opções"
-                        >
-                            <MoreHorizontal size={16} aria-hidden="true" />
-                        </Button>
+            <div
+                id="hud-sheet-details"
+                ref={detailsRef}
+                className="hud-sheet-details"
+                aria-hidden={!expanded}
+                inert={!expanded}
+            >
+                <div className="hud-sheet-details-inner">
+                    {addressParts.recipient && (
+                        <p className="hud-recipient">Para: {addressParts.recipient}</p>
                     )}
-                </div>
-            ) : confirmMode === 'swipe' ? (
-                <>
-                    <div className="hud-primary-row">
-                        <Button variant="primary" size="sm" className="hud-nav-btn" onClick={onOpenNavigation}>
-                            <Navigation size={15} /> {navLabel}
-                        </Button>
-                        <Button
-                            variant="danger-soft"
-                            size="sm"
-                            onClick={() => onRequestFail(currentIdx)}
-                        >
-                            <X size={15} aria-hidden="true" /> Não entreguei
-                        </Button>
-                        {hasExtraActions && (
-                            <Button
-                                variant={showExtra ? 'primary' : 'outline'}
-                                size="sm"
-                                onClick={() => setShowExtra((v) => !v)}
-                                aria-label="Mais opções desta entrega"
-                                aria-expanded={showExtra}
-                            >
-                                <MoreHorizontal size={15} aria-hidden="true" />
-                            </Button>
-                        )}
-                    </div>
-
-                    <SwipeConfirmButton
-                        key={`hud-swipe-${currentItem.id}`}
-                        compact
-                        label="Deslize: entreguei"
-                        confirmedLabel="Entregue!"
-                        onConfirm={() => onMarkDone(currentIdx)}
-                    />
-                </>
-            ) : (
-                <>
-                    <div className="hud-primary-row">
-                        <Button variant="primary" size="sm" className="hud-nav-btn" onClick={onOpenNavigation}>
-                            <Navigation size={16} /> {navLabel}
-                        </Button>
-                        {hasExtraActions && (
-                            <Button
-                                variant={showExtra ? 'primary' : 'outline'}
-                                size="sm"
-                                onClick={() => setShowExtra((v) => !v)}
-                                aria-label="Mais opções desta entrega"
-                                aria-expanded={showExtra}
-                            >
-                                <MoreHorizontal size={16} aria-hidden="true" />
-                            </Button>
-                        )}
-                    </div>
-
-                    <div className="hud-outcome-row hud-outcome-row-2">
-                        <Button
-                            variant="success"
-                            size="md"
-                            fullWidth
-                            className={`outcome-btn-done ${isConfirmingDone ? 'outcome-btn-confirming' : ''}`}
-                            onClick={handleInteractiveDone}
-                        >
-                            <Check size={18} strokeWidth={2.7} />
-                            {isConfirmingDone ? 'Entregue!' : 'Entreguei'}
-                        </Button>
-                        <Button
-                            variant="danger-soft"
-                            size="md"
-                            fullWidth
-                            className="outcome-btn-fail"
-                            onClick={() => onRequestFail(currentIdx)}
-                        >
-                            <X size={17} strokeWidth={2.4} aria-hidden="true" /> Não entreguei
-                        </Button>
-                    </div>
-                </>
-            )}
-
-            {!compactMode && nextStopPreview && (
-                <p className="next-preview-line">
-                    <span>A seguir:</span> {nextStopPreview}
-                </p>
-            )}
-
-            {!compactMode && showExtra && (
-                <div className="hud-extra-drawer">
+                    {nextStopPreview && (
+                        <p className="next-preview-line">
+                            <span>A seguir:</span> {nextStopPreview}
+                        </p>
+                    )}
                     {isMultiPackageStop && (
                         <StopPackagesPreview
                             items={currentStopItems}
@@ -322,27 +328,12 @@ const MobileMapHud = ({
                             compact
                         />
                     )}
-                    <div className="field-grid-2">
-                        {onOpenAllPoints && (
-                            <button
-                                type="button"
-                                className="btn btn-outline btn-sm btn-full"
-                                onClick={() => {
-                                    setShowExtra(false);
-                                    onOpenAllPoints();
-                                }}
-                            >
-                                <ExternalLink size={14} aria-hidden="true" /> Maps / KML
-                            </button>
-                        )}
+                    <div className="field-grid-2 hud-extra-grid">
                         {onOpenPackageFinder && (
                             <button
                                 type="button"
                                 className="btn btn-outline btn-sm btn-full"
-                                onClick={() => {
-                                    setShowExtra(false);
-                                    onOpenPackageFinder();
-                                }}
+                                onClick={onOpenPackageFinder}
                             >
                                 <Search size={14} aria-hidden="true" /> Achar pacote
                             </button>
@@ -405,8 +396,53 @@ const MobileMapHud = ({
                         )}
                     </div>
                 </div>
+            </div>
+
+            {confirmMode === 'swipe' ? (
+                <>
+                    <div className="hud-primary-row">
+                        <Button variant="primary" size="sm" className="hud-nav-btn" onClick={handleOpenNavigation} aria-label={navLabel}>
+                            <Navigation size={16} aria-hidden="true" /> {navLabelShort}
+                        </Button>
+                        <Button variant="danger-soft" size="sm" className="hud-fail-btn" onClick={handleRequestFail}>
+                            <X size={16} aria-hidden="true" /> Não entreguei
+                        </Button>
+                    </div>
+                    <SwipeConfirmButton
+                        key={`hud-swipe-${currentItem.id}`}
+                        compact
+                        label="Deslize: entreguei"
+                        confirmedLabel="Entregue!"
+                        onConfirm={() => onMarkDone(currentIdx)}
+                    />
+                </>
+            ) : (
+                <div className="hud-outcome-row hud-outcome-row-3">
+                    <Button variant="primary" size="md" fullWidth className="hud-nav-btn" onClick={handleOpenNavigation} aria-label={navLabel}>
+                        <Navigation size={17} aria-hidden="true" /> {navLabelShort}
+                    </Button>
+                    <Button
+                        variant="success"
+                        size="md"
+                        fullWidth
+                        className={`outcome-btn-done ${isConfirmingDone ? 'outcome-btn-confirming' : ''}`}
+                        onClick={handleInteractiveDone}
+                    >
+                        <Check size={18} strokeWidth={2.7} aria-hidden="true" />
+                        {isConfirmingDone ? 'Entregue!' : 'Entreguei'}
+                    </Button>
+                    <Button
+                        variant="danger-soft"
+                        size="md"
+                        fullWidth
+                        className="outcome-btn-fail"
+                        onClick={handleRequestFail}
+                    >
+                        <X size={17} strokeWidth={2.4} aria-hidden="true" /> Não entreguei
+                    </Button>
+                </div>
             )}
-        </div>
+        </section>
     );
 };
 

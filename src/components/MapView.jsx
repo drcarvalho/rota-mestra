@@ -115,7 +115,7 @@ function MapViewportController({
             const targetLatLng = L.latLng(manualFocusStop.coords.lat, manualFocusStop.coords.lon);
             if (hasBottomOverlay) {
                 const projected = map.project(targetLatLng, zoom);
-                const shifted = map.unproject(projected.add([0, 95]), zoom);
+                const shifted = map.unproject(projected.add([0, 140]), zoom);
                 map.flyTo(shifted, zoom, { duration: 0.55 });
             } else {
                 map.flyTo(targetLatLng, zoom, { duration: 0.55 });
@@ -134,7 +134,7 @@ function MapViewportController({
             const targetLatLng = L.latLng(driverLocation.lat, driverLocation.lon);
             if (hasBottomOverlay) {
                 const projected = map.project(targetLatLng, zoom);
-                const shifted = map.unproject(projected.add([0, 95]), zoom);
+                const shifted = map.unproject(projected.add([0, 140]), zoom);
                 map.flyTo(shifted, zoom, { duration: 0.55 });
             } else {
                 map.flyTo(targetLatLng, zoom, { duration: 0.55 });
@@ -156,7 +156,7 @@ function MapViewportController({
                 const targetLatLng = L.latLng(focusStop.coords.lat, focusStop.coords.lon);
                 if (hasBottomOverlay) {
                     const projected = map.project(targetLatLng, zoom);
-                    const shifted = map.unproject(projected.add([0, 105]), zoom);
+                    const shifted = map.unproject(projected.add([0, 150]), zoom);
                     map.flyTo(shifted, zoom, { duration: 0.55 });
                 } else {
                     map.flyTo(targetLatLng, zoom, { duration: 0.55 });
@@ -173,8 +173,8 @@ function MapViewportController({
             lastBoundsKeyRef.current = boundsKey;
             try {
                 map.fitBounds(bounds, {
-                    paddingTopLeft: [32, hasBottomOverlay ? 56 : 48],
-                    paddingBottomRight: [hasBottomOverlay ? 58 : 42, hasBottomOverlay ? 220 : 48]
+                    paddingTopLeft: [32, hasBottomOverlay ? 118 : 48],
+                    paddingBottomRight: [hasBottomOverlay ? 64 : 42, hasBottomOverlay ? 268 : 48]
                 });
             } catch (err) {
                 console.warn('Map fitBounds error:', err);
@@ -309,7 +309,7 @@ const MapView = ({
     items,
     routeGeometry,
     routeSummary = null,
-    mobileRouteSummary = null,
+    routeSummaryShort = '',
     stopStatuses = {},
     nextStopIndex = -1,
     focusStop = null,
@@ -525,7 +525,7 @@ const MapView = ({
                                     icon={createPinIcon({
                                         label: stop.stopOrder,
                                         color: markerColor,
-                                        size: isNext || isFocused ? 34 : 28,
+                                        size: isNext || isFocused ? 36 : 30,
                                         isNext,
                                         isFocused,
                                         isDestination
@@ -593,7 +593,7 @@ const MapView = ({
                                 icon={createPinIcon({
                                     label: idx === 0 ? 'P' : idx,
                                     color: markerColor,
-                                    size: isNext || isFocused ? 34 : 26,
+                                    size: isNext || isFocused ? 36 : 28,
                                     isNext,
                                     isFocused,
                                     isDestination
@@ -642,7 +642,7 @@ const MapView = ({
                         <Polyline
                             positions={polyline}
                             color={isDarkMode ? '#171310' : '#ffffff'}
-                            weight={8}
+                            weight={9}
                             opacity={0.9}
                             lineCap="round"
                             lineJoin="round"
@@ -650,7 +650,7 @@ const MapView = ({
                         <Polyline
                             positions={polyline}
                             color={isDarkMode ? '#fb923c' : '#c2410c'}
-                            weight={4.5}
+                            weight={5}
                             opacity={0.96}
                             lineCap="round"
                             lineJoin="round"
@@ -746,22 +746,37 @@ const MapView = ({
                 </div>
             )}
 
-            {isRouteActive && coords.length > 0 && (mobileRouteSummary || routeSummary || unresolvedCount > 0) && (
+            {isRouteActive && coords.length > 0 && (routeSummary || routeSummaryShort || onOpenAllPoints || unresolvedCount > 0) && (
                 <div className="map-mobile-top-bar" aria-label="Resumo rápido da rota no mapa">
-                    {(mobileRouteSummary || routeSummary) && (
-                        <span className="map-overlay-card map-mobile-summary-chip tabular-nums">
-                            {mobileRouteSummary || routeSummary}
+                    {(routeSummaryShort || routeSummary) && (
+                        <span
+                            className="map-overlay-card map-mobile-summary-chip tabular-nums"
+                            aria-label={`Faltam ${routeSummaryShort || routeSummary}`}
+                        >
+                            {routeSummaryShort || routeSummary}
                         </span>
                     )}
-                    {unresolvedCount > 0 && onOpenIssuesFix && (
-                        <button
-                            type="button"
-                            className="map-overlay-card map-overlay-ctrl-btn map-overlay-ctrl-warn"
-                            onClick={onOpenIssuesFix}
-                        >
-                            Corrigir {unresolvedCount}
-                        </button>
-                    )}
+                    <div className="map-mobile-top-actions">
+                        {unresolvedCount > 0 && onOpenIssuesFix && (
+                            <button
+                                type="button"
+                                className="map-overlay-card map-overlay-ctrl-btn map-overlay-ctrl-warn"
+                                onClick={onOpenIssuesFix}
+                            >
+                                Corrigir {unresolvedCount}
+                            </button>
+                        )}
+                        {onOpenAllPoints && (
+                            <button
+                                type="button"
+                                className="map-overlay-card map-overlay-ctrl-btn"
+                                onClick={onOpenAllPoints}
+                            >
+                                <ExternalLink size={13} aria-hidden="true" />
+                                <span>Maps / KML</span>
+                            </button>
+                        )}
+                    </div>
                 </div>
             )}
 
@@ -777,8 +792,9 @@ const MapView = ({
                             }}
                             title="Mostrar onde eu estou"
                             aria-label="Mostrar onde eu estou"
+                            aria-pressed={followMode === 'driver'}
                         >
-                            <LocateFixed size={16} aria-hidden="true" />
+                            <LocateFixed size={20} aria-hidden="true" />
                             <span className="map-ctrl-label">Onde estou</span>
                         </button>
                     )}
@@ -792,8 +808,9 @@ const MapView = ({
                             }}
                             title="Aproximar da entrega atual"
                             aria-label="Aproximar da entrega atual"
+                            aria-pressed={followDelivery}
                         >
-                            <Crosshair size={16} aria-hidden="true" />
+                            <Crosshair size={20} aria-hidden="true" />
                             <span className="map-ctrl-label">Entrega atual</span>
                         </button>
                     )}
@@ -807,8 +824,9 @@ const MapView = ({
                             }}
                             title="Ver toda a rota no mapa"
                             aria-label="Ver toda a rota no mapa"
+                            aria-pressed={followMode === 'route'}
                         >
-                            {hasFocusTarget ? <Maximize2 size={16} aria-hidden="true" /> : <LocateFixed size={16} aria-hidden="true" />}
+                            {hasFocusTarget ? <Maximize2 size={20} aria-hidden="true" /> : <LocateFixed size={20} aria-hidden="true" />}
                             <span className="map-ctrl-label">{hasFocusTarget ? 'Rota toda' : 'Centralizar'}</span>
                         </button>
                     )}

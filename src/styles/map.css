@@ -268,10 +268,6 @@
 }
 
 @media (max-width: 1024px) {
-  .leaflet-control-zoom {
-    display: none;
-  }
-
   .map-mobile-top-bar {
     position: absolute;
     top: 10px;
@@ -286,62 +282,38 @@
   }
 
   .map-mobile-summary-chip,
-  .map-mobile-top-bar .map-overlay-ctrl-btn {
+  .map-mobile-top-actions button {
     position: static;
     pointer-events: auto;
   }
 
   .map-mobile-summary-chip {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    padding: 0.36rem 0.7rem;
-    border-radius: 999px;
-    font-size: 0.74rem;
+    padding: 0.42rem 0.65rem;
+    font-size: 0.72rem;
     font-weight: 700;
     white-space: nowrap;
-    background: color-mix(in srgb, var(--surface) 92%, transparent);
-    backdrop-filter: blur(8px);
-    -webkit-backdrop-filter: blur(8px);
-    box-shadow: var(--shadow-sm);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 58%;
+    box-shadow: var(--shadow-md);
   }
 
-  .map-mobile-top-bar .map-overlay-ctrl-btn {
+  .map-mobile-top-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    margin-left: auto;
+  }
+
+  .map-mobile-top-actions .map-overlay-ctrl-btn {
     min-height: 36px;
-    padding: 0.35rem 0.7rem;
-    border-radius: 999px;
+    padding: 0.38rem 0.62rem;
     font-size: 0.72rem;
   }
 
-  /* Controles minimalistas só com ícone, empilhados na direita */
   .map-overlay-controls {
-    top: 54px;
+    top: 56px;
     right: 10px;
-    flex-direction: column;
-    align-items: flex-end;
-    gap: 0.42rem;
-  }
-
-  .map-overlay-controls .map-overlay-ctrl-btn {
-    width: 44px;
-    height: 44px;
-    min-width: 44px;
-    min-height: 44px;
-    padding: 0;
-    border-radius: 999px;
-    justify-content: center;
-    background: color-mix(in srgb, var(--surface) 92%, transparent);
-    backdrop-filter: blur(8px);
-    -webkit-backdrop-filter: blur(8px);
-  }
-
-  .map-overlay-controls .map-overlay-ctrl-active {
-    background: var(--primary);
-    color: #ffffff;
-  }
-
-  .map-ctrl-label {
-    display: none;
   }
 }
 
@@ -549,99 +521,14 @@
   bottom: calc(74px + env(safe-area-inset-bottom));
   z-index: 950;
   background: var(--surface);
-  border: 1px solid var(--border-strong);
-  border-radius: 16px;
-  box-shadow: 0 10px 30px rgba(17, 24, 39, 0.14);
-  padding: 0.35rem 0.85rem 0.85rem;
+  border: 1px solid var(--primary-border);
+  border-top: 3.5px solid var(--primary);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-md);
+  padding: 0.9rem;
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
-  max-height: 62dvh;
-  overflow-y: auto;
-}
-
-.hud-card-compact {
-  padding: 0.3rem 0.78rem 0.72rem;
-  gap: 0.36rem;
-}
-
-.hud-sheet-handle {
-  position: relative;
-  width: 100%;
-  min-height: 22px;
-  padding: 4px 0;
-  border: 0;
-  background: transparent;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  touch-action: manipulation;
-}
-
-.hud-sheet-handle::after {
-  content: '';
-  position: absolute;
-  inset: -2px 0 -4px;
-}
-
-.hud-sheet-grip {
-  width: 36px;
-  height: 4px;
-  border-radius: 999px;
-  background: var(--border-strong);
-}
-
-.hud-toggle-btn {
-  position: relative;
-  width: 36px;
-  height: 36px;
-  border: 0;
-  border-radius: 999px;
-  background: var(--surface-subtle);
-  color: var(--text-secondary);
-  display: grid;
-  place-items: center;
-  cursor: pointer;
-  touch-action: manipulation;
-}
-
-.hud-toggle-btn::after {
-  content: '';
-  position: absolute;
-  inset: -4px;
-}
-
-.hud-head .chip-btn-undo {
-  min-height: 36px;
-  padding: 0.2rem 0.6rem;
-}
-
-.hud-compact-actions {
-  display: flex;
-  align-items: center;
-  gap: 0.38rem;
-  margin-top: 0.15rem;
-}
-
-.hud-compact-nav {
-  flex: 1.05;
-  min-width: 0;
-  min-height: 44px;
-}
-
-.hud-compact-done {
-  flex: 1.2;
-  min-width: 0;
-  min-height: 44px;
-}
-
-.hud-compact-icon-btn {
-  width: 44px;
-  min-width: 44px;
-  min-height: 44px;
-  padding: 0;
-  flex-shrink: 0;
+  gap: 0.55rem;
 }
 
 .hud-head {
@@ -680,17 +567,10 @@
 }
 
 .hud-address {
-  font-size: 1.12rem;
+  font-size: 1.2rem;
   font-weight: 700;
   line-height: 1.28;
   color: var(--text);
-}
-
-.hud-card-compact .hud-address {
-  font-size: 0.98rem;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .hud-subaddress {
@@ -888,3 +768,473 @@
   }
 }
 
+
+/* ==========================================================================
+   v6 — Tela Mapa no celular (~390px): mapa máximo, uma mão na rua.
+   Topbar flutuante, resumo em pílula, controles redondos agrupados,
+   bottom sheet recolhido/expandido e abas Rota|Mapa em pílula.
+   Só vale no mobile (<=1024px) e, para topbar/beta, só com a rota pronta
+   na aba Mapa (.is-mobile-map). Desktop não muda.
+   ========================================================================== */
+
+/* Selo do beta dentro da topbar: só aparece quando a faixa do beta some
+   (mapa mobile), para o "beta gratuito" continuar dito uma vez. */
+.brand-beta-chip {
+  display: none;
+}
+
+.topbar-btn-label-short {
+  display: none;
+}
+
+@media (max-width: 1024px) {
+  /* --- Topbar flutuante sobre o mapa (rota pronta, aba Mapa) --- */
+  .app-shell.is-mobile-map .topbar {
+    position: fixed;
+    top: calc(8px + env(safe-area-inset-top));
+    left: 10px;
+    right: 10px;
+    height: 52px;
+    padding: 0 0.55rem 0 0.7rem;
+    border-radius: 16px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: color-mix(in srgb, var(--navy-950) 92%, transparent);
+    -webkit-backdrop-filter: blur(10px) saturate(1.15);
+    backdrop-filter: blur(10px) saturate(1.15);
+    box-shadow: var(--shadow-md);
+    z-index: 1000;
+  }
+
+  /* A faixa do beta sai da frente do mapa; o selo na topbar assume. */
+  .app-shell.is-mobile-map .beta-strip {
+    display: none;
+  }
+
+  .app-shell.is-mobile-map .brand-beta-chip {
+    display: inline-flex;
+    align-items: center;
+    min-height: 28px;
+    padding: 0.12rem 0.55rem;
+    border-radius: 999px;
+    border: 1px solid rgba(134, 239, 172, 0.45);
+    background: rgba(34, 197, 94, 0.18);
+    color: #bbf7d0;
+    font-size: 0.7rem;
+    font-weight: 800;
+    white-space: nowrap;
+  }
+
+  .app-shell.is-mobile-map .brand-mark {
+    width: 32px;
+    height: 32px;
+    border-radius: 9px;
+  }
+
+  .app-shell.is-mobile-map .topbar-btn,
+  .app-shell.is-mobile-map .icon-btn {
+    border-radius: 12px;
+  }
+
+  /* "Começar nova rota" vira "Nova rota" no mapa (nome acessível inteiro). */
+  .app-shell.is-mobile-map .topbar-btn-label-full {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+  }
+
+  .app-shell.is-mobile-map .topbar-btn-label-short {
+    display: inline;
+  }
+
+  /* Mapa em tela cheia atrás da topbar flutuante. */
+  .app-shell.is-mobile-map .main-viewport {
+    height: 100dvh;
+  }
+
+  .app-shell.is-mobile-map .map-viewport {
+    height: 100dvh;
+  }
+
+  /* --- Resumo em pílula + Corrigir N / Maps-KML --- */
+  .map-mobile-top-bar {
+    top: calc(10px + env(safe-area-inset-top));
+    left: 10px;
+    right: 10px;
+  }
+
+  .app-shell.is-mobile-map .map-mobile-top-bar {
+    top: calc(68px + env(safe-area-inset-top));
+  }
+
+  .map-mobile-summary-chip {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 0.5rem 0.85rem;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--surface) 93%, transparent);
+    -webkit-backdrop-filter: blur(8px) saturate(1.1);
+    backdrop-filter: blur(8px) saturate(1.1);
+    font-size: 0.82rem;
+    font-weight: 800;
+    letter-spacing: 0.01em;
+    max-width: 52%;
+  }
+
+  .map-mobile-top-actions .map-overlay-ctrl-btn {
+    min-height: 44px;
+    padding: 0.5rem 0.8rem;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--surface) 93%, transparent);
+    -webkit-backdrop-filter: blur(8px) saturate(1.1);
+    backdrop-filter: blur(8px) saturate(1.1);
+    font-size: 0.78rem;
+    font-weight: 800;
+  }
+
+  .map-mobile-top-actions .map-overlay-ctrl-warn {
+    background: var(--warning-soft);
+    color: var(--warning-text);
+    border-color: var(--warning-border);
+  }
+
+  /* --- Controles do mapa: círculos agrupados à direita (polegar) --- */
+  .map-overlay-controls {
+    top: calc(64px + env(safe-area-inset-top));
+    right: 10px;
+    flex-direction: column;
+    gap: 0.55rem;
+  }
+
+  .app-shell.is-mobile-map .map-overlay-controls {
+    top: calc(122px + env(safe-area-inset-top));
+  }
+
+  .map-overlay-controls .map-overlay-ctrl-btn {
+    width: 48px;
+    height: 48px;
+    min-width: 48px;
+    min-height: 48px;
+    padding: 0;
+    border-radius: 999px;
+    justify-content: center;
+    background: color-mix(in srgb, var(--surface) 93%, transparent);
+    -webkit-backdrop-filter: blur(8px) saturate(1.1);
+    backdrop-filter: blur(8px) saturate(1.1);
+  }
+
+  .map-overlay-controls .map-ctrl-label {
+    display: none;
+  }
+
+  .map-overlay-controls .map-overlay-ctrl-active {
+    background: var(--primary);
+    color: var(--on-primary);
+    border-color: var(--primary);
+  }
+
+  /* Pinça substitui o +/- do Leaflet no celular (alvo pequeno, ocupa mapa). */
+  .leaflet-control-zoom {
+    display: none;
+  }
+
+  /* Atribuição visível sem ficar atrás do sheet/abas. */
+  .leaflet-control-attribution {
+    font-size: 9px;
+    line-height: 1.3;
+    padding: 1px 5px;
+    background: color-mix(in srgb, var(--surface) 82%, transparent);
+    color: var(--text-muted);
+  }
+
+  .leaflet-control-attribution a {
+    color: var(--text-muted);
+  }
+
+  .app-shell.is-mobile-map .leaflet-bottom.leaflet-right {
+    bottom: calc(70px + env(safe-area-inset-bottom));
+    right: 2px;
+  }
+
+  /* --- Abas Rota|Mapa: pílula flutuante, integrada ao sheet --- */
+  .mobile-bottom-bar {
+    left: 50%;
+    right: auto;
+    transform: translateX(-50%);
+    width: min(300px, calc(100% - 20px));
+    bottom: calc(8px + env(safe-area-inset-bottom));
+    padding: 0.3rem;
+    gap: 0.3rem;
+    border: 1px solid var(--border-strong);
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--surface) 94%, transparent);
+    -webkit-backdrop-filter: blur(10px) saturate(1.1);
+    backdrop-filter: blur(10px) saturate(1.1);
+    box-shadow: var(--shadow-md);
+    z-index: 960;
+  }
+
+  .mobile-nav-btn {
+    flex-direction: row;
+    min-height: 48px;
+    border-radius: 999px;
+    font-size: 0.85rem;
+    font-weight: 800;
+    gap: 0.45rem;
+  }
+
+  .mobile-nav-btn-active {
+    background: var(--primary);
+    color: var(--on-primary);
+    border-color: var(--primary);
+    box-shadow: none;
+  }
+
+  .mobile-nav-btn-active:hover {
+    background: var(--primary-hover);
+    color: var(--on-primary);
+  }
+}
+
+/* --- Bottom sheet da entrega atual --- */
+.hud-sheet {
+  --sheet-drag: 0px;
+  left: 10px;
+  right: 10px;
+  bottom: calc(72px + env(safe-area-inset-bottom));
+  z-index: 950;
+  max-height: calc(100dvh - 150px - env(safe-area-inset-top));
+  padding: 0.45rem 0.85rem 0.85rem;
+  gap: 0.5rem;
+  border: 1px solid var(--border-strong);
+  border-top: 1px solid var(--border-strong);
+  border-radius: 20px;
+  background: color-mix(in srgb, var(--surface) 96%, transparent);
+  -webkit-backdrop-filter: blur(12px) saturate(1.12);
+  backdrop-filter: blur(12px) saturate(1.12);
+  box-shadow: var(--shadow-lg);
+  transform: translateY(var(--sheet-drag, 0px));
+  transition: transform 220ms var(--ease-out);
+  will-change: transform;
+}
+
+.hud-sheet-dragging {
+  transition: none;
+}
+
+.hud-drag-zone {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: grab;
+}
+
+.hud-sheet-dragging .hud-drag-zone {
+  cursor: grabbing;
+}
+
+.hud-grabber {
+  width: 44px;
+  height: 5px;
+  margin: 0.15rem auto 0.05rem;
+  border-radius: 999px;
+  background: var(--border-strong);
+  flex-shrink: 0;
+}
+
+.hud-sheet .hud-head {
+  min-height: 44px;
+}
+
+.hud-sheet .hud-title {
+  font-size: 0.82rem;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.hud-sheet .code-chip {
+  min-height: 44px;
+  padding: 0.3rem 0.6rem;
+  border-radius: 999px;
+  font-size: 0.78rem;
+}
+
+.hud-sheet .meta-chip {
+  min-height: 32px;
+  padding: 0.3rem 0.55rem;
+  border-radius: 999px;
+  font-size: 0.74rem;
+}
+
+.hud-sheet .chip-btn-undo {
+  min-height: 44px;
+  padding: 0.3rem 0.7rem;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 800;
+}
+
+.hud-sheet-toggle {
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  display: grid;
+  place-items: center;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface-subtle);
+  color: var(--text);
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: transform 0.12s ease, background-color 0.14s ease;
+}
+
+.hud-sheet-toggle:active {
+  transform: scale(0.94);
+}
+
+.hud-sheet .hud-address {
+  font-size: 1.18rem;
+  font-weight: 800;
+  line-height: 1.25;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.hud-sheet-expanded .hud-address {
+  -webkit-line-clamp: 3;
+}
+
+.hud-sheet .hud-subaddress {
+  font-size: 0.82rem;
+  color: var(--text-secondary);
+}
+
+.hud-sheet .hud-ref {
+  font-size: 0.82rem;
+  padding: 0.45rem 0.6rem;
+  border-radius: 10px;
+}
+
+.hud-sheet .hud-ref-full {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+}
+
+/* Detalhes: abrem acima das ações, que ficam fixas no polegar. */
+.hud-sheet-details {
+  display: grid;
+  grid-template-rows: 0fr;
+  visibility: hidden;
+  transition: grid-template-rows 240ms var(--ease-out), visibility 0s linear 240ms;
+}
+
+.hud-sheet-expanded .hud-sheet-details {
+  grid-template-rows: 1fr;
+  visibility: visible;
+  transition: grid-template-rows 240ms var(--ease-out);
+}
+
+.hud-sheet-details-inner {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  max-height: min(40dvh, 360px);
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding-top: 0.1rem;
+}
+
+.hud-sheet .hud-recipient {
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+
+.hud-sheet .next-preview-line {
+  font-size: 0.82rem;
+}
+
+.hud-extra-grid .btn {
+  min-height: 48px;
+  font-size: 0.85rem;
+  font-weight: 700;
+  border-radius: 12px;
+}
+
+/* Ações do polegar: sempre visíveis, mesmo recolhido. */
+.hud-outcome-row-3 {
+  grid-template-columns: 1.3fr 1fr 1.15fr;
+  gap: 0.45rem;
+}
+
+.hud-outcome-row-3 .btn {
+  min-height: 54px;
+  padding: 0.4rem 0.3rem;
+  border-radius: 14px;
+  font-size: 0.88rem;
+  font-weight: 800;
+  line-height: 1.15;
+  white-space: normal;
+}
+
+.hud-sheet .hud-primary-row .btn {
+  min-height: 52px;
+  border-radius: 14px;
+  font-size: 0.9rem;
+  font-weight: 800;
+}
+
+.hud-sheet .hud-fail-btn {
+  flex: 1;
+}
+
+.hud-sheet-done {
+  padding-top: 0.85rem;
+}
+
+.hud-sheet-done .btn {
+  min-height: 52px;
+  border-radius: 14px;
+  font-size: 0.9rem;
+  font-weight: 800;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hud-sheet,
+  .hud-sheet-details,
+  .hud-sheet-expanded .hud-sheet-details {
+    transition: none;
+  }
+}
+
+@media (max-width: 1024px) {
+  /* Toast (com Desfazer) não pode cobrir as ações do sheet nem a coluna
+     de controles circulares à direita (48px + margem). */
+  .app-shell.is-mobile-map .app-toast {
+    top: calc(122px + env(safe-area-inset-top));
+    bottom: auto;
+    left: 10px;
+    right: 68px;
+    max-width: none;
+    transform: none;
+    animation: none;
+  }
+
+  .app-shell.is-mobile-map .app-toast-queue {
+    top: calc(178px + env(safe-area-inset-top));
+    bottom: auto;
+    left: 10px;
+    right: 68px;
+  }
+}

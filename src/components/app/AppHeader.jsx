@@ -28,6 +28,7 @@ const AppHeader = ({
         <div className="brand-text-wrap">
           <span className="brand-name">RotaBoa</span>
         </div>
+        {FREE_BETA && <span className="brand-beta-chip">Beta grátis</span>}
       </div>
 
       <div className="topbar-status hide-mobile">
@@ -48,7 +49,8 @@ const AppHeader = ({
         {!isOnline && isMobile && <span className="offline-pill">Sem internet</span>}
         {hasItems && (
           <button type="button" className="topbar-btn" onClick={onResetWorkspace}>
-            Começar nova rota
+            <span className="topbar-btn-label-full">Começar nova rota</span>
+            <span className="topbar-btn-label-short" aria-hidden="true">Nova rota</span>
           </button>
         )}
         <button

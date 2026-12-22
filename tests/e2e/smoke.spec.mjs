@@ -22,6 +22,29 @@ test.describe('RotaBoa Smoke E2E', () => {
     expect(download.suggestedFilename()).toBe('rotaboa-rota.kml');
   });
 
+  test('mapa no celular: sheet recolhido com ações do polegar e detalhes ao expandir', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/');
+    await page.getByRole('button', { name: /Ver rota de exemplo/i }).click();
+
+    // Recolhido: próxima parada + Navegar/Entreguei/Não entreguei visíveis,
+    // beta dito uma vez no selo da topbar flutuante.
+    await expect(page.getByText('Beta grátis')).toBeVisible();
+    await expect(page.getByRole('button', { name: /Abrir no Google Maps|Abrir no Waze/i })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Entreguei', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Não entreguei', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Achar pacote' })).toBeHidden();
+
+    const toggle = page.getByRole('button', { name: /Expandir detalhes da entrega/i });
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await toggle.click();
+    await expect(page.getByRole('button', { name: /Recolher detalhes da entrega/i }))
+      .toHaveAttribute('aria-expanded', 'true');
+    await expect(page.getByRole('button', { name: 'Achar pacote' })).toBeVisible();
+    // Ações principais continuam alcançáveis com o sheet expandido.
+    await expect(page.getByRole('button', { name: 'Entreguei', exact: true })).toBeVisible();
+  });
+
   test('colar endereços monta direto, sem tela de conferência', async ({ page }) => {
     await page.goto('/');
     await page.getByRole('button', { name: /Colar endereços/i }).click();
