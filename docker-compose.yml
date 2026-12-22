@@ -1,8 +1,13 @@
 services:
   app:
     build: .
+    # Em produção, coloque um proxy TLS (Caddy, Nginx ou Cloudflare) na frente:
+    # geolocalização e Service Worker exigem HTTPS em domínios não-localhost.
     ports:
       - "80:8787"
+    env_file:
+      - path: .env
+        required: false
     environment:
       - NODE_ENV=production
       - REDIS_URL=redis://redis:6379

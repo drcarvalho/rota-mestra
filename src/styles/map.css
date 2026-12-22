@@ -889,6 +889,8 @@
     top: calc(10px + env(safe-area-inset-top));
     left: 10px;
     right: 10px;
+    flex-wrap: wrap;
+    row-gap: 0.35rem;
   }
 
   .app-shell.is-mobile-map .map-mobile-top-bar {

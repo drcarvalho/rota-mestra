@@ -2,21 +2,47 @@ const DB_NAME = 'rotaboa_db';
 const DB_VERSION = 1;
 const STORE_NAME = 'kv';
 
-const openDatabase = () => new Promise((resolve, reject) => {
-    if (typeof indexedDB === 'undefined') {
-        reject(new Error('IndexedDB unavailable'));
-        return;
-    }
-    const req = indexedDB.open(DB_NAME, DB_VERSION);
-    req.onupgradeneeded = () => {
-        const db = req.result;
-        if (!db.objectStoreNames.contains(STORE_NAME)) {
-            db.createObjectStore(STORE_NAME);
+let dbPromise = null;
+
+const resetDbConnection = () => {
+    dbPromise = null;
+};
+
+const openDatabase = () => {
+    if (dbPromise) return dbPromise;
+    dbPromise = new Promise((resolve, reject) => {
+        if (typeof indexedDB === 'undefined') {
+            resetDbConnection();
+            reject(new Error('IndexedDB unavailable'));
+            return;
         }
-    };
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error || new Error('IndexedDB open failed'));
-});
+        const req = indexedDB.open(DB_NAME, DB_VERSION);
+        req.onupgradeneeded = () => {
+            const db = req.result;
+            if (!db.objectStoreNames.contains(STORE_NAME)) {
+                db.createObjectStore(STORE_NAME);
+            }
+        };
+        req.onsuccess = () => {
+            const db = req.result;
+            db.onclose = resetDbConnection;
+            db.onversionchange = () => {
+                try { db.close(); } catch { /* noop */ }
+                resetDbConnection();
+            };
+            resolve(db);
+        };
+        req.onerror = () => {
+            resetDbConnection();
+            reject(req.error || new Error('IndexedDB open failed'));
+        };
+        req.onblocked = () => {
+            resetDbConnection();
+            reject(new Error('IndexedDB open blocked'));
+        };
+    });
+    return dbPromise;
+};
 
 export const getIdbItem = async (key) => {
     try {

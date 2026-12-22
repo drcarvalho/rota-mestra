@@ -4,7 +4,7 @@ resource "proxmox_virtual_environment_vm" "rota_mestra" {
   vm_id       = 111
 
   agent {
-    enabled = false
+    enabled = true
   }
 
   clone {
@@ -40,6 +40,7 @@ resource "proxmox_virtual_environment_vm" "rota_mestra" {
     user_account {
       keys     = [var.ssh_public_key]
       username = "ubuntu"
+      # Senha SSH fica desativada no cloud-config.yaml (lock_passwd + ssh_pwauth: false).
       password = var.vm_password
     }
 

@@ -42,11 +42,21 @@ const redisStore = {
             return null;
         }
     },
+    getJsonStrict: async (key) => {
+        if (!redisClient?.isReady) throw new Error('redis_unavailable');
+        const raw = await redisClient.get(key);
+        if (!raw) return null;
+        try {
+            return JSON.parse(raw);
+        } catch {
+            return null;
+        }
+    },
     setJson: async (key, value, ttlSeconds) => {
         if (!redisClient?.isReady) return false;
         try {
             const serialized = JSON.stringify(value);
-            if (!serialized || serialized.length > 1024 * 1024) return false;
+            if (!serialized || Buffer.byteLength(serialized, 'utf8') > 1024 * 1024) return false;
             if (Number.isFinite(ttlSeconds) && ttlSeconds > 0) {
                 await redisClient.set(key, serialized, { EX: Math.floor(ttlSeconds) });
                 return true;
@@ -79,7 +89,12 @@ const redisStore = {
         if (!redisClient?.isReady) return null;
         try {
             const count = await redisClient.incr(key);
-            if (count === 1) await redisClient.expire(key, ttlSeconds);
+            if (count === 1) {
+                await redisClient.expire(key, ttlSeconds);
+            } else if (count % 5 === 0) {
+                const ttl = await redisClient.ttl(key);
+                if (ttl === -1) await redisClient.expire(key, ttlSeconds);
+            }
             return count;
         } catch {
             return null;
@@ -220,12 +235,12 @@ const server = http.createServer(async (req, res) => {
         }
 
         if (url.pathname === '/api/geocode') {
-            const body = req.method === 'POST' ? await readJsonBody(req, res) : {};
-            if (body === null) return;
+            const parsed = req.method === 'POST' ? await parseRequestBodyResult(req) : { body: {}, error: null };
             const result = await processGeocodeRequest({
                 req,
                 query: Object.fromEntries(url.searchParams.entries()),
-                body,
+                body: parsed.body,
+                bodyError: parsed.error,
                 store: redisStore,
                 userAgent: USER_AGENT
             });
@@ -235,13 +250,13 @@ const server = http.createServer(async (req, res) => {
         }
 
         if (url.pathname === '/api/route') {
-            const input = req.method === 'POST'
-                ? await readJsonBody(req, res)
-                : Object.fromEntries(url.searchParams.entries());
-            if (input === null) return;
+            const parsed = req.method === 'POST'
+                ? await parseRequestBodyResult(req)
+                : { body: Object.fromEntries(url.searchParams.entries()), error: null };
             const result = await processRouteRequest({
                 req,
-                input,
+                input: parsed.body,
+                bodyError: parsed.error,
                 store: redisStore
             });
             logHttpEvent('api_request', { path: url.pathname, method: req.method, status: result.status, source: result.body?.source, durationMs: Date.now() - startedAt });
@@ -250,11 +265,11 @@ const server = http.createServer(async (req, res) => {
         }
 
         if (url.pathname === '/api/pins') {
-            const body = req.method === 'POST' ? await readJsonBody(req, res) : {};
-            if (body === null) return;
+            const parsed = req.method === 'POST' ? await parseRequestBodyResult(req) : { body: {}, error: null };
             const result = await processPinsRequest({
                 req,
-                body,
+                body: parsed.body,
+                bodyError: parsed.error,
                 store: redisStore
             });
             logHttpEvent('api_request', { path: url.pathname, method: req.method, status: result.status, durationMs: Date.now() - startedAt });
@@ -263,12 +278,12 @@ const server = http.createServer(async (req, res) => {
         }
 
         if (url.pathname === '/api/share') {
-            const body = req.method === 'POST' ? await readJsonBody(req, res, 512 * 1024) : {};
-            if (body === null) return;
+            const parsed = req.method === 'POST' ? await parseRequestBodyResult(req, 512 * 1024) : { body: {}, error: null };
             const result = await processShareRequest({
                 req,
                 query: Object.fromEntries(url.searchParams.entries()),
-                body,
+                body: parsed.body,
+                bodyError: parsed.error,
                 store: redisStore
             });
             logHttpEvent('api_request', { path: url.pathname, method: req.method, status: result.status, durationMs: Date.now() - startedAt });

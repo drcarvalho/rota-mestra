@@ -3,20 +3,17 @@ import { processGeocodeRequest } from './_handlers.js';
 
 export default async function handler(req, res) {
     let body = {};
+    let bodyError = null;
     if (req.method === 'POST') {
         const parsed = await parseRequestBodyResult(req);
-        if (parsed.error) {
-            res.setHeader('Cache-Control', 'no-store');
-            res.setHeader('X-Content-Type-Options', 'nosniff');
-            res.status(parsed.error === 'payload_too_large' ? 413 : 400).json({ ok: false, error: parsed.error });
-            return;
-        }
+        bodyError = parsed.error;
         body = parsed.body;
     }
     const result = await processGeocodeRequest({
         req,
         query: req.query || {},
         body,
+        bodyError,
         store: upstashStore,
         userAgent: process.env.GEOCODE_USER_AGENT || 'RotaBoa-Vercel/1.1'
     });

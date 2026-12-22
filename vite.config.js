@@ -8,7 +8,9 @@ const devMemStore = {
   isConfigured: () => true,
   getJson: async (key) => devMemCache.get(key) ?? null,
   setJson: async (key, value) => {
-    if (devMemCache.size > 1000) devMemCache.clear();
+    if (devMemCache.size >= 1000) {
+      devMemCache.delete(devMemCache.keys().next().value);
+    }
     devMemCache.set(key, value);
   },
   mGetJson: async (keys) => (Array.isArray(keys) ? keys.map((key) => devMemCache.get(key) ?? null) : []),

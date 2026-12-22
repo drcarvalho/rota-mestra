@@ -1,3 +1,6 @@
+// Legado: este servidor expõe só /api/geocode e /health (para `npm run dev:api`).
+// Em produção use `prod-server.mjs` (`npm start`), que serve também
+// /api/route, /api/pins, /api/share e o frontend buildado em dist/.
 import http from 'node:http';
 import { createClient } from 'redis';
 import { parseRequestBodyResult } from '../api/_upstash.js';

@@ -18,8 +18,8 @@ const isSafeUpstashUrl = (value) => {
 
 export const isUpstashConfigured = () => Boolean(UPSTASH_URL && UPSTASH_TOKEN && isSafeUpstashUrl(UPSTASH_URL));
 
-export const upstashCommand = async (command, timeoutMs = 2500) => {
-    if (!isUpstashConfigured()) return null;
+const upstashFetchResult = async (command, timeoutMs = 2500) => {
+    if (!isUpstashConfigured()) return { ok: false, result: null };
     try {
         const res = await fetch(UPSTASH_URL, {
             method: 'POST',
@@ -30,12 +30,17 @@ export const upstashCommand = async (command, timeoutMs = 2500) => {
             body: JSON.stringify(command),
             signal: AbortSignal.timeout(timeoutMs)
         });
-        if (!res.ok) return null;
+        if (!res.ok) return { ok: false, result: null };
         const payload = await res.json();
-        return payload?.result ?? null;
+        return { ok: true, result: payload?.result ?? null };
     } catch {
-        return null;
+        return { ok: false, result: null };
     }
+};
+
+export const upstashCommand = async (command, timeoutMs = 2500) => {
+    const response = await upstashFetchResult(command, timeoutMs);
+    return response.ok ? response.result : null;
 };
 
 export const readJsonCache = async (key) => {
@@ -53,7 +58,7 @@ const MAX_CACHE_VALUE_BYTES = 1024 * 1024;
 export const writeJsonCache = async (key, value, ttlSeconds) => {
     const serialized = JSON.stringify(value);
     // Hard cap so a single share/route payload can never bloat the store.
-    if (!serialized || serialized.length > MAX_CACHE_VALUE_BYTES) return false;
+    if (!serialized || Buffer.byteLength(serialized, 'utf8') > MAX_CACHE_VALUE_BYTES) return false;
     const result = Number.isFinite(ttlSeconds) && ttlSeconds > 0
         ? await upstashCommand(['SET', key, serialized, 'EX', Math.floor(ttlSeconds)])
         : await upstashCommand(['SET', key, serialized]);
@@ -93,14 +98,25 @@ export const getClientIp = (req) => {
 // req.body, so capping only the raw stream left the serverless path with the
 // platform limit (~4.5 MB) instead of ours.
 export const parseRequestBodyResult = async (req, maxBytes = 128 * 1024) => {
-    if (req.body && typeof req.body === 'object') {
+    if (Buffer.isBuffer(req?.body)) {
+        if (req.body.length > maxBytes) return { body: {}, error: 'payload_too_large' };
+        const raw = req.body.toString('utf8').trim();
+        if (!raw) return { body: {}, error: null };
+        try {
+            const parsed = JSON.parse(raw);
+            return { body: parsed && typeof parsed === 'object' ? parsed : {}, error: null };
+        } catch {
+            return { body: {}, error: 'invalid_json' };
+        }
+    }
+    if (req?.body && typeof req.body === 'object') {
         let serialized = '';
         try { serialized = JSON.stringify(req.body); } catch { return { body: {}, error: 'invalid_json' }; }
-        if (serialized.length > maxBytes) return { body: {}, error: 'payload_too_large' };
+        if (Buffer.byteLength(serialized, 'utf8') > maxBytes) return { body: {}, error: 'payload_too_large' };
         return { body: req.body, error: null };
     }
-    if (typeof req.body === 'string') {
-        if (req.body.length > maxBytes) return { body: {}, error: 'payload_too_large' };
+    if (typeof req?.body === 'string') {
+        if (Buffer.byteLength(req.body, 'utf8') > maxBytes) return { body: {}, error: 'payload_too_large' };
         if (!req.body.trim()) return { body: {}, error: null };
         try {
             const parsed = JSON.parse(req.body);
@@ -109,7 +125,7 @@ export const parseRequestBodyResult = async (req, maxBytes = 128 * 1024) => {
             return { body: {}, error: 'invalid_json' };
         }
     }
-    if (typeof req?.on !== 'function') return { body: {}, error: null };
+    if (typeof req?.on !== 'function' || req?.readableEnded) return { body: {}, error: null };
     return new Promise((resolve) => {
         const chunks = [];
         let totalBytes = 0;
@@ -204,6 +220,14 @@ export const isOriginAllowed = (req, allowedOriginsEnv = process.env.ALLOWED_ORI
 // same-origin app needs none. Never reflects arbitrary origins.
 export const getCorsHeaders = (req, allowedOriginsEnv = process.env.ALLOWED_ORIGINS || '') => {
     const allowedList = parseAllowedOrigins(allowedOriginsEnv);
+    if (allowedList.includes('*')) {
+        return {
+            'Access-Control-Allow-Origin': '*',
+            'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+            'Access-Control-Allow-Headers': 'Content-Type, Accept, Authorization, X-Plan-Token, X-Pins-Token, X-Team-Code',
+            'Access-Control-Max-Age': '86400'
+        };
+    }
     const origin = String(req.headers?.origin || '').trim().replace(/\/+$/, '');
     if (!origin || !allowedList.includes(origin.toLowerCase())) return {};
     return {
@@ -223,6 +247,17 @@ export const parsePositiveIntEnv = (value, fallback) => {
 export const upstashStore = {
     isConfigured: isUpstashConfigured,
     getJson: readJsonCache,
+    getJsonStrict: async (key) => {
+        if (!isUpstashConfigured()) throw new Error('upstash_unconfigured');
+        const response = await upstashFetchResult(['GET', key]);
+        if (!response.ok) throw new Error('upstash_read_failed');
+        if (!response.result) return null;
+        try {
+            return typeof response.result === 'string' ? JSON.parse(response.result) : response.result;
+        } catch {
+            return null;
+        }
+    },
     setJson: writeJsonCache,
     mGetJson: async (keys) => {
         if (!isUpstashConfigured() || !Array.isArray(keys) || keys.length === 0) return [];
@@ -243,6 +278,9 @@ export const upstashStore = {
         if (typeof count !== 'number') return null;
         if (count === 1) {
             await upstashCommand(['EXPIRE', key, ttlSeconds], 1500);
+        } else if (count % 5 === 0) {
+            const ttl = await upstashCommand(['TTL', key], 1500);
+            if (ttl === -1) await upstashCommand(['EXPIRE', key, ttlSeconds], 1500);
         }
         return count;
     }

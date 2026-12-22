@@ -191,11 +191,23 @@ const sanitizeCountryCodes = (value) => {
     return codes.length > 0 ? codes.join(',') : 'br';
 };
 
+// Rejects null, empty strings, booleans and arrays that Number() coerces to 0.
+const toFiniteNumber = (value) => {
+    if (value === null || value === undefined || value === '' || typeof value === 'boolean' || Array.isArray(value)) {
+        return Number.NaN;
+    }
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : Number.NaN;
+};
+
 // Whitelist what we cache/return from Nominatim: bounded strings, no surprise
 // nested payloads, and only fields the app actually reads.
 const sanitizeGeocodeResults = (data) => (Array.isArray(data) ? data : [])
-    .filter((entry) => Number.isFinite(Number(entry?.lat)) && Number.isFinite(Number(entry?.lon))
-        && Math.abs(Number(entry.lat)) <= 90 && Math.abs(Number(entry.lon)) <= 180)
+    .filter((entry) => {
+        const lat = toFiniteNumber(entry?.lat);
+        const lon = toFiniteNumber(entry?.lon);
+        return Number.isFinite(lat) && Number.isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180;
+    })
     .slice(0, 10)
     .map((entry) => {
         const address = {};
@@ -203,11 +215,12 @@ const sanitizeGeocodeResults = (data) => (Array.isArray(data) ? data : [])
             const value = entry?.address?.[field];
             if (value) address[field] = String(value).slice(0, 200);
         }
+        const importance = toFiniteNumber(entry.importance);
         return {
             lat: String(entry.lat),
             lon: String(entry.lon),
             display_name: String(entry.display_name || '').slice(0, 500),
-            importance: Number.isFinite(Number(entry.importance)) ? Number(entry.importance) : 0,
+            importance: Number.isFinite(importance) ? importance : 0,
             ...(entry.resultType ? { resultType: String(entry.resultType).slice(0, 40) } : {}),
             address
         };
@@ -231,7 +244,7 @@ const waitForNominatimSlot = (baseUrl) => {
     // Bounded queue: with many free users an unbounded 1 req/s queue just
     // turns into client timeouts piling up. Fail fast (503 + Retry-After,
     // fallbacks still run) instead of queueing minutes of work.
-    const maxQueue = parsePositiveIntEnv(process.env.NOMINATIM_MAX_QUEUE, 40);
+    const maxQueue = parsePositiveIntEnv(process.env.NOMINATIM_MAX_QUEUE, 20);
     if (nominatimQueueDepth >= maxQueue) {
         const busy = new Error('nominatim_queue_full');
         busy.code = 'nominatim_queue_full';
@@ -496,10 +509,43 @@ const processGeocodeRequestInner = async ({
     const cacheKey = buildGeocodeCacheKey({ countrycodes, q, zipDigits, limit });
     const cached = await safeGetJson(store, cacheKey);
     if (Array.isArray(cached)) {
+        const cleanCached = sanitizeGeocodeResults(cached);
+        if (cleanCached.length > 0) {
+            return {
+                status: 200,
+                headers: { ...rateHeaders, 'Cache-Control': EDGE_GEOCODE_CACHE_HEADER },
+                body: { ok: true, source: 'upstash-cache', attribution: '© OpenStreetMap contributors', data: cleanCached }
+            };
+        }
+        if (allowCepFallback && zipDigits) {
+            const cepLookup = await resolveCepFallback(zipDigits);
+            if (cepLookup?.result) {
+                const cepData = sanitizeGeocodeResults([cepLookup.result]);
+                if (cepData.length > 0) {
+                    await safeSetJson(store, cacheKey, cepData, cacheTtl);
+                    return {
+                        status: 200,
+                        headers: { ...rateHeaders, 'Cache-Control': EDGE_GEOCODE_CACHE_HEADER },
+                        body: { ok: true, source: 'brasilapi-cep-v2', data: cepData, cepHint: cepLookup.hint || null, status: 200 }
+                    };
+                }
+            }
+            return {
+                status: 200,
+                headers: { ...rateHeaders, 'Cache-Control': 'no-store' },
+                body: {
+                    ok: true,
+                    source: 'upstash-cache',
+                    attribution: '© OpenStreetMap contributors',
+                    data: [],
+                    ...(cepLookup?.hint ? { cepHint: cepLookup.hint } : {})
+                }
+            };
+        }
         return {
             status: 200,
-            headers: { ...rateHeaders, 'Cache-Control': EDGE_GEOCODE_CACHE_HEADER },
-            body: { ok: true, source: 'upstash-cache', attribution: '© OpenStreetMap contributors', data: sanitizeGeocodeResults(cached) }
+            headers: { ...rateHeaders, 'Cache-Control': 'no-store' },
+            body: { ok: true, source: 'upstash-cache', attribution: '© OpenStreetMap contributors', data: [] }
         };
     }
 
@@ -873,8 +919,8 @@ const processPinsRequestInner = async ({ req, body = {}, store }) => {
             return { status: 401, headers, body: { ok: false, error: 'unauthorized_pin_write' } };
         }
         const key = sanitizePinKey(body?.key);
-        const lat = Number(body?.lat);
-        const lon = Number(body?.lon);
+        const lat = toFiniteNumber(body?.lat);
+        const lon = toFiniteNumber(body?.lon);
         if (
             !key
             || !Number.isFinite(lat)
@@ -910,13 +956,13 @@ const cappedString = (value, maxLength) => {
 };
 
 const clampNumber = (value, min, max, fallback) => {
-    const parsed = Number(value);
+    const parsed = toFiniteNumber(value);
     return Number.isFinite(parsed) ? Math.min(max, Math.max(min, parsed)) : fallback;
 };
 
 const sanitizeSharedCoords = (coords) => {
-    const lat = Number(coords?.lat);
-    const lon = Number(coords?.lon);
+    const lat = toFiniteNumber(coords?.lat);
+    const lon = toFiniteNumber(coords?.lon);
     if (!Number.isFinite(lat) || !Number.isFinite(lon)
         || Math.abs(lat) > 90 || Math.abs(lon) > 180 || (lat === 0 && lon === 0)) {
         return null;
@@ -977,8 +1023,8 @@ const sanitizeSharedGeometry = (geometry) => {
     if (coordinates.length < 2 || coordinates.length > 20000) return null;
     const clean = [];
     for (const pair of coordinates) {
-        const lon = Number(pair?.[0]);
-        const lat = Number(pair?.[1]);
+        const lon = toFiniteNumber(pair?.[0]);
+        const lat = toFiniteNumber(pair?.[1]);
         if (!Number.isFinite(lon) || !Number.isFinite(lat) || Math.abs(lon) > 180 || Math.abs(lat) > 90) {
             return null;
         }
@@ -1057,7 +1103,9 @@ const processShareRequestInner = async ({ req, query = {}, body = {}, store }) =
         }
         let saved;
         try {
-            saved = await store.getJson(`share:v1:${code}`);
+            saved = await (store.getJsonStrict
+                ? store.getJsonStrict(`share:v1:${code}`)
+                : store.getJson(`share:v1:${code}`));
         } catch {
             return { status: 503, headers, body: { ok: false, error: 'share_storage_unavailable' } };
         }
@@ -1092,7 +1140,7 @@ const processShareRequestInner = async ({ req, query = {}, body = {}, store }) =
         deliveryCountMode: routePayload?.deliveryCountMode === 'packages' ? 'packages' : 'stops',
         startPointId: cappedString(routePayload?.startPointId, 64)
     };
-    if (JSON.stringify(snapshot).length > 900 * 1024) {
+    if (Buffer.byteLength(JSON.stringify(snapshot), 'utf8') > 900 * 1024) {
         return { status: 413, headers, body: { ok: false, error: 'payload_too_large' } };
     }
 
@@ -1141,6 +1189,16 @@ const withApiGuards = (handler, allowedMethods) => async (args = {}) => {
         };
     }
     try {
+        if (args.bodyError) {
+            if (!isOriginAllowed(req)) {
+                return { status: 403, headers: { ...guardHeaders, 'Cache-Control': 'no-store' }, body: { ok: false, error: 'origin_not_allowed' } };
+            }
+            return {
+                status: args.bodyError === 'payload_too_large' ? 413 : 400,
+                headers: { ...guardHeaders, 'Cache-Control': 'no-store' },
+                body: { ok: false, error: args.bodyError }
+            };
+        }
         const result = await handler(args);
         const headers = {
             'Cache-Control': 'no-store',
