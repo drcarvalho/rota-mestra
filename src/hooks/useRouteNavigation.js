@@ -34,7 +34,10 @@ export const useRouteNavigation = ({
 
     const handleCopyText = useCallback(async (text, successMessage = 'Copiado.') => {
         try {
-            await navigator.clipboard?.writeText(String(text || ''));
+            if (!navigator?.clipboard?.writeText) {
+                throw new Error('clipboard_unavailable');
+            }
+            await navigator.clipboard.writeText(String(text || ''));
             showToast(successMessage, 'success');
         } catch {
             showToast('Não consegui copiar. Tente de novo.', 'error');

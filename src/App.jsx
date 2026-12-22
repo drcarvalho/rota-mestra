@@ -255,7 +255,6 @@ function App() {
     clearUndoSnapshot,
     resetExecutionState,
     reoptSeqRef,
-    routeHistory,
     persistHistory,
     showToast
   });
@@ -375,6 +374,7 @@ function App() {
   );
 
   const performResetWorkspace = () => {
+    cancelGeocoding();
     reoptSeqRef.current += 1;
     setItems([]);
     clearPlanningAuxState();
@@ -433,6 +433,8 @@ function App() {
   };
 
   const loadHistoryEntry = (entry) => {
+    cancelGeocoding();
+    clearPlanningAuxState();
     reoptSeqRef.current += 1;
     clearUndoSnapshot();
     setItems(entry.items || []);
@@ -469,6 +471,8 @@ function App() {
   // sem geocoding/roteamento externos e sem entrar no histórico/resumo.
   const startDemoRoute = () => {
     const demo = buildDemoRoute();
+    cancelGeocoding();
+    clearPlanningAuxState();
     reoptSeqRef.current += 1;
     clearUndoSnapshot();
     setItems(demo.items);
@@ -566,7 +570,9 @@ function App() {
 
   const handleRemoveStop = useCallback((itemId) => {
     const idStr = String(itemId);
-    if (items.length <= 1) return;
+    if (items.length <= 1 || (status === 'ready' && items.length <= 2)) return;
+    reoptSeqRef.current += 1;
+    clearUndoSnapshot();
     setItems((prev) => prev.filter((item) => String(item.id) !== idStr));
     setStopStatuses((prev) => {
       const next = { ...prev };
@@ -600,7 +606,7 @@ function App() {
     }
     showToast('Parada removida da rota.', 'info');
   }, [
-    items.length, startPointId, focusedMapStop,
+    items.length, status, startPointId, focusedMapStop, clearUndoSnapshot,
     setStopStatuses, setFailureReasons, setDeliveryProofs,
     setGeocodeIssues, setGeocodeIssueEdits, showToast
   ]);

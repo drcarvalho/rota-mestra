@@ -40,6 +40,7 @@ export const useWakeLock = (enabled) => {
         return () => {
             cancelled = true;
             document.removeEventListener('visibilitychange', handleVisibilityChange);
+            setIsActive(false);
             if (sentinel) {
                 void sentinel.release().catch(() => {});
             }

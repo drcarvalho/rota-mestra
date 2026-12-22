@@ -101,6 +101,7 @@ export const useDeliveryExecution = ({
                     duration: Number.isFinite(optimizedTail.duration) ? optimizedTail.duration : prev?.duration,
                     meta: { ...(prev?.meta || {}), liveReoptimized: true }
                 }));
+                setRouteOrderDirty(false);
             } catch {
                 // noop
             }
@@ -109,7 +110,7 @@ export const useDeliveryExecution = ({
     }, [autoReoptimize, status, isOnline, items, reoptSeqRef, optimizeBy, routeProfile, setItems, setRouteInfo]);
 
     useEffect(() => {
-        if (!isOnline || pendingActions.length === 0) return undefined;
+        if (!isOnline || pendingActions.length === 0 || status !== 'ready' || items.length === 0) return undefined;
         let anchorIdx = 0;
         for (let i = items.length - 1; i > 0; i -= 1) {
             if (isStopResolved(stopStatuses[String(items[i].id)]) && hasValidCoords(items[i])) {
@@ -128,7 +129,7 @@ export const useDeliveryExecution = ({
             );
         }, 0);
         return () => clearTimeout(timer);
-    }, [isOnline, pendingActions.length, items, stopStatuses, triggerLiveReoptimize, showToast]);
+    }, [isOnline, pendingActions.length, status, items, stopStatuses, triggerLiveReoptimize, showToast]);
 
     const clearUndoSnapshot = () => {
         undoSnapshotRef.current = null;
@@ -141,7 +142,8 @@ export const useDeliveryExecution = ({
             stopStatuses,
             failureReasons,
             deliveryProofs,
-            routeInfo
+            routeInfo,
+            pendingActions
         };
         setCanUndo(true);
     };
@@ -161,6 +163,7 @@ export const useDeliveryExecution = ({
         setFailureReasons(snap.failureReasons);
         setDeliveryProofs(snap.deliveryProofs || {});
         setRouteInfo(snap.routeInfo);
+        setPendingActions(snap.pendingActions || []);
         setRouteOrderDirty(false);
         showToast('Alteração desfeita.', 'info');
     };
@@ -399,6 +402,11 @@ export const useDeliveryExecution = ({
             targetIdSet.forEach((id) => { delete next[id]; });
             return next;
         });
+        setDeliveryProofs((prev) => {
+            const next = { ...prev };
+            targetIdSet.forEach((id) => { delete next[id]; });
+            return next;
+        });
         setRouteOrderDirty(true);
         showToast('Esta é a próxima entrega.', 'success', { canUndo: true });
     };
@@ -441,8 +449,10 @@ export const useDeliveryExecution = ({
             return;
         }
         setIsRecalculatingPath(true);
+        const seq = ++reoptSeqRef.current;
         try {
             const nextPath = await recalculateRoutePath(pathItems, Boolean(roundTrip));
+            if (seq !== reoptSeqRef.current) return;
             setRouteInfo((prev) => ({
                 ...prev,
                 geometry: nextPath.geometry || prev?.geometry || null,
@@ -453,7 +463,9 @@ export const useDeliveryExecution = ({
             setRouteOrderDirty(false);
             showToast('Traçado e tempo atualizados para a nova ordem.', 'success');
         } catch {
-            showToast('Não consegui atualizar o traçado agora. Tente de novo.', 'error');
+            if (seq === reoptSeqRef.current) {
+                showToast('Não consegui atualizar o traçado agora. Tente de novo.', 'error');
+            }
         } finally {
             setIsRecalculatingPath(false);
         }

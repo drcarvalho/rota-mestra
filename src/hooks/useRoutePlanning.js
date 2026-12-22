@@ -112,7 +112,6 @@ export const useRoutePlanning = ({
     clearUndoSnapshot,
     resetExecutionState,
     reoptSeqRef,
-    routeHistory,
     persistHistory,
     showToast
 }) => {
@@ -197,13 +196,15 @@ export const useRoutePlanning = ({
     // Fluxo enxuto: enviar/colar já monta a rota. A tela de conferência só
     // aparece se a pessoa cancelar a busca ou se algo der errado — aí ela
     // resolve inline no PlannerPanel, sem recomeçar do zero.
-    const applyParsedItems = useCallback((data, message = 'Planilha recebida.', { autoStart = false } = {}) => {
+    const applyParsedItems = useCallback((data, message = 'Planilha recebida.', { autoStart = false, keepUploadedFile = false } = {}) => {
         const prepared = prepareImportedItems(data);
         const profile = prepared.items.some((item) => item.platform === 'shopee')
             ? 'shopee'
             : prepared.items.some((item) => item.platform === 'mercado_livre')
                 ? 'mercado_livre'
                 : null;
+        reoptSeqRef.current += 1;
+        if (!keepUploadedFile) setLastUploadedFile(null);
         clearUndoSnapshot();
         setItems(prepared.items);
         if (profile) setRouteProfile(profile);
@@ -235,7 +236,7 @@ export const useRoutePlanning = ({
         clearUndoSnapshot, prepareImportedItems, setItems, setRouteProfile, setStartPointId,
         resetExecutionState, setRouteInfo, setShowStopList, setShowReadyMore,
         setShowPackageFinder, setShowAddStopModal, setShowRouteOptions, setShowPasteModal,
-        setActiveTab, setMobileView, setStatus, showToast
+        setActiveTab, setMobileView, setStatus, showToast, reoptSeqRef
     ]);
 
     const handleUpload = async (file) => {
@@ -260,7 +261,7 @@ export const useRoutePlanning = ({
                 showToast('Não tenho certeza qual coluna é o endereço. Confira antes de montar.', 'info');
                 return;
             }
-            applyParsedItems(data, 'Planilha recebida.', { autoStart: true });
+            applyParsedItems(data, 'Planilha recebida.', { autoStart: true, keepUploadedFile: true });
         } catch (err) {
             const msg = err?.message || 'Não consegui ler esse arquivo. Tente outra planilha ou cole os endereços.';
             setUploadError(msg);
@@ -296,7 +297,7 @@ export const useRoutePlanning = ({
             if (!Array.isArray(data) || data.length === 0) {
                 throw new Error('Com essas colunas, não achei nenhum endereço válido. Confira a coluna do endereço e tente de novo.');
             }
-            applyParsedItems(data, `Pronto: ${data.length} ${data.length === 1 ? 'entrega' : 'entregas'} na lista.`, { autoStart: true });
+            applyParsedItems(data, `Pronto: ${data.length} ${data.length === 1 ? 'entrega' : 'entregas'} na lista.`, { autoStart: true, keepUploadedFile: true });
         } catch (err) {
             const msg = err?.message || 'Com essas colunas, não achei nenhum endereço válido. Confira e tente de novo.';
             setUploadError(msg);
@@ -567,6 +568,7 @@ export const useRoutePlanning = ({
                 orderedItems = res.orderedItems;
             }
 
+            if (abortController.signal.aborted) return;
             if (notices.length > 0) {
                 res = { ...res, meta: { ...(res.meta || {}), notices } };
             }
@@ -601,7 +603,7 @@ export const useRoutePlanning = ({
                 failureReasons: {},
                 deliveryProofs: {}
             };
-            persistHistory([autoHistoryEntry, ...routeHistory].slice(0, 30));
+            persistHistory((prev) => [autoHistoryEntry, ...(Array.isArray(prev) ? prev : [])].slice(0, 30));
             const km = Number.isFinite(res?.distance) ? res.distance / 1000 : null;
             const min = Number.isFinite(res?.duration) ? Math.round(res.duration / 60) : null;
             if (km !== null && min !== null) {
@@ -614,6 +616,7 @@ export const useRoutePlanning = ({
                 .then(({ default: confetti }) => confetti({ particleCount: 90, spread: 60, origin: { y: 0.72 } }))
                 .catch(() => {});
         } catch (err) {
+            if (geocodeAbortRef.current !== abortController) return;
             if (err?.name === 'AbortError') {
                 showToast('Busca de endereços cancelada.', 'info');
             } else {
@@ -818,6 +821,7 @@ export const useRoutePlanning = ({
             const currentItems = itemsRef.current;
             const currentStatuses = stopStatusesRef.current;
             if (status === 'ready' && isOnline && currentItems.length > 0) {
+                const seq = ++reoptSeqRef.current;
                 const fixedPart = currentItems.filter((item, idx) => (
                     idx === 0 || (currentStatuses[String(item.id)] || 'pending') !== 'pending'
                 ));
@@ -835,6 +839,7 @@ export const useRoutePlanning = ({
                         optimizeBy,
                         routeProfile
                     });
+                    if (seq !== reoptSeqRef.current) return false;
                     setItems([...fixedPart, ...optimized.orderedItems.slice(1), ...pendingWithoutCoords]);
                     setRouteInfo((prev) => ({
                         ...prev,

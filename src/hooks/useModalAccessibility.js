@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 
 const FOCUSABLE_SELECTOR = [
     'a[href]',
@@ -9,7 +9,15 @@ const FOCUSABLE_SELECTOR = [
     '[tabindex]:not([tabindex="-1"])'
 ].join(', ');
 
-export const useModalAccessibility = (isOpen, onClose, containerRef) => {
+export const useModalAccessibility = (isOpen, onClose, containerRef, closeDisabled = false) => {
+    const onCloseRef = useRef(onClose);
+    const closeDisabledRef = useRef(closeDisabled);
+
+    useEffect(() => {
+        onCloseRef.current = onClose;
+        closeDisabledRef.current = closeDisabled;
+    }, [onClose, closeDisabled]);
+
     useEffect(() => {
         if (!isOpen) return undefined;
 
@@ -34,7 +42,7 @@ export const useModalAccessibility = (isOpen, onClose, containerRef) => {
         const onKeyDown = (event) => {
             if (event.key === 'Escape') {
                 event.preventDefault();
-                onClose?.();
+                if (!closeDisabledRef.current) onCloseRef.current?.();
                 return;
             }
             if (event.key !== 'Tab') return;
@@ -60,5 +68,5 @@ export const useModalAccessibility = (isOpen, onClose, containerRef) => {
                 previousFocus.focus();
             }
         };
-    }, [isOpen, onClose, containerRef]);
+    }, [isOpen, containerRef]);
 };

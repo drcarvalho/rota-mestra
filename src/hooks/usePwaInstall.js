@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 const INSTALL_DISMISS_KEY = 'rota_mestra_install_dismissed_v1';
 const DISMISS_COOLDOWN_MS = 7 * 24 * 60 * 60 * 1000;
@@ -17,6 +17,11 @@ const readInstallDismissed = () => {
 };
 
 export const usePwaInstall = (onFeedback) => {
+    const onFeedbackRef = useRef(onFeedback);
+    useEffect(() => {
+        onFeedbackRef.current = onFeedback;
+    }, [onFeedback]);
+
     const [installPromptEvent, setInstallPromptEvent] = useState(null);
     const [isInstallBannerDismissed, setIsInstallBannerDismissed] = useState(readInstallDismissed);
     const [isAppInstalled, setIsAppInstalled] = useState(() => {
@@ -39,7 +44,7 @@ export const usePwaInstall = (onFeedback) => {
         const onAppInstalled = () => {
             setIsAppInstalled(true);
             setInstallPromptEvent(null);
-            onFeedback?.('Atalho criado na tela inicial.', 'success');
+            onFeedbackRef.current?.('Atalho criado na tela inicial.', 'success');
         };
 
         const mediaQuery = window.matchMedia('(display-mode: standalone)');
@@ -61,7 +66,7 @@ export const usePwaInstall = (onFeedback) => {
             if (mediaQuery.removeEventListener) mediaQuery.removeEventListener('change', onDisplayModeChange);
             else mediaQuery.removeListener(onDisplayModeChange);
         };
-    }, [onFeedback]);
+    }, []);
 
     const dismissInstallBanner = () => {
         setIsInstallBannerDismissed(true);

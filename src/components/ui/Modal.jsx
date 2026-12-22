@@ -13,7 +13,7 @@ const Modal = ({
     children
 }) => {
     const modalRef = useRef(null);
-    useModalAccessibility(Boolean(isOpen), onClose, modalRef);
+    useModalAccessibility(Boolean(isOpen), onClose, modalRef, closeDisabled);
 
     if (!isOpen) return null;
 

@@ -218,7 +218,12 @@ const MobileMapHud = ({
 
     const addressParts = formatStopAddressParts(currentItem);
     const isMultiPackageStop = deliveryCountMode === 'stops' && currentStopInfo?.itemIds?.length > 1;
-    const pendingInStop = currentStopProgress?.pending ?? 0;
+    const pendingStopItemIds = isMultiPackageStop
+        ? currentStopItems
+            .filter((pkg) => (stopStatuses[String(pkg.id)] || 'pending') === 'pending')
+            .map((pkg) => pkg.id)
+        : [];
+    const pendingInStop = pendingStopItemIds.length;
     const whatsappUrl = buildWhatsAppDeliveryUrl(currentItem);
     const navLabel = navApp === 'waze' ? 'Abrir no Waze' : 'Abrir no Google Maps';
     const navLabelShort = navApp === 'waze' ? 'Navegar · Waze' : 'Navegar · Maps';
@@ -343,7 +348,7 @@ const MobileMapHud = ({
                             <button
                                 type="button"
                                 className="btn btn-outline btn-sm btn-full btn-success-soft"
-                                onClick={() => onMarkStopDone(currentStopInfo.itemIds)}
+                                onClick={() => onMarkStopDone(pendingStopItemIds)}
                             >
                                 <Check size={14} aria-hidden="true" /> Todos entregues ({pendingInStop})
                             </button>
@@ -390,7 +395,7 @@ const MobileMapHud = ({
                             <button
                                 type="button"
                                 className="btn btn-outline btn-sm btn-full btn-danger-soft"
-                                onClick={() => onRequestStopFail(currentStopInfo.itemIds)}
+                                onClick={() => onRequestStopFail(pendingStopItemIds)}
                             >
                                 Não entreguei ({pendingInStop})
                             </button>

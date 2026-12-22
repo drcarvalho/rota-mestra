@@ -75,9 +75,12 @@ const ActiveStopCardBody = ({
     const canSkip = deliveryStats.pending > 1 && currentIdx > 0;
     const resolvedCount = deliveryStats.done + deliveryStats.failed;
     const isMultiPackageStop = deliveryCountMode === 'stops' && currentStopItems.length > 1;
-    const pendingInCurrentStop = isMultiPackageStop
-        ? currentStopItems.filter((pkg) => (stopStatuses[String(pkg.id)] || 'pending') === 'pending').length
-        : 1;
+    const pendingStopItemIds = isMultiPackageStop
+        ? currentStopItems
+            .filter((pkg) => (stopStatuses[String(pkg.id)] || 'pending') === 'pending')
+            .map((pkg) => pkg.id)
+        : [];
+    const pendingInCurrentStop = isMultiPackageStop ? pendingStopItemIds.length : 1;
     const primaryNavLabel = navApp === 'waze' ? 'Abrir no Waze' : 'Abrir no Google Maps';
     const altNavLabel = navApp === 'waze' ? 'Google Maps' : 'Waze';
     const timeWindowLabel = formatTimeWindow(currentItem);
@@ -162,7 +165,7 @@ const ActiveStopCardBody = ({
                             <button
                                 type="button"
                                 className="chip-btn"
-                                onClick={() => onMarkStopDone(currentStopInfo.itemIds)}
+                                onClick={() => onMarkStopDone(pendingStopItemIds)}
                             >
                                 Todos entregues
                             </button>

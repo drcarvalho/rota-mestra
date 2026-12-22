@@ -685,7 +685,7 @@ const RouteDetails = ({
                                                 )}
                                             </div>
                                             {idx > 0 && (
-                                                <div className="route-stop-quick-icons">
+                                                <div className="route-stop-quick-icons" onClick={(e) => { if (selectionMode) e.stopPropagation(); }}>
                                                     {canPinOnMap && (
                                                         <button
                                                             type="button"
@@ -753,7 +753,7 @@ const RouteDetails = ({
                                         )}
 
                                         {idx > 0 && !isEditing && (
-                                            <div className="route-stop-actions">
+                                            <div className="route-stop-actions" onClick={(e) => { if (selectionMode) e.stopPropagation(); }}>
                                                 {onNavigateStop && (
                                                     <button
                                                         type="button"

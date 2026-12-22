@@ -185,12 +185,15 @@ export const useRouteHistory = (historyKey) => {
         return [];
     });
 
-    const persistHistory = (nextHistory) => {
+    const persistHistory = (nextOrUpdater) => {
         if (isErasingLocalData()) return;
         hasMutatedRef.current = true;
-        setRouteHistory(nextHistory);
-        void setIdbItem(historyKey, nextHistory);
-        safeStorageWriteBounded(historyKey, JSON.stringify(nextHistory));
+        setRouteHistory((prev) => {
+            const nextHistory = typeof nextOrUpdater === 'function' ? nextOrUpdater(prev) : nextOrUpdater;
+            void setIdbItem(historyKey, nextHistory);
+            safeStorageWriteBounded(historyKey, JSON.stringify(nextHistory));
+            return nextHistory;
+        });
     };
 
     useEffect(() => {
