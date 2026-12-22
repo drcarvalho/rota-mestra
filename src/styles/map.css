@@ -292,6 +292,9 @@
   }
 
   .map-mobile-summary-chip {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
     padding: 0.36rem 0.7rem;
     border-radius: 999px;
     font-size: 0.74rem;
@@ -320,9 +323,10 @@
   }
 
   .map-overlay-controls .map-overlay-ctrl-btn {
-    width: 40px;
-    height: 40px;
-    min-height: 40px;
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    min-height: 44px;
     padding: 0;
     border-radius: 999px;
     justify-content: center;
@@ -562,9 +566,10 @@
 }
 
 .hud-sheet-handle {
+  position: relative;
   width: 100%;
-  min-height: 18px;
-  padding: 2px 0 4px;
+  min-height: 22px;
+  padding: 4px 0;
   border: 0;
   background: transparent;
   display: flex;
@@ -572,6 +577,12 @@
   justify-content: center;
   cursor: pointer;
   touch-action: manipulation;
+}
+
+.hud-sheet-handle::after {
+  content: '';
+  position: absolute;
+  inset: -2px 0 -4px;
 }
 
 .hud-sheet-grip {
@@ -582,8 +593,9 @@
 }
 
 .hud-toggle-btn {
-  width: 32px;
-  height: 32px;
+  position: relative;
+  width: 36px;
+  height: 36px;
   border: 0;
   border-radius: 999px;
   background: var(--surface-subtle);
@@ -592,6 +604,17 @@
   place-items: center;
   cursor: pointer;
   touch-action: manipulation;
+}
+
+.hud-toggle-btn::after {
+  content: '';
+  position: absolute;
+  inset: -4px;
+}
+
+.hud-head .chip-btn-undo {
+  min-height: 36px;
+  padding: 0.2rem 0.6rem;
 }
 
 .hud-compact-actions {

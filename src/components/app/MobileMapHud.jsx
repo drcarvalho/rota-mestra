@@ -41,7 +41,7 @@ const MobileMapHud = ({
     onShareDaySummary,
     onResetWorkspace
 }) => {
-    const [showExtra, setShowExtra] = useState(false);
+    const [extraForStopKey, setExtraForStopKey] = useState(null);
     // Começa enxuto (2 linhas) para deixar a maior parte do mapa livre no celular.
     const [compactMode, setCompactMode] = useState(true);
     const [confirmingId, setConfirmingId] = useState(null);
@@ -97,21 +97,34 @@ const MobileMapHud = ({
 
     const addressParts = formatStopAddressParts(currentItem);
     const isMultiPackageStop = deliveryCountMode === 'stops' && currentStopInfo?.itemIds?.length > 1;
+    const currentStopKey = currentStopInfo?.stopKey || String(currentItem.id);
+    const showExtra = extraForStopKey === currentStopKey;
+    const setShowExtra = (next) => {
+        setExtraForStopKey((prev) => {
+            const isOpen = prev === currentStopKey;
+            const resolved = typeof next === 'function' ? next(isOpen) : Boolean(next);
+            return resolved ? currentStopKey : null;
+        });
+    };
     const pendingInStop = currentStopProgress?.pending ?? 0;
     const whatsappUrl = buildWhatsAppDeliveryUrl(currentItem);
     const hasExtraActions = canSkipCurrent || isMultiPackageStop || Boolean(whatsappUrl) || Boolean(onSnapStopToGps) || Boolean(onOpenPackageFinder) || Boolean(onOpenAllPoints);
     const navLabel = navApp === 'waze' ? 'Abrir no Waze' : 'Abrir no Google Maps';
     const navLabelShort = navApp === 'waze' ? 'Waze' : 'Maps';
 
+    const toggleCompactMode = () => {
+        setCompactMode((wasCompact) => {
+            if (!wasCompact) setExtraForStopKey(null);
+            return !wasCompact;
+        });
+    };
+
     return (
         <div className={`hud-card ${compactMode ? 'hud-card-compact' : ''}`} role="region" aria-label="Próxima entrega no mapa">
             <button
                 type="button"
                 className="hud-sheet-handle"
-                onClick={() => {
-                    setCompactMode((v) => !v);
-                    if (!compactMode) setShowExtra(false);
-                }}
+                onClick={toggleCompactMode}
                 aria-label={compactMode ? 'Expandir detalhes da entrega' : 'Recolher detalhes da entrega'}
                 aria-expanded={!compactMode}
             >
@@ -133,7 +146,9 @@ const MobileMapHud = ({
                     )}
                     {compactMode && isMultiPackageStop && (
                         <span className="hud-meta tabular-nums">
-                            · {currentStopInfo.packageCount} pct
+                            · {currentStopProgress?.done > 0
+                                ? `${currentStopProgress.done}/${currentStopProgress.total} pct`
+                                : `${currentStopInfo.packageCount} pct`}
                         </span>
                     )}
                 </div>
@@ -153,11 +168,9 @@ const MobileMapHud = ({
                     <button
                         type="button"
                         className="hud-toggle-btn"
-                        onClick={() => {
-                            setCompactMode((v) => !v);
-                            if (!compactMode) setShowExtra(false);
-                        }}
+                        onClick={toggleCompactMode}
                         aria-label={compactMode ? 'Mostrar detalhes da entrega' : 'Recolher detalhes da entrega'}
+                        aria-expanded={!compactMode}
                         title={compactMode ? 'Ver mais' : 'Recolher'}
                     >
                         {compactMode ? <ChevronUp size={15} aria-hidden="true" /> : <ChevronDown size={15} aria-hidden="true" />}

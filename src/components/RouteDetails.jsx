@@ -348,9 +348,8 @@ const RouteDetails = ({
         { key: 'failed', label: 'Não entregues', count: filterCounts.failed }
     ];
 
-    return (
-        <div className="route-details-wrap">
-            <Card>
+    const stopsCard = (
+        <Card>
                 <SectionHeader
                     title={loadingOrder ? 'Ordem de carregamento' : 'Ordem das paradas'}
                     subtitle={loadingOrder
@@ -838,8 +837,10 @@ const RouteDetails = ({
                     )}
                 </div>
             </Card>
+    );
 
-            <Card className="no-print">
+    const exportCard = (
+        <Card className="no-print">
                 <details open={defaultExportOpen}>
                     <summary className="disclosure-row" style={{ border: 'none', background: 'transparent', padding: '0.2rem 0' }}>
                         <span>Compartilhar e baixar</span>
@@ -895,6 +896,21 @@ const RouteDetails = ({
                     </div>
                 </details>
             </Card>
+    );
+
+    return (
+        <div className="route-details-wrap">
+            {defaultExportOpen ? (
+                <>
+                    {exportCard}
+                    {stopsCard}
+                </>
+            ) : (
+                <>
+                    {stopsCard}
+                    {exportCard}
+                </>
+            )}
         </div>
     );
 };

@@ -808,8 +808,10 @@ function App() {
     setMobileView('map');
   }, []);
 
+  const hideBetaBanner = betaBannerDismissed || (isMobile && status === 'ready' && mobileView === 'map');
+
   return (
-    <div className={`app-shell ${FREE_BETA && !betaBannerDismissed ? 'has-beta-strip' : ''}`}>
+    <div className={`app-shell ${FREE_BETA && !hideBetaBanner ? 'has-beta-strip' : ''}`}>
       <AppHeader
         status={status}
         isProcessing={isProcessing}
@@ -820,7 +822,7 @@ function App() {
         isMobile={isMobile}
         hasItems={items.length > 0}
         isDarkMode={isDarkMode}
-        betaBannerDismissed={betaBannerDismissed || (isMobile && status === 'ready' && mobileView === 'map')}
+        betaBannerDismissed={hideBetaBanner}
         onResetWorkspace={resetWorkspace}
         onToggleTheme={toggleTheme}
         onOpenPlans={() => setShowPlans(true)}

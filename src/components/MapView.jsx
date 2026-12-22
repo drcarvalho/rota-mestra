@@ -168,13 +168,13 @@ function MapViewportController({
         }
 
         if (followMode === 'route' && bounds && bounds.length > 0) {
-            const boundsKey = `${bounds.length}|${bounds[0][0].toFixed(4)},${bounds[0][1].toFixed(4)}|${recenterNonce}`;
+            const boundsKey = `${bounds.length}|${bounds[0][0].toFixed(4)},${bounds[0][1].toFixed(4)}|${recenterNonce}|${hasBottomOverlay ? 1 : 0}`;
             if (boundsKey === lastBoundsKeyRef.current && recenterNonce === 0) return;
             lastBoundsKeyRef.current = boundsKey;
             try {
                 map.fitBounds(bounds, {
                     paddingTopLeft: [32, hasBottomOverlay ? 56 : 48],
-                    paddingBottomRight: [hasBottomOverlay ? 58 : 42, hasBottomOverlay ? 172 : 48]
+                    paddingBottomRight: [hasBottomOverlay ? 58 : 42, hasBottomOverlay ? 220 : 48]
                 });
             } catch (err) {
                 console.warn('Map fitBounds error:', err);
