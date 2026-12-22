@@ -20,6 +20,17 @@ const MAX_SHARE_ITEMS = 500;
 // NOT enforced (everyone gets the Pro defaults, i.e. the historical
 // behaviour), so existing deployments do not regress. Issuing/revoking
 // tokens and charging for them is the operator's job, outside this API.
+//
+// FREE BETA (growth phase, the default): while the beta is on, the Free×Pro
+// limits are NOT enforced for anyone — token or not, everyone gets the Pro
+// limits — so the product is genuinely free until there are many users. The
+// beta is ON by default and only FREE_BETA=false turns it off, restoring the
+// exact behaviour above. The frontend mirrors this with VITE_FREE_BETA=false
+// (src/config/plans.js); both sides must agree when billing starts. The
+// beta never weakens the safety limits (rate limits, payload caps, pins/
+// share protections): those are abuse controls, not paywalls.
+export const isFreeBetaEnabled = () =>
+    String(process.env.FREE_BETA ?? '').trim().toLowerCase() !== 'false';
 const parseNonNegativeIntEnv = (value, fallback) => {
     const parsed = Number.parseInt(String(value ?? ''), 10);
     return Number.isFinite(parsed) && parsed >= 0 ? parsed : fallback;
@@ -45,20 +56,25 @@ const extractBearerToken = (req) => {
 };
 
 export const resolvePlan = (req) => {
+    const freeBeta = isFreeBetaEnabled();
     const proTokens = parseProTokens();
-    const configured = proTokens.length > 0;
-    if (!configured) return { plan: 'free', enforced: false, teamCode: null };
     const provided = String(req?.headers?.['x-plan-token'] || '').trim() || extractBearerToken(req);
     const match = provided
         ? proTokens.find((entry) => timingSafeTokenMatch(provided, entry.token))
         : null;
+    // Beta on: nobody is limited, but a valid token still identifies the
+    // plan/team truthfully in responses (and pins token checks are separate).
+    if (freeBeta) {
+        return { plan: match ? 'pro' : 'free', enforced: false, freeBeta: true, teamCode: match?.teamCode ?? null };
+    }
+    if (proTokens.length === 0) return { plan: 'free', enforced: false, freeBeta: false, teamCode: null };
     return match
-        ? { plan: 'pro', enforced: true, teamCode: match.teamCode }
-        : { plan: 'free', enforced: true, teamCode: null };
+        ? { plan: 'pro', enforced: true, freeBeta: false, teamCode: match.teamCode }
+        : { plan: 'free', enforced: true, freeBeta: false, teamCode: null };
 };
 
 const getPlanLimits = (planInfo) => {
-    const isFreeEnforced = planInfo.enforced && planInfo.plan === 'free';
+    const isFreeEnforced = !planInfo.freeBeta && planInfo.enforced && planInfo.plan === 'free';
     const pick = (freeEnv, freeDefault, proEnv, proDefault) => (isFreeEnforced
         ? parsePositiveIntEnv(process.env[freeEnv], freeDefault)
         : parsePositiveIntEnv(process.env[proEnv], proDefault));
@@ -205,19 +221,52 @@ const sanitizeGeocodeResults = (data) => (Array.isArray(data) ? data : [])
 // HERE_API_KEY). Set NOMINATIM_MIN_INTERVAL_MS=0 only for your own instance.
 let nominatimChain = Promise.resolve();
 let lastNominatimAt = 0;
+let nominatimQueueDepth = 0;
 const waitForNominatimSlot = (baseUrl) => {
     const isPublicInstance = /(^|\.)nominatim\.openstreetmap\.org$/i.test(safeHostname(baseUrl));
     const intervalMs = process.env.NOMINATIM_MIN_INTERVAL_MS !== undefined
         ? parseNonNegativeIntEnv(process.env.NOMINATIM_MIN_INTERVAL_MS, 1100)
         : (isPublicInstance ? 1100 : 0);
     if (intervalMs <= 0) return Promise.resolve();
+    // Bounded queue: with many free users an unbounded 1 req/s queue just
+    // turns into client timeouts piling up. Fail fast (503 + Retry-After,
+    // fallbacks still run) instead of queueing minutes of work.
+    const maxQueue = parsePositiveIntEnv(process.env.NOMINATIM_MAX_QUEUE, 40);
+    if (nominatimQueueDepth >= maxQueue) {
+        const busy = new Error('nominatim_queue_full');
+        busy.code = 'nominatim_queue_full';
+        return Promise.reject(busy);
+    }
+    nominatimQueueDepth += 1;
     const run = async () => {
-        const waitMs = Math.max(0, lastNominatimAt + intervalMs - Date.now());
-        if (waitMs > 0) await new Promise((resolve) => setTimeout(resolve, waitMs));
-        lastNominatimAt = Date.now();
+        try {
+            const waitMs = Math.max(0, lastNominatimAt + intervalMs - Date.now());
+            if (waitMs > 0) await new Promise((resolve) => setTimeout(resolve, waitMs));
+            lastNominatimAt = Date.now();
+        } finally {
+            nominatimQueueDepth -= 1;
+        }
     };
     nominatimChain = nominatimChain.then(run, run);
     return nominatimChain;
+};
+
+// In-flight dedupe: identical cache misses arriving together (a whole team
+// importing similar routes) share ONE upstream call instead of stampeding
+// the public Nominatim/OSRM. Per-instance only; the shared cache covers
+// the rest. Bounded so the map itself cannot grow without limit.
+const inFlightUpstream = new Map();
+const dedupeUpstream = (key, factory) => {
+    const existing = inFlightUpstream.get(key);
+    if (existing) return existing;
+    if (inFlightUpstream.size >= 500) return factory();
+    const promise = Promise.resolve()
+        .then(factory)
+        .finally(() => {
+            if (inFlightUpstream.get(key) === promise) inFlightUpstream.delete(key);
+        });
+    inFlightUpstream.set(key, promise);
+    return promise;
 };
 
 const safeHostname = (value) => {
@@ -391,7 +440,7 @@ const processGeocodeRequestInner = async ({
         // Batch cache lookup only: never calls the upstream, so it is safe to
         // answer even when the shared cache is not configured.
         if (!store?.isConfigured?.()) {
-            return { status: 200, headers: { ...rateHeaders, 'Cache-Control': 'no-store' }, body: { ok: true, configured: false, plan: planInfo.plan, results: {} } };
+            return { status: 200, headers: { ...rateHeaders, 'Cache-Control': 'no-store' }, body: { ok: true, configured: false, plan: planInfo.plan, freeBeta: planInfo.freeBeta, results: {} } };
         }
         const rawQueries = Array.isArray(body?.queries) ? body.queries.slice(0, limits.geocodeBatchMax) : [];
         const entries = rawQueries
@@ -410,7 +459,7 @@ const processGeocodeRequestInner = async ({
             .filter(Boolean);
 
         if (entries.length === 0) {
-            return { status: 200, headers: { ...rateHeaders, 'Cache-Control': 'no-store' }, body: { ok: true, configured: true, plan: planInfo.plan, results: {} } };
+            return { status: 200, headers: { ...rateHeaders, 'Cache-Control': 'no-store' }, body: { ok: true, configured: true, plan: planInfo.plan, freeBeta: planInfo.freeBeta, results: {} } };
         }
 
         const uniqueCacheKeys = [...new Set(entries.map((entry) => entry.cacheKey))];
@@ -430,7 +479,7 @@ const processGeocodeRequestInner = async ({
             const hit = byCacheKey.get(cacheKey);
             if (hit) results[id] = hit;
         });
-        return { status: 200, headers: { ...rateHeaders, 'Cache-Control': 'no-store' }, body: { ok: true, configured: true, plan: planInfo.plan, results } };
+        return { status: 200, headers: { ...rateHeaders, 'Cache-Control': 'no-store' }, body: { ok: true, configured: true, plan: planInfo.plan, freeBeta: planInfo.freeBeta, results } };
     }
 
     const q = String(query?.q || '').trim();
@@ -454,32 +503,38 @@ const processGeocodeRequestInner = async ({
         };
     }
 
-    let upstreamStatus = 504;
-    let upstreamOk = false;
-    let validData = [];
+    const upstreamResult = await dedupeUpstream(`geocode:${cacheKey}`, async () => {
+        try {
+            const upstream = new URL(`${nominatimBaseUrl}/search`);
+            upstream.searchParams.set('format', 'json');
+            upstream.searchParams.set('addressdetails', '1');
+            upstream.searchParams.set('accept-language', 'pt-BR');
+            upstream.searchParams.set('q', q);
+            upstream.searchParams.set('limit', String(limit));
+            upstream.searchParams.set('countrycodes', countrycodes);
 
-    try {
-        const upstream = new URL(`${nominatimBaseUrl}/search`);
-        upstream.searchParams.set('format', 'json');
-        upstream.searchParams.set('addressdetails', '1');
-        upstream.searchParams.set('accept-language', 'pt-BR');
-        upstream.searchParams.set('q', q);
-        upstream.searchParams.set('limit', String(limit));
-        upstream.searchParams.set('countrycodes', countrycodes);
-
-        await waitForNominatimSlot(nominatimBaseUrl);
-        const upstreamRes = await fetch(upstream, {
-            headers: { 'User-Agent': userAgent, Accept: 'application/json' },
-            signal: AbortSignal.timeout(7000)
-        });
-        upstreamStatus = upstreamRes.status;
-        upstreamOk = upstreamRes.ok;
-        const data = upstreamOk ? await upstreamRes.json().catch(() => []) : [];
-        validData = sanitizeGeocodeResults(data);
-    } catch {
-        upstreamStatus = 504;
-        upstreamOk = false;
-    }
+            await waitForNominatimSlot(nominatimBaseUrl);
+            const upstreamRes = await fetch(upstream, {
+                headers: { 'User-Agent': userAgent, Accept: 'application/json' },
+                signal: AbortSignal.timeout(7000)
+            });
+            const data = upstreamRes.ok ? await upstreamRes.json().catch(() => []) : [];
+            return {
+                upstreamStatus: upstreamRes.status,
+                upstreamOk: upstreamRes.ok,
+                validData: sanitizeGeocodeResults(data),
+                busy: false
+            };
+        } catch (err) {
+            return {
+                upstreamStatus: 504,
+                upstreamOk: false,
+                validData: [],
+                busy: err?.code === 'nominatim_queue_full'
+            };
+        }
+    });
+    const { upstreamStatus, upstreamOk, validData, busy: upstreamBusy } = upstreamResult;
 
     if (upstreamOk && validData.length > 0) {
         await safeSetJson(store, cacheKey, validData, cacheTtl);
@@ -531,6 +586,22 @@ const processGeocodeRequestInner = async ({
                 data: [],
                 ...(cepHint ? { cepHint } : {}),
                 status: upstreamStatus
+            }
+        };
+    }
+
+    if (upstreamBusy) {
+        // Queue full: honest backpressure, nothing cached, client retries.
+        return {
+            status: 503,
+            headers: { ...rateHeaders, 'Cache-Control': 'no-store', 'Retry-After': '5' },
+            body: {
+                ok: false,
+                error: 'geocode_upstream_busy',
+                source: 'nominatim-api',
+                data: [],
+                ...(cepHint ? { cepHint } : {}),
+                status: 503
             }
         };
     }
@@ -636,7 +707,7 @@ const processRouteRequestInner = async ({
         return {
             status: 403,
             headers,
-            body: { ok: false, error: 'plan_limit_exceeded', plan: planInfo.plan, limit: limits.routeMaxPoints }
+            body: { ok: false, error: 'plan_limit_exceeded', plan: planInfo.plan, freeBeta: planInfo.freeBeta, limit: limits.routeMaxPoints }
         };
     }
     const hasOutOfRange = pairs.some((pair) => {
@@ -660,21 +731,25 @@ const processRouteRequestInner = async ({
     }
 
     const bases = primaryOsrm === fallbackOsrm ? [primaryOsrm] : [primaryOsrm, fallbackOsrm];
-    for (let i = 0; i < bases.length; i += 1) {
-        try {
-            const payload = await fetchOsrmFromBase(bases[i], service, coords, queryString);
-            if (payload) {
-                await safeSetJson(store, cacheKey, payload, cacheTtl);
-                if (req.method === 'GET') headers['Cache-Control'] = EDGE_ROUTE_CACHE_HEADER;
-                return {
-                    status: 200,
-                    headers,
-                    body: { ok: true, source: i === 0 ? 'osrm-primary' : 'osrm-fallback', attribution: '© OpenStreetMap contributors', data: payload }
-                };
+    const upstreamResult = await dedupeUpstream(`route:${cacheKey}`, async () => {
+        for (let i = 0; i < bases.length; i += 1) {
+            try {
+                const payload = await fetchOsrmFromBase(bases[i], service, coords, queryString);
+                if (payload) return { payload, source: i === 0 ? 'osrm-primary' : 'osrm-fallback' };
+            } catch {
+                // Try next mirror
             }
-        } catch {
-            // Try next mirror
         }
+        return { payload: null, source: null };
+    });
+    if (upstreamResult.payload) {
+        await safeSetJson(store, cacheKey, upstreamResult.payload, cacheTtl);
+        if (req.method === 'GET') headers['Cache-Control'] = EDGE_ROUTE_CACHE_HEADER;
+        return {
+            status: 200,
+            headers,
+            body: { ok: true, source: upstreamResult.source, attribution: '© OpenStreetMap contributors', data: upstreamResult.payload }
+        };
     }
 
     return {
@@ -773,7 +848,7 @@ const processPinsRequestInner = async ({ req, body = {}, store }) => {
         const rawKeys = Array.isArray(body?.keys) ? body.keys.slice(0, limits.pinsLookupMaxKeys * 2) : [];
         const cleanKeys = [...new Set(rawKeys.map(sanitizePinKey).filter(Boolean))].slice(0, limits.pinsLookupMaxKeys);
         if (cleanKeys.length === 0) {
-            return { status: 200, headers, body: { ok: true, configured: true, teamCode, plan: planInfo.plan, pins: {} } };
+            return { status: 200, headers, body: { ok: true, configured: true, teamCode, plan: planInfo.plan, freeBeta: planInfo.freeBeta, pins: {} } };
         }
         const storageKeys = [
             ...cleanKeys.map((key) => buildPinStorageKey(teamCode, key)),
@@ -790,7 +865,7 @@ const processPinsRequestInner = async ({ req, body = {}, store }) => {
                 pins[key] = publicPinRecord(parsed);
             }
         });
-        return { status: 200, headers, body: { ok: true, configured: true, teamCode, plan: planInfo.plan, pins } };
+        return { status: 200, headers, body: { ok: true, configured: true, teamCode, plan: planInfo.plan, freeBeta: planInfo.freeBeta, pins } };
     }
 
     if (action === 'save') {
@@ -823,7 +898,7 @@ const processPinsRequestInner = async ({ req, body = {}, store }) => {
             return { status: 503, headers, body: { ok: false, error: 'pin_storage_unavailable' } };
         }
         logApiEvent('info', 'pin_saved', { requestId });
-        return { status: 200, headers, body: { ok: true, configured: true, teamCode, plan: planInfo.plan, key, pin: publicPinRecord(record) } };
+        return { status: 200, headers, body: { ok: true, configured: true, teamCode, plan: planInfo.plan, freeBeta: planInfo.freeBeta, key, pin: publicPinRecord(record) } };
     }
 
     return { status: 400, headers, body: { ok: false, error: 'invalid_action' } };
@@ -997,7 +1072,7 @@ const processShareRequestInner = async ({ req, query = {}, body = {}, store }) =
         return {
             status: 403,
             headers,
-            body: { ok: false, error: 'plan_limit_exceeded', plan: planInfo.plan, limit: limits.shareMaxItems }
+            body: { ok: false, error: 'plan_limit_exceeded', plan: planInfo.plan, freeBeta: planInfo.freeBeta, limit: limits.shareMaxItems }
         };
     }
 
@@ -1035,7 +1110,7 @@ const processShareRequestInner = async ({ req, query = {}, body = {}, store }) =
         return { status: 503, headers, body: { ok: false, error: 'share_storage_unavailable' } };
     }
     logApiEvent('info', 'route_shared', { requestId, itemCount: snapshot.items.length });
-    return { status: 200, headers, body: { ok: true, code, plan: planInfo.plan, expiresInSeconds: shareTtl } };
+    return { status: 200, headers, body: { ok: true, code, plan: planInfo.plan, freeBeta: planInfo.freeBeta, expiresInSeconds: shareTtl } };
 };
 
 // --- Shared guards: security headers, CORS, OPTIONS, honest 500 -------------

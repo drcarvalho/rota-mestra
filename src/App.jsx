@@ -18,6 +18,10 @@ import {
 import { removeIdbItem } from './utils/idbStorage';
 import { exportLocalData, eraseLocalData } from './utils/localData';
 import { handleTabListKeyDown } from './utils/a11y';
+import {
+  FREE_BETA, buildDemoRoute, isDemoItems, loadSavedStart,
+  normalizeAddressKey, trackEvent
+} from './utils/growth';
 
 import Button from './components/ui/Button';
 import OperationalDashboard from './components/app/OperationalDashboard';
@@ -117,6 +121,9 @@ function App() {
   const [showRouteOptions, setShowRouteOptions] = useState(false);
   const [showPasteModal, setShowPasteModal] = useState(false);
   const [showPlans, setShowPlans] = useState(false);
+  const [betaBannerDismissed, setBetaBannerDismissed] = useState(() => {
+    try { return localStorage.getItem('rota_mestra_beta_banner_dismissed_v1') === '1'; } catch { return false; }
+  });
   const [showLegal, setShowLegal] = useState(false);
   const [nowTick, setNowTick] = useState(() => Date.now());
   const [deliveryCountMode, setDeliveryCountMode] = useState('stops');
@@ -343,6 +350,46 @@ function App() {
     setStopStatuses, setFailureReasons, setDeliveryProofs, setStatus, setDeliveryCountMode
   });
 
+  // Partida salva entra sozinha quando uma planilha nova é importada:
+  // se ela já é uma parada da lista, vira o início; se tem coordenadas
+  // salvas, entra como origem (igual à partida por GPS).
+  const savedStartAppliedRef = useRef('');
+  useEffect(() => {
+    if (status !== 'idle' || items.length < 2 || isDemoItems(items)) return;
+    const savedStart = loadSavedStart();
+    if (!savedStart?.address) return;
+    if (items.some((item) => ['gps-origin', 'saved-origin'].includes(String(item.id)))) return;
+    const signature = `${items.length}:${items[0]?.id}:${items[items.length - 1]?.id}`;
+    if (savedStartAppliedRef.current === signature) return;
+    const savedKey = normalizeAddressKey(savedStart.address);
+    const match = items.find((item) => (
+      normalizeAddressKey(item.streetAddress || item.address) === savedKey
+      || normalizeAddressKey(item.address) === savedKey
+    ));
+    savedStartAppliedRef.current = signature;
+    if (match) {
+      setStartPointId(String(match.id));
+      showToast('Partida salva aplicada como início da rota.', 'info');
+    } else if (savedStart.coords
+      && Number.isFinite(savedStart.coords.lat) && Number.isFinite(savedStart.coords.lon)) {
+      setItems((prev) => [{
+        id: 'saved-origin',
+        label: 'Partida salva',
+        address: savedStart.address,
+        displayAddress: savedStart.address,
+        streetAddress: savedStart.address,
+        coords: savedStart.coords,
+        status: 'success',
+        cacheStatus: 'SAVED_START',
+        geocodeMeta: { strategy: 'saved-start', precision: 'saved', approximate: false },
+        hasStreetNumber: true,
+        priorityWeight: 1
+      }, ...prev]);
+      setStartPointId('saved-origin');
+      showToast('Partida salva entrou como início da rota.', 'info');
+    }
+  }, [status, items, showToast]);
+
   useEffect(() => {
     if (!toast) return undefined;
     const duration = toast.canUndo ? 4500 : toast.type === 'error' ? 4500 : 2800;
@@ -446,6 +493,55 @@ function App() {
     if (isMobile) setMobileView(entry.routeInfo ? 'map' : 'panel');
   };
 
+  const isDemo = isDemoItems(items);
+
+  // Rota de exemplo em 1 toque: dados fictícios com coordenadas embutidas,
+  // sem geocoding/roteamento externos e sem entrar no histórico/resumo.
+  const startDemoRoute = () => {
+    const demo = buildDemoRoute();
+    reoptSeqRef.current += 1;
+    clearUndoSnapshot();
+    setItems(demo.items);
+    setRouteInfo(demo.routeInfo);
+    setRoundTrip(false);
+    setOptimizeBy('distance');
+    setRouteProfile('neutral');
+    setStartPointId(null);
+    setDeliveryCountMode('stops');
+    resetExecutionState(buildInitialStopStatuses(demo.items));
+    setGeocodeIssues([]);
+    setGeocodeIssueEdits({});
+    setStatus('ready');
+    setReadyView('active');
+    setActiveTab('optimizer');
+    setShowMapGuideAlert(false);
+    if (isMobile) setMobileView('map');
+    trackEvent('demo_started');
+    showToast('Rota de exemplo carregada. É só testar: nada aqui é entrega de verdade.', 'info');
+  };
+
+  // Link de convite com ?demo=1 abre direto na rota de exemplo.
+  const demoLinkHandledRef = useRef(false);
+  useEffect(() => {
+    if (demoLinkHandledRef.current || typeof window === 'undefined') return undefined;
+    let wantsDemo = false;
+    try {
+      wantsDemo = new URLSearchParams(window.location.search).get('demo') === '1';
+    } catch {
+      wantsDemo = false;
+    }
+    if (!wantsDemo) return undefined;
+    demoLinkHandledRef.current = true;
+    const nextUrl = new URL(window.location.href);
+    nextUrl.searchParams.delete('demo');
+    window.history.replaceState({}, '', `${nextUrl.pathname}${nextUrl.search}`);
+    // Espera a restauração da rota salva terminar para a demo não ser
+    // sobrescrita por ela.
+    const timer = setTimeout(startDemoRoute, 700);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const handleDeleteHistoryEntry = (entryId) => {
     persistHistory(routeHistory.filter((entry) => entry.id !== entryId));
     showToast('Rota removida do histórico.', 'info');
@@ -547,10 +643,10 @@ function App() {
 
   const isProcessing = status === 'geocoding' || status === 'optimizing' || status === 'uploading';
   const processingLabel = status === 'uploading'
-    ? 'Lendo planilha'
+    ? 'Lendo sua planilha'
     : status === 'geocoding'
-      ? 'Localizando endereços'
-      : 'Montando melhor trajeto';
+      ? 'Achando os endereços no mapa'
+      : 'Montando a melhor ordem';
 
   const packageCount = Math.max(0, items.length - 1);
   const stopGroups = useMemo(() => buildStopGroups(items), [items]);
@@ -702,7 +798,7 @@ function App() {
     : isProcessing
       ? processingLabel
       : routeCount > 0
-        ? 'Planilha pronta'
+        ? 'Planilha carregada'
         : 'Pronto para começar';
 
   const switchToTab = (tabKey) => {
@@ -717,7 +813,7 @@ function App() {
   }, []);
 
   return (
-    <div className="app-shell">
+    <div className={`app-shell ${FREE_BETA && !betaBannerDismissed ? 'has-beta-strip' : ''}`}>
       <header className="topbar no-print">
         <div className="brand">
           <span className="brand-mark" aria-hidden="true">
@@ -726,7 +822,7 @@ function App() {
           </span>
           <div className="brand-text-wrap">
             <span className="brand-name">RotaBoa</span>
-            <span className="brand-tagline hide-mobile">Gestão de entregas</span>
+            <span className="brand-tagline hide-mobile">Rotas de entrega sem complicação</span>
           </div>
         </div>
 
@@ -769,6 +865,28 @@ function App() {
         </div>
       </header>
 
+      {FREE_BETA && !betaBannerDismissed && (
+        <div className="beta-strip no-print" role="note">
+          <span>
+            <strong>Beta gratuito</strong> — todos os recursos liberados por tempo limitado, sem cartão.
+          </span>
+          <button type="button" className="beta-strip-link" onClick={() => setShowPlans(true)}>
+            Ver o que está liberado
+          </button>
+          <button
+            type="button"
+            className="beta-strip-close"
+            aria-label="Fechar aviso do beta gratuito"
+            onClick={() => {
+              try { localStorage.setItem('rota_mestra_beta_banner_dismissed_v1', '1'); } catch { /* noop */ }
+              setBetaBannerDismissed(true);
+            }}
+          >
+            <X size={13} aria-hidden="true" />
+          </button>
+        </div>
+      )}
+
       <main className="main-viewport">
         <aside className={`side-panel ${isMobile && mobileView === 'map' ? 'hidden' : ''}`}>
           <nav className="panel-tabbar-wrapper no-print" aria-label="Seções principais">
@@ -805,8 +923,8 @@ function App() {
                 {(() => {
                   const guideStep = status === 'ready' ? (currentItem ? 3 : 4) : (items.length > 0 || isProcessing) ? 2 : 1;
                   const steps = [
-                    { num: 1, label: 'Importar' },
-                    { num: 2, label: 'Otimizar' },
+                    { num: 1, label: 'Enviar' },
+                    { num: 2, label: 'Montar' },
                     { num: 3, label: 'Entregar' }
                   ];
                   return (
@@ -854,6 +972,8 @@ function App() {
                       onOpenAddStopModal={() => setShowAddStopModal(true)}
                       onLoadHistoryEntry={loadHistoryEntry}
                       onOpenHistoryTab={() => switchToTab('history')}
+                      onStartDemo={startDemoRoute}
+                      onFeedback={showToast}
                     />
 
                     {!isAppInstalled && !isInstallBannerDismissed && (
@@ -880,10 +1000,10 @@ function App() {
                         <h2 className="panel-heading">{processingLabel}</h2>
                         <p className="clean-muted">
                           {status === 'geocoding'
-                            ? `${geocodeMetrics.processed} de ${geocodeMetrics.total} endereços verificados`
+                            ? `${geocodeMetrics.processed} de ${geocodeMetrics.total} endereços achados`
                             : status === 'optimizing'
-                              ? 'Calculando a sequência mais rápida'
-                              : 'Lendo seus pacotes da planilha'}
+                              ? 'Colocando as paradas na melhor ordem'
+                              : 'Lendo as entregas da planilha'}
                         </p>
                       </div>
                       <span className="processing-pct tabular-nums">{progress}%</span>
@@ -941,6 +1061,18 @@ function App() {
 
                 {status === 'ready' && routeInfo && (
                   <div className="animate-fade-in panel-stack">
+                    {isDemo && (
+                      <div className="demo-banner no-print" role="note">
+                        <p>
+                          <strong>Rota de exemplo (dados fictícios).</strong>{' '}
+                          Toque em Navegar, Entregue e Não entregue para testar.
+                          Quando quiser, monte a sua com a planilha do dia.
+                        </p>
+                        <Button variant="primary" size="sm" fullWidth onClick={performResetWorkspace}>
+                          Montar minha rota
+                        </Button>
+                      </div>
+                    )}
                     {isMobile && showMapGuideAlert && mobileView === 'panel' && (
                       <div className="map-guide-alert no-print" role="alert">
                         <div className="map-guide-alert-head">
@@ -1017,7 +1149,7 @@ function App() {
                           onClick={() => setReadyView('export')}
                         >
                           <Share2 size={13} aria-hidden="true" />
-                          <span>Exportar</span>
+                          <span>Enviar</span>
                         </button>
                       </div>
 
@@ -1067,7 +1199,7 @@ function App() {
                               fullWidth
                               onClick={() => setShowAddStopModal(true)}
                             >
-                              <Plus size={14} /> Parada
+                              <Plus size={14} /> Nova parada
                             </Button>
                             <Button
                               variant="outline"
@@ -1075,7 +1207,7 @@ function App() {
                               fullWidth
                               onClick={() => setShowPackageFinder(true)}
                             >
-                              <Search size={14} /> Achar
+                              <Search size={14} /> Achar pacote
                             </Button>
                             <Button
                               variant={showReadyMore ? 'primary' : 'outline'}
@@ -1099,7 +1231,7 @@ function App() {
                                   disabled={isLocatingGps || deliveryStats.pending < 2}
                                 >
                                   <Crosshair size={14} />
-                                  {isLocatingGps ? 'GPS...' : 'Reotimizar GPS'}
+                                  {isLocatingGps ? 'GPS...' : 'Reordenar pelo GPS'}
                                 </Button>
                                 <Button
                                   variant="outline"
@@ -1110,7 +1242,7 @@ function App() {
                                     void handleShareRouteLink();
                                   }}
                                 >
-                                  <ChevronRight size={14} /> Enviar link
+                                  <ChevronRight size={14} /> Enviar rota por link
                                 </Button>
                               </div>
                               <Button
@@ -1122,7 +1254,7 @@ function App() {
                                   setStatus('idle');
                                 }}
                               >
-                                <RefreshCw size={13} /> Voltar e editar opções
+                                <RefreshCw size={13} /> Voltar e mudar a rota
                               </Button>
                             </div>
                           )}
@@ -1198,7 +1330,7 @@ function App() {
                   onCreateDailyReminder={handleCreateDailyReminder}
                   onClearGeocodeCache={() => {
                     clearGeocodeCache();
-                    showToast('Cache local de endereços limpo.', 'success');
+                    showToast('Endereços guardados neste aparelho foram limpos.', 'success');
                   }}
                   fuelPrice={fuelConfig.fuelPrice}
                   autonomy={fuelConfig.autonomy}
@@ -1219,6 +1351,7 @@ function App() {
                   teamCode={teamCode}
                   onChangeTeamCode={setTeamCode}
                   onOpenPlans={() => setShowPlans(true)}
+                  onFeedback={showToast}
                   onOpenLegal={() => setShowLegal(true)}
                   onExportLocalData={async () => {
                     await exportLocalData();
@@ -1456,7 +1589,7 @@ function App() {
 
       {showPlans && (
         <Suspense fallback={null}>
-          <PlansModal isOpen={showPlans} onClose={() => setShowPlans(false)} />
+          <PlansModal isOpen={showPlans} onClose={() => setShowPlans(false)} teamCode={teamCode} onFeedback={showToast} />
         </Suspense>
       )}
 

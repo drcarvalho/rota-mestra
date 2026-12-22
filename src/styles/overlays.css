@@ -386,7 +386,7 @@
 
   .side-panel {
     border-right: none;
-    min-height: calc(100dvh - var(--topbar-h));
+    min-height: calc(100dvh - var(--topbar-h) - var(--beta-h, 0px));
     height: auto;
   }
 
@@ -396,7 +396,7 @@
   }
 
   .map-viewport {
-    height: calc(100dvh - var(--topbar-h));
+    height: calc(100dvh - var(--topbar-h) - var(--beta-h, 0px));
   }
 
   .sticky-cta-bar {

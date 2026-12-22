@@ -91,13 +91,13 @@ const PlannerPanel = ({
             <section className="card planner-card">
                 <div className="card-head-row">
                     <div>
-                        <span className="eyebrow-tag eyebrow-tag-info">Planejamento da rota</span>
+                        <span className="eyebrow-tag eyebrow-tag-info">Confira e monte a rota</span>
                         <h2 className="panel-heading tabular-nums">{routeCountLabel}</h2>
                         <p className="clean-muted">
-                            {subtitleParts.length > 0 ? subtitleParts.join(' · ') : 'Pronta para calcular o trajeto'}
+                            {subtitleParts.length > 0 ? subtitleParts.join(' · ') : 'Pronta para montar a melhor ordem'}
                         </p>
                     </div>
-                    <Button variant="outline" size="sm" onClick={onResetWorkspace} title="Trocar planilha">
+                    <Button variant="outline" size="sm" onClick={onResetWorkspace} title="Enviar outra planilha">
                         <Upload size={14} /> Trocar
                     </Button>
                 </div>
@@ -135,7 +135,7 @@ const PlannerPanel = ({
                         disabled={isLocatingGps}
                     >
                         <Crosshair size={14} aria-hidden="true" />
-                        <span>Quer sair de onde você está? Toque para usar <strong>Partida GPS</strong></span>
+                        <span>Vai sair de onde você está? Toque para usar <strong>minha localização</strong></span>
                     </button>
                 ) : null}
 
@@ -148,7 +148,7 @@ const PlannerPanel = ({
                             onClick={onStartOptimization}
                             disabled={items.length < 2}
                         >
-                            <Zap size={18} /> Otimizar rota <ArrowRight size={17} aria-hidden="true" />
+                            <Zap size={18} /> Montar rota na melhor ordem <ArrowRight size={17} aria-hidden="true" />
                         </Button>
                     </div>
 
@@ -194,7 +194,7 @@ const PlannerPanel = ({
                             onClick={() => setShowStopsPreview((v) => !v)}
                             aria-expanded={showStopsPreview}
                         >
-                            <span>Paradas carregadas ({items.length})</span>
+                            <span>Entregas da planilha ({items.length})</span>
                             {showStopsPreview ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
                         </button>
 
@@ -309,8 +309,12 @@ const PlannerPanel = ({
                 {geocodeIssues.length > 0 && (
                     <div className="geocode-issues-card">
                         <div className="geocode-issues-head">
-                            <p className="field-label">Endereços não encontrados ({geocodeIssues.length})</p>
-                            <p className="field-hint">Ajuste o endereço ou toque em Só CEP para tentar novamente.</p>
+                            <p className="field-label">Não achei estes endereços ({geocodeIssues.length})</p>
+                            <p className="field-hint">
+                                Confira rua e número, escreva o bairro e a cidade por extenso
+                                (sem abreviar) ou toque em <strong>Só CEP</strong> para tentar pelo CEP.
+                                Depois toque em Salvar e montar de novo.
+                            </p>
                         </div>
                         <div className="geocode-issues-list">
                             {geocodeIssues.map((issue) => (
@@ -354,14 +358,14 @@ const PlannerPanel = ({
                         </div>
                         <div className="field-grid-2">
                             <Button variant="primary" size="sm" fullWidth onClick={onApplyGeocodeIssueEdits}>
-                                Salvar e reotimizar
+                                Salvar e montar de novo
                             </Button>
                             <Button variant="ghost" size="sm" fullWidth onClick={onClearGeocodeIssues}>
                                 Dispensar
                             </Button>
                         </div>
                         <Button variant="outline" size="sm" fullWidth onClick={onExportDiagnosticExcel}>
-                            Exportar Excel (.xlsx)
+                            Baixar planilha com o que faltou (.xlsx)
                         </Button>
                     </div>
                 )}

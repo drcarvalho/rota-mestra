@@ -14,10 +14,10 @@ const InstallShortcutBanner = ({
     if (isAppInstalled || isDismissed) return null;
 
     const hintText = canNativeInstall
-        ? 'Abra com 1 toque.'
+        ? 'Abra o RotaBoa com 1 toque, direto da tela inicial.'
         : isIos
-            ? 'Compartilhar → Tela de Início.'
-            : 'Menu (⋮) → Tela inicial.';
+            ? 'Toque em Compartilhar e depois em Adicionar à Tela de Início.'
+            : 'Abra o menu do navegador (⋮) e toque em Adicionar à tela inicial.';
 
     return (
         <div className="install-shortcut-card no-print" role="region" aria-label="Atalho na tela inicial">
@@ -26,7 +26,7 @@ const InstallShortcutBanner = ({
                     <Smartphone size={16} />
                 </div>
                 <div className="install-shortcut-copy">
-                    <p className="install-shortcut-title">Atalho no celular</p>
+                    <p className="install-shortcut-title">Deixe o RotaBoa na tela inicial</p>
                     <p className="install-shortcut-text">{hintText}</p>
                 </div>
                 {canNativeInstall ? (
@@ -43,8 +43,8 @@ const InstallShortcutBanner = ({
                         type="button"
                         className="install-shortcut-close"
                         onClick={onCreateReminder}
-                        aria-label="Lembrete diário às 08:00"
-                        title="Lembrete diário às 08:00"
+                        aria-label="Lembrar todo dia às 08:00"
+                        title="Lembrar todo dia às 08:00"
                     >
                         <Bell size={14} />
                     </button>

@@ -127,7 +127,7 @@ const RouteDetails = ({
 
     const exportCSV = () => {
         const esc = (val) => `"${String(sanitizeSpreadsheetCell(val ?? '')).replace(/"/g, '""')}"`;
-        const headers = ['Ordem', 'SPX TN', 'AT ID', 'Status', 'Motivo Falha', 'Horário Conclusão', 'Comprovante', 'Endereço', 'Bairro', 'CEP', 'Observação', 'Lat', 'Lon', 'Cache Status', 'Precisão'];
+        const headers = ['Ordem', 'SPX TN', 'AT ID', 'Status', 'Motivo Falha', 'Horário Conclusão', 'Comprovante', 'Endereço', 'Bairro', 'CEP', 'Observação', 'Lat', 'Lon', 'Origem do pino', 'Precisão'];
         const rows = routeItems.map((item, idx) => {
             const st = idx === 0 ? 'partida' : (stopStatuses[String(item.id)] || 'pending');
             const proof = deliveryProofs[String(item.id)];
@@ -169,7 +169,7 @@ const RouteDetails = ({
     const handleExportExcel = async () => {
         try {
             const count = await exportEnrichedExcel(routeItems, stopStatuses, { unresolvedItems, failureReasons, deliveryProofs });
-            onActionFeedback?.(`Excel com cache salvo (${count} registros).`, 'success');
+            onActionFeedback?.(`Planilha salva com ${count} entregas.`, 'success');
         } catch {
             onActionFeedback?.('Não foi possível exportar o Excel.', 'error');
         }
@@ -609,7 +609,7 @@ const RouteDetails = ({
                     <summary className="disclosure-row" style={{ border: 'none', background: 'transparent', padding: '0.2rem 0' }}>
                         <span>Exportar e blocos do Maps</span>
                     </summary>
-                    <div style={{ marginTop: '0.75rem' }}>
+                    <div className="stack-top-lg">
                         <div className="field-grid-2">
                             <Button variant="primary" size="sm" fullWidth onClick={openNextStopGoogleMaps} disabled={!hasPendingStop}>
                                 <Navigation size={14} /> Maps (próxima)
@@ -665,7 +665,7 @@ const RouteDetails = ({
                                 size="sm"
                                 fullWidth
                                 onClick={onShareRouteLink}
-                                style={{ marginTop: '0.45rem' }}
+                                className="stack-top"
                             >
                                 <Smartphone size={14} /> Enviar link para outro celular
                             </Button>
@@ -676,9 +676,9 @@ const RouteDetails = ({
                             fullWidth
                             onClick={() => window.print()}
                             disabled={routeItems.length === 0}
-                            style={{ marginTop: '0.45rem' }}
+                            className="stack-top"
                         >
-                            <Printer size={14} /> Imprimir lista operacional
+                            <Printer size={14} /> Imprimir lista de entregas
                         </Button>
                     </div>
                 </details>

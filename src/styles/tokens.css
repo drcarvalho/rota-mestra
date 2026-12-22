@@ -287,12 +287,6 @@ textarea {
   letter-spacing: 0.01em;
 }
 
-.topbar-center {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-}
-
 .topbar-status {
   display: inline-flex;
   align-items: center;
@@ -349,7 +343,7 @@ textarea {
 }
 
 .topbar-btn {
-  min-height: 36px;
+  min-height: 44px;
   padding: 0 0.75rem;
   border-radius: 9px;
   border: 1px solid rgba(255, 255, 255, 0.14);
@@ -374,18 +368,9 @@ textarea {
   transform: scale(0.97);
 }
 
-.topbar-btn-primary {
-  background: var(--primary);
-  border-color: rgba(255, 255, 255, 0.15);
-}
-
-.topbar-btn-primary:hover {
-  background: var(--primary-hover);
-}
-
 .icon-btn {
-  width: 36px;
-  height: 36px;
+  width: 44px;
+  height: 44px;
   border-radius: 9px;
   border: 1px solid rgba(255, 255, 255, 0.14);
   background: rgba(255, 255, 255, 0.07);
@@ -409,7 +394,8 @@ textarea {
 
 /* Main Split Layout */
 .main-viewport {
-  height: calc(100dvh - var(--topbar-h));
+  flex: 1 1 auto;
+  min-height: 0;
   display: grid;
   grid-template-columns: var(--sidebar-w) 1fr;
   min-height: 0;
@@ -447,7 +433,7 @@ textarea {
 }
 
 .panel-tab {
-  min-height: 36px;
+  min-height: 44px;
   border: 1px solid transparent;
   border-radius: 8px;
   background: transparent;
@@ -580,12 +566,6 @@ textarea {
   margin-bottom: 0.35rem;
 }
 
-.eyebrow-tag-success {
-  background: var(--success-soft);
-  color: var(--success-text);
-  border: 1px solid var(--success-border);
-}
-
 .eyebrow-tag-info {
   background: var(--primary-soft);
   color: var(--primary);
@@ -604,10 +584,6 @@ textarea {
 
 .kpi-grid-3 {
   grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-
-.kpi-grid-4 {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 
 .stat-card {
@@ -716,7 +692,7 @@ textarea {
   align-items: center;
   justify-content: center;
   gap: 0.45rem;
-  min-height: 42px;
+  min-height: 44px;
   padding: 0.52rem 0.95rem;
   border-radius: 10px;
   border: 1px solid transparent;
@@ -863,7 +839,7 @@ textarea {
 }
 
 .btn-sm {
-  min-height: 36px;
+  min-height: 44px;
   padding: 0.36rem 0.72rem;
   font-size: 0.79rem;
   border-radius: 8px;
@@ -911,7 +887,7 @@ textarea {
   align-items: center;
   justify-content: center;
   gap: 0.35rem;
-  min-height: 30px;
+  min-height: 44px;
   padding: 0.2rem 0.4rem;
   border: 0;
   border-radius: inherit;
@@ -965,23 +941,6 @@ textarea {
   border-color: var(--success-border);
   color: var(--success-text);
 }
-
-.step-pill {
-  display: inline-flex;
-  align-items: center;
-  width: fit-content;
-  font-size: 0.68rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  padding: 0.16rem 0.52rem;
-  border-radius: 999px;
-  background: var(--primary-soft);
-  border: 1px solid var(--primary-border);
-  color: var(--primary);
-  margin-bottom: 0.35rem;
-}
-
 .btn:focus-visible,
 .topbar-btn:focus-visible,
 .icon-btn:focus-visible,
@@ -990,7 +949,6 @@ textarea {
 .code-chip:focus-visible,
 .filter-pill:focus-visible,
 .disclosure-row:focus-visible,
-.disclosure-card-btn:focus-visible,
 .upload-zone:focus-visible,
 .map-overlay-provider:focus-visible,
 .map-overlay-ctrl-btn:focus-visible,
@@ -998,7 +956,6 @@ textarea {
 .swipe-confirm:focus-visible,
 .segmented-btn:focus-visible,
 .mobile-nav-btn:focus-visible,
-.mobile-nav-cta:focus-visible,
 .map-guide-alert-close:focus-visible,
 .install-shortcut-close:focus-visible,
 .toast-close-btn:focus-visible,
@@ -1027,12 +984,8 @@ textarea {
   border: 1px solid var(--border);
 }
 
-.segmented-control-3 {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-
 .segmented-btn {
-  min-height: 38px;
+  min-height: 44px;
   padding: 0.36rem 0.6rem;
   border: 1px solid transparent;
   border-radius: 8px;
@@ -1195,7 +1148,7 @@ textarea {
 
 .field-control {
   width: 100%;
-  min-height: 40px;
+  min-height: 44px;
   padding: 0.48rem 0.75rem;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border-strong);
@@ -1232,14 +1185,6 @@ textarea {
 
 .metric-strip-2 {
   grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
-.metric-strip-3 {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-
-.metric-strip-4 {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 
 .metric-cell {

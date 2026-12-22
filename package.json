@@ -19,14 +19,15 @@
     "test:address": "node test-address-sanitization.cjs",
     "test:cleanup": "node test-route-cleanup.cjs",
     "test:spx": "node test-spx-parser.cjs",
-    "test": "npm run test:logic && npm run test:stops && npm run test:address && npm run test:cleanup && npm run test:spx && npm run test:upgrades && npm run test:improvements && npm run test:pro",
+    "test": "npm run test:logic && npm run test:stops && npm run test:address && npm run test:cleanup && npm run test:spx && npm run test:upgrades && npm run test:improvements && npm run test:pro && npm run test:beta",
     "test:upgrades": "node test-free-upgrades.cjs",
     "test:improvements": "node test-improvements.cjs",
     "test:pro": "node test-pro-features.cjs",
     "test:e2e": "playwright test",
     "start": "node prod-server.mjs",
     "check": "npm run lint && npm test && npm run build",
-    "audit": "npm audit --audit-level=high"
+    "audit": "npm audit --audit-level=high",
+    "test:beta": "node test-free-beta-import.cjs"
   },
   "dependencies": {
     "canvas-confetti": "^1.9.4",
@@ -36,8 +37,9 @@
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "react-leaflet": "^5.0.0",
+    "read-excel-file": "^9.3.32",
     "redis": "^4.7.0",
-    "xlsx": "^0.18.5"
+    "write-excel-file": "^4.1.23"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.1",

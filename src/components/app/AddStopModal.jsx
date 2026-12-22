@@ -13,7 +13,7 @@ const AddStopForm = ({ isSubmitting, onAddStop, onClose }) => {
         e.preventDefault();
         const trimmed = address.trim();
         if (trimmed.length < 4) {
-            setErrorMsg('Digite um endereço ou CEP válido.');
+            setErrorMsg('Escreva o endereço com rua e número, ou o CEP.');
             return;
         }
         setErrorMsg('');
@@ -23,7 +23,7 @@ const AddStopForm = ({ isSubmitting, onAddStop, onClose }) => {
             trackingCode: trackingCode.trim()
         });
         if (ok === false) {
-            setErrorMsg('Não foi possível localizar esse endereço. Inclua cidade ou CEP.');
+            setErrorMsg('Não achei esse endereço. Confira o número e acrescente bairro, cidade ou CEP.');
         }
     };
 

@@ -7,6 +7,7 @@ import {
     buildSingleStopWazeUrl
 } from '../utils/navigation';
 import { shareRouteSnapshot } from '../utils/routeShare';
+import { shareText, trackEvent } from '../utils/growth';
 
 export const useRouteNavigation = ({
     items,
@@ -106,7 +107,7 @@ export const useRouteNavigation = ({
             link.download = 'rotaboa-lembrete-diario.ics';
             link.click();
             setTimeout(() => URL.revokeObjectURL(url), 1000);
-            showToast('Lembrete baixado. Abra o arquivo para salvar no calendário.', 'success');
+            showToast('Lembrete baixado. Abra o arquivo e salve no seu calendário.', 'success');
         } catch {
             showToast('Não foi possível criar o lembrete.', 'error');
         }
@@ -127,8 +128,17 @@ export const useRouteNavigation = ({
                 startPointId
             });
             const shareUrl = `${window.location.origin}/?route=${encodeURIComponent(code)}`;
-            await navigator.clipboard?.writeText(shareUrl).catch(() => {});
-            showToast(`Link copiado (${code}). Abra no celular para continuar.`, 'success');
+            trackEvent('route_link_shared');
+            const result = await shareText({
+                title: 'Minha rota no RotaBoa',
+                text: `Abre minha rota no RotaBoa (código ${code}): ${shareUrl}`,
+                url: shareUrl
+            });
+            if (result === 'copied') {
+                showToast(`Link da rota copiado (${code}). Envie para quem vai entregar.`, 'success');
+            } else if (result === 'failed') {
+                showToast(`Link da rota: ${shareUrl}`, 'info');
+            }
         } catch (err) {
             showToast(err.message || 'Não foi possível compartilhar a rota.', 'error');
         } finally {

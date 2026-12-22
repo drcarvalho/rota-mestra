@@ -1,76 +1,276 @@
 /**
  * Professional File Parser
- * Supports: CSV, XLSX, XLS (including Shopee Express / SPX & Valkey cache manifests)
- * Features: Auto-column detection, neighborhood/SPX TN extraction, UF inference from CEP,
- *           Roman numeral preservation, Lat/Lon validation, junk removal.
+ * Supports: CSV/TXT, XLSX (including Shopee Express / SPX, Mercado Livre and
+ *           Valkey cache manifests) and pasted address lists.
+ * Features: Auto-column detection, source-format detection, neighborhood/SPX
+ *           TN extraction, UF inference from CEP, Roman numeral preservation,
+ *           Lat/Lon validation, junk removal, descriptive pt-BR errors that
+ *           teach how to fix the file. Nothing is invented: a missing
+ *           address/coordinate stays missing.
+ *
+ * XLSX reading uses read-excel-file (MIT, maintained) instead of the
+ * vulnerable, npm-abandoned xlsx@0.18.5 (GHSA-4r6h-8v6p-xvw6 prototype
+ * pollution, GHSA-5pgg-2g8v-p4x9 ReDoS; fixes never reached npm). The
+ * universal-single-thread entry is lazy-loaded and spawns no Blob worker,
+ * so the CSP (worker-src 'self') stays strict and the initial bundle does
+ * not grow. Legacy .xls (BIFF) is rejected with instructions to re-save as
+ * .xlsx/CSV — Shopee/Mercado Livre both export .xlsx.
  */
+export const MAX_IMPORT_FILE_BYTES = 10 * 1024 * 1024;
+export const MAX_IMPORT_ROWS = 2000;
+
+const SUPPORTED_HINT = 'Use um arquivo .xlsx (Excel/Shopee/Mercado Livre), .csv ou cole os endereços (um por linha).';
+
 const readRawRows = async (file) => {
-    const extension = file.name.split('.').pop().toLowerCase();
-
-    if (extension === 'csv') {
-        return readCsvRows(file);
+    if (!file || typeof file.arrayBuffer !== 'function') {
+        throw new Error(`Nenhum arquivo válido foi selecionado. ${SUPPORTED_HINT}`);
+    }
+    const name = String(file.name || '');
+    const extension = name.includes('.') ? name.split('.').pop().toLowerCase() : '';
+    if (file.size === 0) {
+        throw new Error(`O arquivo "${name || 'selecionado'}" está vazio (0 bytes). Exporte a planilha de novo e tente outra vez.`);
+    }
+    if (file.size > MAX_IMPORT_FILE_BYTES) {
+        throw new Error(`O arquivo é grande demais (${(file.size / 1024 / 1024).toFixed(1)} MB; limite de ${MAX_IMPORT_FILE_BYTES / 1024 / 1024} MB). Divida a planilha em partes menores ou exporte só as colunas de endereço.`);
     }
 
-    if (extension === 'xlsx' || extension === 'xls') {
-        return readExcelRawRows(file);
-    }
+    const buffer = await file.arrayBuffer();
+    const head = new Uint8Array(buffer.slice(0, 8));
+    const isZip = head[0] === 0x50 && head[1] === 0x4b; // PK\x03\x04 — real .xlsx
+    const isLegacyXls = head[0] === 0xd0 && head[1] === 0xcf && head[2] === 0x11 && head[3] === 0xe0; // OLE/BIFF
 
-    throw new Error('Formato não suportado. Use CSV ou Excel.');
+    if (isLegacyXls || (extension === 'xls' && !isZip)) {
+        throw new Error('Arquivos .xls antigos não são mais lidos (o leitor antigo tinha falhas de segurança). Abra no Excel/planilha, use "Salvar como" e escolha .xlsx — ou exporte como .csv — e importe de novo.');
+    }
+    // Content wins over the extension: a .csv that is really a zip is an
+    // .xlsx, and an .xlsx that is really text is parsed as CSV below.
+    if (isZip) {
+        return matrixToRowObjects(await readExcelMatrix(buffer));
+    }
+    if (['csv', 'txt', 'tsv', 'xlsx', ''].includes(extension)) {
+        const text = decodeSpreadsheetText(buffer);
+        if (extension === 'xlsx' && !looksLikeText(text)) {
+            throw new Error('Não consegui abrir esse .xlsx: ele parece corrompido ou protegido por senha. Remova a senha, salve de novo como .xlsx (ou .csv) e tente outra vez.');
+        }
+        return matrixToRowObjects(await readCsvMatrix(text));
+    }
+    throw new Error(`Formato ".${extension}" não suportado. ${SUPPORTED_HINT}`);
 };
 
 export const inspectFileColumns = async (file) => {
     const rows = await readRawRows(file);
     const firstRow = rows.find((row) => row && typeof row === 'object' && Object.keys(row).length > 0);
     const headers = firstRow ? Object.keys(firstRow) : [];
+    const suggestedMapping = detectColumnMapping(firstRow || {});
+    const warnings = [];
+    if (!suggestedMapping.address) {
+        warnings.push(`Não encontrei uma coluna de endereço óbvia${headers.length ? ` (colunas: ${headers.join(', ')})` : ''}. Escolha abaixo qual coluna contém o endereço de entrega.`);
+    }
+    if (rows.length === 0) {
+        warnings.push('A planilha não tem linhas de dados depois do cabeçalho. Confira se exportou as entregas do dia certo.');
+    }
     return {
         headers,
         sampleRows: rows.slice(0, 3),
         totalRows: rows.length,
-        suggestedMapping: detectColumnMapping(firstRow || {})
+        suggestedMapping,
+        sourceFormat: detectImportFormat(headers),
+        warnings
     };
 };
 
 export const parseFile = async (file, columnOverrides = null) => {
     const rows = await readRawRows(file);
+    // Empty result is NOT an error here: the UI opens the column mapper so
+    // the user can point at the address column (see inspectFileColumns).
     return processData(rows, columnOverrides);
 };
 
-const readCsvRows = async (file) => {
-    const { default: Papa } = await import('papaparse');
-    return new Promise((resolve, reject) => {
-        Papa.parse(file, {
-            header: true,
-            skipEmptyLines: 'greedy',
-            encoding: 'UTF-8',
-            complete: (results) => {
-                if (results.errors.length > 0 && results.data.length === 0) {
-                    reject(new Error('Erro ao ler CSV. Verifique o formato do arquivo.'));
-                    return;
-                }
-                resolve(results.data);
-            },
-            error: (error) => reject(new Error(`Erro no CSV: ${error.message}`))
-        });
-    });
+/**
+ * Pasted addresses: one per line, optionally numbered/bulleted, or columns
+ * copied from a spreadsheet (tab/semicolon separated, with or without a
+ * header line). Returns the same item shape as parseFile.
+ */
+export const parsePastedAddresses = (rawText) => {
+    const lines = String(rawText ?? '')
+        .split(/\r?\n/)
+        .map((line) => line.replace(/^\s*(?:[-*•]+|\d+[.)-])\s*/, '').trim())
+        .filter((line) => line.length >= 4);
+    if (lines.length === 0) {
+        throw new Error(String(rawText ?? '').trim()
+            ? 'Nenhum endereço válido na lista colada. Cole um endereço completo por linha (rua, número, bairro/cidade). Exemplo: "Av. Paulista, 1000, São Paulo, SP".'
+            : 'Cole pelo menos um endereço, um por linha. Exemplo: "Rua das Flores, 120, Centro, Bauru, SP".');
+    }
+    if (lines.length > 500) {
+        throw new Error(`Você colou ${lines.length} linhas; o limite é 500 por vez. Divida a lista em partes e importe uma de cada vez.`);
+    }
+    const splitLine = (line) => line.split(/\t|;/).map((cell) => cell.trim());
+    const matrix = lines.map(splitLine);
+    const hasColumns = matrix.some((row) => row.length > 1);
+    const rows = hasColumns
+        ? matrixToRowObjects(matrix)
+        : lines.map((line) => ({ endereco: line }));
+    const items = processData(rows);
+    if (items.length === 0) {
+        throw new Error('Nenhum endereço válido na lista colada. Cole um endereço completo por linha (rua, número, bairro/cidade). Exemplo: "Av. Paulista, 1000, São Paulo, SP".');
+    }
+    return items;
 };
 
-const readExcelRawRows = async (file) => {
-    const XLSX = await import('xlsx');
-    return new Promise((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = (e) => {
-            try {
-                const data = new Uint8Array(e.target.result);
-                const workbook = XLSX.read(data, { type: 'array' });
-                const firstSheetName = workbook.SheetNames[0];
-                const worksheet = workbook.Sheets[firstSheetName];
-                resolve(parseExcelRows(worksheet, XLSX));
-            } catch {
-                reject(new Error('Erro ao abrir Excel. Verifique se o arquivo está liberado.'));
-            }
-        };
-        reader.onerror = () => reject(new Error('Não foi possível ler o arquivo.'));
-        reader.readAsArrayBuffer(file);
+/**
+ * Which marketplace export is this, from the headers alone? Only claims a
+ * format when the headers actually carry its fingerprints.
+ */
+export const detectImportFormat = (headersOrRows) => {
+    const headers = Array.isArray(headersOrRows) && headersOrRows.length > 0 && typeof headersOrRows[0] === 'object'
+        ? Object.keys(headersOrRows[0])
+        : (Array.isArray(headersOrRows) ? headersOrRows : []);
+    const keys = headers.map(normalizeKey);
+    const has = (...needles) => needles.some((needle) => keys.some((key) => key.includes(needle)));
+    if (has('spxtn', 'atid', 'destinationaddress', 'valkeycachestatus')
+        || (has('zipcode') && has('bairro') && has('sequence'))) {
+        return 'shopee';
+    }
+    if (has('mercadolivre', 'numerodavenda', 'iddavenda', 'codigodopacote', 'shipmentid', 'nomedocomprador')
+        || (has('comprador') && has('endereco'))) {
+        return 'mercado_livre';
+    }
+    return 'generic';
+};
+
+const looksLikeText = (text) => {
+    if (!text) return false;
+    const sample = text.slice(0, 512);
+    const printable = [...sample].filter((ch) => ch >= ' ' || '\n\r\t'.includes(ch)).length;
+    return printable / Math.max(1, sample.length) > 0.9;
+};
+
+const decodeSpreadsheetText = (buffer) => {
+    const utf8 = new TextDecoder('utf-8').decode(buffer).replace(/^\uFEFF/, '');
+    if (!utf8.includes('\uFFFD')) return utf8;
+    // Shopee/ML CSVs exported from Excel-BR are often windows-1252; accented
+    // street names must survive instead of becoming replacement characters.
+    try {
+        return new TextDecoder('windows-1252').decode(buffer).replace(/^\uFEFF/, '');
+    } catch {
+        return utf8;
+    }
+};
+
+const readCsvMatrix = async (text) => {
+    if (!text.trim()) {
+        throw new Error('O arquivo está vazio. Exporte a planilha de novo (com as entregas) e tente outra vez.');
+    }
+    const { default: Papa } = await import('papaparse');
+    const results = Papa.parse(text, { header: false, skipEmptyLines: 'greedy' });
+    const matrix = (results.data || []).filter((row) => Array.isArray(row) && row.some((cell) => String(cell ?? '').trim()));
+    if (matrix.length === 0) {
+        throw new Error('Não encontrei nenhuma linha nesse CSV. Confira o separador (vírgula, ponto e vírgula ou tab) e se a primeira linha é o cabeçalho.');
+    }
+    return matrix;
+};
+
+const normalizeExcelCell = (value) => {
+    if (value === null || value === undefined) return '';
+    if (value instanceof Date) {
+        // Excel time-only cells arrive as 1899-12-30 dates: surface HH:MM so
+        // delivery windows parse; real dates become ISO dates.
+        if (value.getFullYear() <= 1900) {
+            const hh = String(value.getHours()).padStart(2, '0');
+            const mm = String(value.getMinutes()).padStart(2, '0');
+            return `${hh}:${mm}`;
+        }
+        return value.toISOString().slice(0, 10);
+    }
+    if (typeof value === 'boolean') return value ? 'Sim' : 'Não';
+    return value;
+};
+
+const readExcelMatrix = async (buffer) => {
+    let matrix;
+    try {
+        const { readSheet } = await import('read-excel-file/universal-single-thread');
+        matrix = await readSheet(new Blob([buffer]));
+    } catch {
+        throw new Error('Não consegui abrir esse Excel: ele pode estar corrompido ou protegido por senha. Remova a senha, salve de novo como .xlsx (ou exporte .csv) e tente outra vez.');
+    }
+    const rows = (matrix || [])
+        .map((row) => (Array.isArray(row) ? row.map(normalizeExcelCell) : []))
+        .filter((row) => row.some((cell) => String(cell ?? '').trim()));
+    if (rows.length === 0) {
+        throw new Error('A primeira aba da planilha está vazia. Confira se as entregas estão na primeira aba e exporte de novo.');
+    }
+    return rows;
+};
+
+const knownHeaderScore = (row) => {
+    const known = new Set(Object.values(COLUMN_SYNONYMS).flat().map(normalizeKey));
+    return row.filter((cell) => {
+        const key = normalizeKey(cell);
+        return key && (known.has(key) || [...known].some((candidate) => candidate.length >= 5 && key.includes(candidate)));
+    }).length;
+};
+
+const matrixToRowObjects = (matrix) => {
+    const rows = matrix
+        .map((row) => {
+            const cells = [...row];
+            while (cells.length > 0 && !String(cells[cells.length - 1] ?? '').trim()) cells.pop();
+            return cells;
+        })
+        .filter((row) => row.some((cell) => String(cell ?? '').trim()));
+    if (rows.length === 0) {
+        throw new Error('A planilha não tem linhas com dados. Confira se exportou as entregas do dia certo.');
+    }
+
+    // Some exports carry title/preamble rows above the real header: adopt a
+    // later row as header only when it clearly matches known columns better.
+    let headerIndex = 0;
+    const firstScore = knownHeaderScore(rows[0]);
+    for (let i = 1; i < Math.min(rows.length, 10); i += 1) {
+        if (knownHeaderScore(rows[i]) >= 2 && knownHeaderScore(rows[i]) > firstScore) {
+            headerIndex = i;
+            break;
+        }
+    }
+    const headerRow = rows[headerIndex];
+    const dataRows = rows.slice(headerIndex + 1);
+
+    const singleColumn = rows.every((row) => row.length <= 1);
+    if (singleColumn) {
+        // A lone column is a pasted address list, with or without a header.
+        return rows
+            .map((row) => ({ endereco: String(row[0] ?? '').trim() }))
+            .filter((row) => row.endereco && !isLikelyAddressHeader(row.endereco));
+    }
+
+    const headerLooksLikeData = headerIndex === 0
+        && firstScore === 0
+        && headerRow.some((cell) => isLikelyAddressText(cell));
+    if (headerLooksLikeData) {
+        // No header at all: each row's cells joined form the address.
+        return rows.map((row) => ({
+            endereco: row.map((cell) => String(cell ?? '').trim()).filter(Boolean).join(', ')
+        }));
+    }
+
+    if (dataRows.length > MAX_IMPORT_ROWS) {
+        throw new Error(`A planilha tem ${dataRows.length} linhas; o limite por importação é ${MAX_IMPORT_ROWS}. Divida em arquivos menores (ex.: por região ou por dia).`);
+    }
+
+    const seen = new Map();
+    const headers = headerRow.map((cell, index) => {
+        const base = String(cell ?? '').trim() || `Coluna ${index + 1}`;
+        const count = (seen.get(base) || 0) + 1;
+        seen.set(base, count);
+        return count > 1 ? `${base} (${count})` : base;
+    });
+    return dataRows.map((row) => {
+        const record = {};
+        headers.forEach((header, index) => {
+            record[header] = row[index] ?? '';
+        });
+        return record;
     });
 };
 
@@ -150,7 +350,10 @@ const toTitleCase = (value) => {
 
 const normalizeZipCode = (value) => {
     const digits = String(value ?? '').replace(/\D/g, '');
-    if (digits.length === 8) return `${digits.slice(0, 5)}-${digits.slice(5)}`;
+    // Excel eats the leading zero of SP CEPs (01310-100 becomes 1310100):
+    // a 7-digit CEP is that same CEP, restored — not an invented one.
+    const padded = digits.length === 7 ? `0${digits}` : digits;
+    if (padded.length === 8) return `${padded.slice(0, 5)}-${padded.slice(5)}`;
     return String(value ?? '').trim();
 };
 
@@ -334,49 +537,17 @@ const isLikelyAddressHeader = (value) => {
     return /(endereco|endereço|address|destino|logradouro|local)/.test(text);
 };
 
-const parseExcelRows = (worksheet, XLSX) => {
-    const jsonData = XLSX.utils.sheet_to_json(worksheet, { defval: '' });
-    if (jsonData.length === 0) return [];
-
-    const firstRowKeys = Object.keys(jsonData[0]);
-    if (firstRowKeys.length !== 1) return jsonData;
-
-    const possibleHeader = firstRowKeys[0];
-    const sampleValues = jsonData
-        .slice(0, 20)
-        .map((row) => row[possibleHeader])
-        .filter((v) => String(v ?? '').trim().length > 0);
-
-    const sampleLooksLikeAddress = sampleValues.filter(isLikelyAddressText).length;
-    const shouldTreatAsData =
-        isLikelyAddressText(possibleHeader) &&
-        sampleValues.length > 0 &&
-        sampleLooksLikeAddress / sampleValues.length >= 0.6;
-
-    if (!shouldTreatAsData) return jsonData;
-
-    const matrix = XLSX.utils.sheet_to_json(worksheet, { header: 1, defval: '' });
-    return matrix
-        .map((row) => ({ endereco: row[0] }))
-        .filter((row) => {
-            const text = String(row.endereco ?? '').trim();
-            if (!text) return false;
-            if (isLikelyAddressHeader(possibleHeader) && normalizeText(text) === normalizeText(possibleHeader)) return false;
-            return true;
-        });
-};
-
 const COLUMN_SYNONYMS = {
-    address: ['destination address', 'destinationaddress', 'delivery address', 'endereco', 'endereço', 'logradouro', 'address', 'rua', 'destino', 'local'],
+    address: ['destination address', 'destinationaddress', 'delivery address', 'endereco de entrega', 'endereco do destinatario', 'endereco completo', 'rua e numero', 'endereco', 'endereço', 'logradouro', 'address', 'rua', 'destino', 'local'],
     number: ['numero', 'número', 'num', 'nº', 'n'],
-    neighborhood: ['bairro', 'neighborhood', 'neighbourhood', 'district', 'suburb', 'setor', 'distrito'],
-    city: ['city', 'cidade', 'municipio', 'município', 'loc'],
+    neighborhood: ['bairro de destino', 'bairro', 'neighborhood', 'neighbourhood', 'district', 'suburb', 'setor', 'distrito'],
+    city: ['cidade de destino', 'city', 'cidade', 'municipio', 'município', 'loc'],
     state: ['uf', 'estado', 'state'],
-    zip: ['zipcode/postal code', 'zipcode', 'postal code', 'cep', 'cod_postal', 'zip', 'postal'],
+    zip: ['zipcode/postal code', 'cep de destino', 'cep destino', 'codigo postal', 'zipcode', 'postal code', 'cep', 'cod_postal', 'zip', 'postal'],
     lat: ['latitude', 'lat', 'y'],
     lon: ['longitude', 'long', 'lon', 'x'],
-    name: ['nome', 'cliente', 'razao_social', 'destinatario', 'recipient'],
-    trackingCode: ['spx tn', 'spxtn', 'tracking number', 'codigo rastreio', 'tracking', 'rastreio', 'waybill', 'awb', 'etiqueta', 'order id', 'pedido'],
+    name: ['nome do comprador', 'nome do destinatario', 'comprador', 'nome', 'cliente', 'razao_social', 'destinatario', 'recipient'],
+    trackingCode: ['spx tn', 'spxtn', 'numero da venda', 'id da venda', 'codigo do pacote', 'shipment id', 'codigo de rastreio', 'tracking number', 'codigo rastreio', 'tracking', 'rastreio', 'waybill', 'awb', 'etiqueta', 'order id', 'pedido'],
     taskId: ['at id', 'atid', 'task id', 'taskid', 'romaneio', 'manifest'],
     sequence: ['sequence', 'sequencia', 'sequência', 'seq', 'ordem'],
     externalStop: ['stop', 'parada', 'stop number', 'stopno'],
@@ -390,11 +561,17 @@ const COLUMN_SYNONYMS = {
     phone: ['telefone', 'celular', 'whatsapp', 'fone', 'phone', 'tel', 'contato', 'mobile']
 };
 
-const matchRowKey = (row, candidates) => {
+// Short/generic fields must match the whole header: substring matching made
+// "Número da venda" (Mercado Livre) pose as the street number, and "lat"
+// hide inside unrelated words.
+const EXACT_ONLY_FIELDS = new Set(['number', 'lat', 'lon', 'sequence']);
+
+const matchRowKey = (row, candidates, fieldName = '') => {
     const keys = Object.keys(row ?? {});
     const normalizedCandidates = candidates.map(normalizeKey);
     const exact = keys.find((key) => normalizedCandidates.includes(normalizeKey(key)));
     if (exact) return exact;
+    if (EXACT_ONLY_FIELDS.has(fieldName)) return undefined;
     return keys.find((key) => {
         const keyNorm = normalizeKey(key);
         return normalizedCandidates.some((candidate) => candidate.length >= 3 && keyNorm.includes(candidate));
@@ -404,7 +581,7 @@ const matchRowKey = (row, candidates) => {
 const detectColumnMapping = (sampleRow) => {
     const mapping = {};
     Object.entries(COLUMN_SYNONYMS).forEach(([field, candidates]) => {
-        mapping[field] = matchRowKey(sampleRow, candidates) || '';
+        mapping[field] = matchRowKey(sampleRow, candidates, field) || '';
     });
     return mapping;
 };
@@ -457,7 +634,7 @@ export const processData = (data, columnOverrides = null) => {
             const chosen = overrides[fieldName];
             return chosen && Object.prototype.hasOwnProperty.call(row ?? {}, chosen) ? chosen : undefined;
         }
-        return matchRowKey(row, candidates);
+        return matchRowKey(row, candidates, fieldName);
     };
 
     const extractAddressFromValues = (row, usedKeys) => {
@@ -527,8 +704,17 @@ export const processData = (data, columnOverrides = null) => {
         const externalStop = externalStopKey ? String(safeRow[externalStopKey] ?? '').trim() : '';
         const cacheStatusRaw = cacheStatusKey ? String(safeRow[cacheStatusKey] ?? '').trim() : '';
 
-        const latValue = latK ? Number.parseFloat(String(safeRow[latK]).replace(',', '.')) : NaN;
-        const lonValue = lonK ? Number.parseFloat(String(safeRow[lonK]).replace(',', '.')) : NaN;
+        let latValue = latK ? Number.parseFloat(String(safeRow[latK]).replace(',', '.')) : NaN;
+        let lonValue = lonK ? Number.parseFloat(String(safeRow[lonK]).replace(',', '.')) : NaN;
+        // Swapped columns: only corrected when unambiguous — |lat| > 90 can
+        // only be a longitude, and for Brazilian deliveries a "latitude" in
+        // the longitude range (-74..-34) with a "longitude" in the latitude
+        // range (-34..6) can only be a swap. Anything else stays as-is.
+        if (Number.isFinite(latValue) && Number.isFinite(lonValue)
+            && ((Math.abs(latValue) > 90 && Math.abs(latValue) <= 180 && Math.abs(lonValue) <= 90)
+                || (latValue >= -74 && latValue < -34 && lonValue >= -34 && lonValue <= 6))) {
+            [latValue, lonValue] = [lonValue, latValue];
+        }
         const hasValidCoords = Number.isFinite(latValue)
             && Number.isFinite(lonValue)
             && Math.abs(latValue) <= 90
@@ -551,9 +737,10 @@ export const processData = (data, columnOverrides = null) => {
         const normalizedPlatformRaw = platformKey ? normalizeText(safeRow[platformKey]) : '';
         const isSpxHeader = trackingKey ? normalizeKey(trackingKey).includes('spx') : false;
         const isSpxTracking = Boolean(trackingCode) && (isSpxHeader || /^BR\d{2}/i.test(trackingCode));
-        const platform = normalizedPlatformRaw.includes('mercado livre')
+        const headerFormat = detectImportFormat(Object.keys(safeRow));
+        const platform = normalizedPlatformRaw.includes('mercado livre') || headerFormat === 'mercado_livre'
             ? 'mercado_livre'
-            : (normalizedPlatformRaw.includes('shopee') || isSpxTracking)
+            : (normalizedPlatformRaw.includes('shopee') || isSpxTracking || headerFormat === 'shopee')
                 ? 'shopee'
                 : null;
 

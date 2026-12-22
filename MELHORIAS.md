@@ -1,3 +1,117 @@
+# Melhorias — rodada de crescimento (beta gratuito)
+
+Estratégia do Daniel: **gratuito por um tempo, até ter bastante gente.**
+Esta rodada transforma o app em máquina de adoção: tirar atrito, dar motivo
+para voltar todo dia e para indicar para outro entregador — enxuto, sem
+fingir nada (sem número de usuário inventado, sem cobrança fingida).
+
+## Beta gratuito de verdade
+
+- Chave única ligada por padrão: `FREE_BETA` no servidor e
+  `VITE_FREE_BETA` no frontend; desliga só com `false` nos dois lados.
+- Com beta ligado: todos os recursos Pro liberados para todos, sem token,
+  sem cartão, sem cadastro; limites Free×Pro da API não bloqueiam ninguém.
+  Tetos de segurança (taxa, payload, máximos absolutos, pins hasheados,
+  share forte) continuam — protegem os mapas públicos, não são paywall.
+- UI: faixa discreta "Beta gratuito — todos os recursos liberados por tempo
+  limitado, sem cartão"; tela de Planos virou página de benefícios do beta;
+  campo de token Pro some das Configurações durante o beta.
+- Para desligar e cobrar depois: 1) `FREE_BETA=false` no servidor;
+  2) `VITE_FREE_BETA=false` no build; 3) `PLAN_PRO_TOKENS` + checkout
+  externo + preço definido pelo Daniel. Passo a passo também no
+  `.env.example` e no README.
+
+## Tela inicial enxuta (o que ficou, o que saiu)
+
+Ficou, nesta ordem: título curto + para quem é + "Grátis no beta, sem
+cartão" → continuar última rota (só com histórico) → **CTA primário único:
+Enviar planilha** → Colar endereços · Ver rota de exemplo → baixar modelo /
+ajuda de importação → resumo em uma linha (dados reais) → partida
+salva/frequentes (só se existirem) → convite compacto → instalar app.
+Saiu da home: grade de KPIs, cartão-guia de 3 passos que duplicava a barra
+Enviar→Montar→Entregar, botão "Adicionar parada" solto (segue dentro da
+rota) e qualquer resquício de paywall.
+
+## Texto em linguagem de entregador (antes → depois)
+
+- "Importe, otimize, entregue" → "Sua rota do dia, na melhor ordem… Grátis
+  no beta, sem cartão."
+- "Otimizar rota" → "Montar rota na melhor ordem"; passos
+  Importar/Otimizar/Entregar → Enviar/Montar/Entregar.
+- "Localizando endereços / Montando melhor trajeto" → "Achando os endereços
+  no mapa / Montando a melhor ordem".
+- "Endereços não encontrados. Ajuste…" → "Não achei estes endereços. Confira
+  rua e número, escreva bairro e cidade por extenso… Salvar e montar de novo."
+- "Formato inválido. Envie CSV, XLSX ou XLS" → "Esse arquivo não entra:
+  envie a planilha em CSV ou XLSX. PDF e foto não funcionam."
+- "Associe as colunas…" → "Não reconheci as colunas sozinho. Diga qual coluna
+  é o endereço…"
+- "Limpar cache de endereços / Reotimizar GPS" → "Limpar endereços guardados
+  / Reordenar pelo GPS".
+- "Atalho no celular" → "Deixe o RotaBoa na tela inicial".
+
+## Limpeza desta rodada
+
+- Home: KPIs + guia duplicado + estado/chave de onboarding mortos.
+- 73 regras de CSS sem uso removidas dos 4 arquivos de estilo (conferidas
+  uma a uma; dinâmicas por template mantidas).
+- Paywall escondido atrás do beta (não apagado: volta ao encerrar o beta).
+- Estilos inline repetidos migrados para utilitárias do design system.
+- Biblioteca `xlsx@0.18.5` vulnerável removida (leitura e escrita), trocada
+  por `read-excel-file` + `write-excel-file` (MIT, mantidas), lazy-loaded;
+  chunk de Excel caiu de ~429 KB para ~137 KB fora do bundle inicial.
+  `.xls` antigo agora é recusado com instrução de salvar como `.xlsx`.
+
+## Primeira rota em 1 minuto, retenção e indicação
+
+- Demo em 1 toque (`/?demo=1`): 7 paradas fictícias rotuladas, coordenadas
+  embutidas, zero chamada externa, funciona offline, não polui histórico.
+- Modelo de planilha CSV para baixar; importação mais tolerante: conteúdo
+  vence extensão, CSV `;`/tab/vírgula, acentos windows-1252 do Excel-BR,
+  preâmbulo antes do cabeçalho, sem cabeçalho, detecção Shopee/SPX e
+  Mercado Livre pelos cabeçalhos, CEP com zero restaurado, colar endereços
+  numerados/com colunas, erros que ensinam a corrigir.
+- Retenção: continuar última rota, resumo hoje/7 dias só com dados reais,
+  endereços frequentes, ponto de partida salvo que entra sozinho nas
+  próximas importações, lembrete diário opt-in.
+- Indicação honesta: compartilhar app/rota via Web Share com fallback,
+  mensagens prontas de WhatsApp/Telegram acionadas pelo usuário, código de
+  equipe na mensagem quando houver. Landing/SEO/OG em linguagem de
+  entregador; nenhum número ou depoimento inventado.
+- Escala do grátis: dedupe de chamadas simultâneas idênticas ao
+  Nominatim/OSRM, fila do Nominatim com teto e `503` honesto com
+  `Retry-After`, caches e rate limits mantidos.
+- Feedback só com `VITE_FEEDBACK_URL` configurado; métricas só com
+  `VITE_ANALYTICS_URL`, payload `{event, at}` sem identificador nem
+  endereço. Sem configuração, nada sai do aparelho.
+
+## Checklist de lançamento (primeiros usuários, sem milagre)
+
+1. Publicar com domínio próprio (OG absoluto, confiança) e beta ligado.
+2. Configurar `VITE_FEEDBACK_URL` simples (formulário) e responder todo
+   feedback nas primeiras semanas — é assim que o produto acerta.
+3. Entrar onde o entregador já está: grupos de WhatsApp/Telegram/Facebook
+   de entregadores da sua cidade, pontos de coleta, vídeos curtos mostrando
+   importar→montar→entregar com planilha real (sem dado de cliente).
+4. Pedir indicação dentro do app só depois de uma rota entregue com sucesso
+   (o convite já existe; não virar spam).
+5. Acompanhar: rotas montadas/dia, retorno no dia seguinte, erros de
+   importação mais comuns — e corrigir o atrito nº 1 toda semana.
+6. Antes de crescer muito: provedor comercial de geocoding/roteamento
+   (Nominatim/OSRM públicos são uso justo, sem SLA) e revisão jurídica/LGPD.
+7. Só desligar o beta quando houver uso recorrente comprovado; avisar com
+   antecedência dentro do app e manter um plano gratuito útil.
+
+## Validação desta rodada
+
+Lint limpo, 9/9 suítes de teste (nova suíte de beta/importação incluída) e
+build de produção ok. Pendências: revisão visual no celular com planilhas
+reais recentes de Shopee/Mercado Livre, domínio final para OG absoluto,
+`npm audit` em ambiente sem bloqueio de registry para fechar o antes/depois,
+e as decisões do Daniel (preço/checkout futuros, jurídico, licença).
+
+---
+
 # Melhorias — rodada de profissionalização
 
 Registro do que foi feito nesta rodada para deixar o RotaBoa (repositório

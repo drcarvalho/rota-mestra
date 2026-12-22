@@ -6,6 +6,8 @@ import Card from '../ui/Card';
 import SectionHeader from '../ui/SectionHeader';
 import Button from '../ui/Button';
 import { getPlanToken, setPlanToken } from '../../utils/planToken.js';
+import ShareAppCard from './ShareAppCard';
+import { FEEDBACK_URL, FREE_BETA } from '../../utils/growth';
 
 const SettingsPanel = ({
     onClearWorkspace,
@@ -38,7 +40,8 @@ const SettingsPanel = ({
     onOpenPlans,
     onOpenLegal,
     onExportLocalData,
-    onEraseLocalData
+    onEraseLocalData,
+    onFeedback
 }) => {
     const [showAdvanced, setShowAdvanced] = useState(false);
     const [confirmErase, setConfirmErase] = useState(false);
@@ -147,7 +150,7 @@ const SettingsPanel = ({
                     </div>
                     {onCreateDailyReminder && (
                         <Button variant="outline" size="sm" fullWidth onClick={onCreateDailyReminder}>
-                            <Bell size={14} /> Lembrete diário no calendário (08:00)
+                            <Bell size={14} /> Lembrar todo dia às 08:00 (calendário)
                         </Button>
                     )}
                 </section>
@@ -189,8 +192,8 @@ const SettingsPanel = ({
                         )}
 
                         <div className="field-group">
-                            <span className="field-label">Busca de endereços</span>
-                            <div className="segmented-control" role="group" aria-label="Precisão da busca de endereços">
+                            <span className="field-label">Achar endereços</span>
+                            <div className="segmented-control" role="group" aria-label="Como achar os endereços">
                                 <button
                                     type="button"
                                     className={`segmented-btn ${geocodeMode === 'fast' ? 'segmented-btn-active' : ''}`}
@@ -267,9 +270,13 @@ const SettingsPanel = ({
                                 />
                             </label>
                         </div>
+                        <span className="field-hint">
+                            Com o mesmo código, sua equipe compartilha os pinos dos endereços
+                            já conferidos. Convide pelo cartão &quot;Convide outro entregador&quot; abaixo.
+                        </span>
 
                         <Button variant="outline" size="sm" fullWidth onClick={onClearGeocodeCache}>
-                            <Trash2 size={14} /> Limpar cache de endereços
+                            <Trash2 size={14} /> Limpar endereços guardados
                         </Button>
 
                         <div className="field-grid-2">
@@ -284,15 +291,16 @@ const SettingsPanel = ({
                 )}
 
                 <section className="settings-group">
-                    <h4 className="settings-group-label">Plano e meus dados</h4>
+                    <h4 className="settings-group-label">{FREE_BETA ? 'Beta gratuito e meus dados' : 'Plano e meus dados'}</h4>
                     <div className="field-grid-2">
                         <Button variant="outline" size="sm" fullWidth onClick={onOpenPlans}>
-                            <Crown size={14} /> Planos Free/Pro
+                            <Crown size={14} /> {FREE_BETA ? 'O que está liberado no beta' : 'Planos Free/Pro'}
                         </Button>
                         <Button variant="outline" size="sm" fullWidth onClick={onOpenLegal}>
                             <FileText size={14} /> Termos e privacidade
                         </Button>
                     </div>
+                    {!FREE_BETA && (
                     <div className="field-group">
                         <label className="field-label" htmlFor="plan-token-input">Token do plano Pro (se você recebeu um)</label>
                         <input
@@ -305,9 +313,22 @@ const SettingsPanel = ({
                             onChange={(e) => { setPlanTokenState(e.target.value); setPlanToken(e.target.value); }}
                         />
                         <span className="field-hint">
-                            Fica só neste aparelho e libera os limites Pro na API. Sem token, valem os limites Free.
+                            Fica só neste aparelho e libera os limites Pro. Sem token, valem os limites Free.
                         </span>
                     </div>
+                    )}
+                    {FREE_BETA && (
+                        <span className="field-hint">
+                            No beta está tudo liberado: não precisa de token, cartão nem cadastro.
+                        </span>
+                    )}
+                    <ShareAppCard teamCode={teamCode} onFeedback={onFeedback} />
+                    {FEEDBACK_URL && (
+                        <a className="btn btn-outline btn-sm btn-full" href={FEEDBACK_URL}
+                            target="_blank" rel="noopener noreferrer">
+                            Contar o que achou do RotaBoa
+                        </a>
+                    )}
                     <span className="field-hint">
                         Suas rotas e ajustes ficam neste aparelho. Exporte uma cópia ou apague tudo (LGPD).
                     </span>
@@ -335,12 +356,9 @@ const SettingsPanel = ({
                         variant="ghost"
                         size="sm"
                         fullWidth
-                        onClick={() => {
-                            try { localStorage.removeItem('rota_mestra_onboarding_dismissed_v1'); } catch { /* noop */ }
-                            onBackToOptimizer?.();
-                        }}
+                        onClick={onBackToOptimizer}
                     >
-                        Rever guia inicial (3 passos)
+                        Voltar para a tela inicial
                     </Button>
                 </section>
 

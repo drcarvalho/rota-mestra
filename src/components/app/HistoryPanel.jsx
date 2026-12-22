@@ -56,7 +56,7 @@ const HistoryPanel = ({ routeHistory, onClear, onDeleteEntry, onLoad }) => {
         <Card className="animate-fade-in">
             <SectionHeader
                 title="Histórico"
-                subtitle="Reabra uma rota salva anteriormente."
+                subtitle="Suas rotas ficam salvas neste aparelho."
                 actions={routeHistory.length > 0 ? (
                     <Button variant="ghost" size="sm" className="btn-text-danger" onClick={handleClearAll}>
                         <Trash2 size={14} /> Limpar
@@ -70,7 +70,7 @@ const HistoryPanel = ({ routeHistory, onClear, onDeleteEntry, onLoad }) => {
                     <input
                         type="text"
                         aria-label="Filtrar histórico de rotas"
-                        placeholder="Buscar por data ou endereço..."
+                        placeholder="Buscar por data ou rua..."
                         value={searchQuery}
                         onChange={(e) => setSearchQuery(e.target.value)}
                         className="field-control route-search-input"
@@ -81,8 +81,8 @@ const HistoryPanel = ({ routeHistory, onClear, onDeleteEntry, onLoad }) => {
             {routeHistory.length === 0 ? (
                 <EmptyState
                     icon={<Clock size={22} />}
-                    title="Nenhuma rota salva ainda"
-                    description="Suas rotas otimizadas aparecem aqui automaticamente para você reabrir quando precisar."
+                    title="Nenhuma rota por aqui ainda"
+                    description="Quando você montar a primeira rota, ela fica salva aqui para continuar de onde parou."
                 />
             ) : filteredHistory.length === 0 ? (
                 <p className="clean-muted route-empty-filter">Nenhuma rota encontrada para "{searchQuery.trim()}".</p>

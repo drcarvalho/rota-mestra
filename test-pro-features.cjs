@@ -190,8 +190,10 @@ const run = async () => {
         global.fetch = originalFetch2;
     }
 
-    // 6. Plan limits: enforced only when PLAN_PRO_TOKENS is configured
+    // 6. Plan limits: enforced only when PLAN_PRO_TOKENS is configured AND
+    // the free beta is off (beta is the default; see test-free-beta-import)
     process.env.PLAN_PRO_TOKENS = 'pro-secret-token-123:equipe-bauru';
+    process.env.FREE_BETA = 'false';
     try {
         const manyItems = Array.from({ length: 151 }, (_, i) => ({
             id: String(i), address: `Rua ${i}`, coords: { lat: -22.31, lon: -49.06 }
@@ -255,6 +257,7 @@ const run = async () => {
         assert.equal(proLookup.body.pins['rua_limite|bauru'].lat, -22.31);
     } finally {
         delete process.env.PLAN_PRO_TOKENS;
+        delete process.env.FREE_BETA;
     }
 
     // 7. Pins: hashed storage keys, no address stored/echoed, legacy read,

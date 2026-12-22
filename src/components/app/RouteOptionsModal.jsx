@@ -31,7 +31,7 @@ const RouteOptionsModal = ({
         >
             <div className="panel-stack">
                 <div className="field-group">
-                    <span className="field-label">Agrupamento</span>
+                    <span className="field-label">Contar entregas</span>
                     <div className="segmented-control" role="group" aria-label="Agrupamento">
                         <button
                             type="button"
@@ -54,8 +54,8 @@ const RouteOptionsModal = ({
 
                 {onChangeOptimizeBy && (
                     <div className="field-group">
-                        <span className="field-label">Critério de otimização</span>
-                        <div className="segmented-control" role="group" aria-label="Critério de otimização">
+                        <span className="field-label">Montar a rota pensando em</span>
+                        <div className="segmented-control" role="group" aria-label="Montar a rota pensando em">
                             <button
                                 type="button"
                                 className={`segmented-btn ${optimizeBy === 'distance' ? 'segmented-btn-active' : ''}`}
@@ -139,7 +139,7 @@ const RouteOptionsModal = ({
                             onOpenColumnMapper();
                         }}
                     >
-                        <SlidersHorizontal size={14} /> Mapear colunas da planilha
+                        <SlidersHorizontal size={14} /> Dizer qual coluna é o endereço
                     </Button>
                 )}
 
@@ -153,7 +153,7 @@ const RouteOptionsModal = ({
                             onOpenSettings();
                         }}
                     >
-                        <SettingsIcon size={14} /> Preferências (GPS, Botão/Deslizar)
+                        <SettingsIcon size={14} /> Ajustes do app (GPS, botão ou deslizar)
                     </Button>
                 )}
 

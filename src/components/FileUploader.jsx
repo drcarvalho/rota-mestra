@@ -1,7 +1,7 @@
 import React, { useRef, useState } from 'react';
 import { ArrowRight, FileSpreadsheet, Upload } from 'lucide-react';
 
-const ACCEPTED_EXTENSIONS = new Set(['csv', 'xlsx', 'xls']);
+const ACCEPTED_EXTENSIONS = new Set(['csv', 'xlsx']);
 
 const FileUploader = ({ onUpload, onValidationError }) => {
     const fileInputRef = useRef(null);
@@ -16,7 +16,7 @@ const FileUploader = ({ onUpload, onValidationError }) => {
         if (ACCEPTED_EXTENSIONS.has(ext)) {
             onUpload(file);
         } else {
-            onValidationError?.('Formato inválido. Envie CSV, XLSX ou XLS.');
+            onValidationError?.('Esse arquivo não entra: envie a planilha em CSV ou XLSX. PDF e foto não funcionam; se o arquivo for .xls antigo, abra no Excel e salve como .xlsx.');
         }
     };
 
@@ -58,7 +58,7 @@ const FileUploader = ({ onUpload, onValidationError }) => {
             }}
             role="button"
             tabIndex={0}
-            aria-label="Selecionar arquivo de entregas"
+            aria-label="Enviar planilha de entregas"
             className={`upload-zone ${isDragActive ? 'upload-zone-active' : ''}`}
         >
             <div className="upload-icon-box" aria-hidden="true">
@@ -66,20 +66,19 @@ const FileUploader = ({ onUpload, onValidationError }) => {
             </div>
 
             <p className="upload-title">
-                {isDragActive ? 'Solte a planilha aqui' : 'Importar planilha de entregas'}
+                {isDragActive ? 'Solte a planilha aqui' : 'Enviar planilha de entregas'}
             </p>
             <p className="upload-subtitle">
-                Arraste o arquivo ou toque para selecionar no dispositivo
+                Toque para escolher o arquivo do dia (Shopee, Mercado Livre, CSV ou Excel)
             </p>
 
             <span className="upload-cta">
-                Selecionar planilha <ArrowRight size={16} aria-hidden="true" />
+                Escolher planilha <ArrowRight size={16} aria-hidden="true" />
             </span>
 
             <div className="upload-formats" aria-hidden="true">
                 <span>XLSX</span>
                 <span>CSV</span>
-                <span>XLS</span>
                 <span>SPX / ML</span>
             </div>
 
@@ -87,7 +86,7 @@ const FileUploader = ({ onUpload, onValidationError }) => {
                 type="file"
                 ref={fileInputRef}
                 className="sr-only"
-                accept=".csv,.xlsx,.xls"
+                accept=".csv,.xlsx"
                 onChange={handleChange}
             />
         </div>

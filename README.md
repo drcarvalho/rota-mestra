@@ -5,6 +5,10 @@ Otimizador de rotas de entrega para entregadores autônomos e pequenas equipes
 dia, o RotaBoa localiza os endereços, monta a melhor ordem de paradas e
 acompanha a execução no celular — sem precisar de conta para usar o básico.
 
+> **Beta gratuito:** nesta fase todos os recursos estão liberados para todo
+> mundo, sem cartão e sem cadastro. É a estratégia de adoção: primeiro muita
+> gente usando e indicando, cobrança só depois (ver "Beta gratuito" abaixo).
+
 > **Nome do repositório × nome do produto:** o repositório se chama
 > `rota-mestra` (nome original do projeto); o aplicativo, como aparece para o
 > usuário, se chama **RotaBoa**. São o mesmo projeto — a diferença é só
@@ -12,7 +16,7 @@ acompanha a execução no celular — sem precisar de conta para usar o básico.
 
 ## Para quem é
 
-- Entregador que recebe a lista do dia em planilha (`.csv`, `.xlsx`, `.xls`)
+- Entregador que recebe a lista do dia em planilha (`.csv` ou `.xlsx`)
   ou colada como texto e quer a ordem de entrega otimizada em minutos.
 - Pequena equipe que compartilha correções de pinos de endereço entre si
   usando um código de equipe.
@@ -21,7 +25,9 @@ acompanha a execução no celular — sem precisar de conta para usar o básico.
 
 ## Funcionalidades
 
-- **Importação flexível:** CSV/XLSX/XLS com detecção automática de colunas
+- **Importação flexível:** CSV/XLSX com detecção automática de colunas e de
+  formato (Shopee/SPX e Mercado Livre pelos cabeçalhos), modelo de planilha
+  para baixar, rota de exemplo em 1 toque (dados fictícios, funciona offline)
   (sinônimos em português), mapeamento manual quando necessário, suporte a
   formatos de plataforma (incl. SPX), colar lista de endereços e coordenadas
   prontas (`lat`/`lon`) sem geocodificar.
@@ -45,6 +51,11 @@ acompanha a execução no celular — sem precisar de conta para usar o básico.
 - **Histórico e persistência local:** rotas e configurações ficam no
   navegador (localStorage/IndexedDB); exportação da rota em `.xlsx`
   preservando as colunas originais.
+- **Voltar todo dia:** continuar a última rota, resumo do dia/semana com os
+  seus dados reais, endereços frequentes, ponto de partida salvo e lembrete
+  diário opcional.
+- **Indicar é fácil:** compartilhar o app ou a rota por WhatsApp/Telegram
+  com mensagem pronta (sempre acionado por você, sem spam automático).
 - **PWA instalável** (Android, iPhone/iPad e desktop) com **offline
   parcial**: a interface e os dados já carregados funcionam sem internet;
   geocodificar e otimizar exigem conexão.
@@ -91,8 +102,27 @@ com valores reais** (ele já está no `.gitignore`).
 | `GEOCODE_USER_AGENT`, `*_CACHE_TTL_SECONDS`, `*_RATE_LIMIT_PER_MIN` | Ajustes finos de cache e limite de taxa das APIs (valores em `.env.example`) |
 | `OSRM_BASE_URL` / `OSRM_FALLBACK_URL` | Apontar para um OSRM próprio/comercial em vez do público |
 | `REDIS_URL`, `PORT`, `HOST` | Apenas no servidor próprio/Docker (`prod-server.mjs`) |
+| `FREE_BETA` / `VITE_FREE_BETA` | Beta gratuito (padrão: ligado). Desliga só com `false` nos dois lados — ver seção abaixo |
+| `PLAN_PRO_TOKENS` | Tokens Pro (só valem com o beta desligado) |
+| `VITE_FEEDBACK_URL` | Canal de feedback opcional; sem ele, o botão não aparece |
+| `VITE_ANALYTICS_URL` | Métricas anônimas opcionais (`{event, at}`, sem identificador); libere a origem no `connect-src` da CSP ao configurar |
 | `VITE_DEFAULT_CITY_HINT` | Dica de cidade padrão no frontend (ex.: `Bauru, SP, Brasil`) |
 | `VITE_GEOCODE_API_URL`, `VITE_ROUTE_API_URL`, `VITE_PINS_API_URL`, `VITE_SHARE_API_URL`, `VITE_USE_ROUTE_PROXY` | Apontar o frontend para APIs em outro domínio (avançado) |
+
+## Beta gratuito (estratégia atual)
+
+O RotaBoa está em **beta gratuito**: todos os recursos liberados, sem cartão.
+No código isso é uma chave só, ligada por padrão dos dois lados:
+
+- Frontend: `VITE_FREE_BETA` (desliga só com `false`, exige novo build).
+- Servidor: `FREE_BETA` (desliga só com `false`).
+
+Com o beta ligado, os limites Free×Pro da API não bloqueiam ninguém (tetos de
+segurança — taxa, tamanho, máximos absolutos — continuam valendo, porque
+protegem os serviços públicos de mapa). Para encerrar o beta e ligar a
+cobrança depois: 1) `FREE_BETA=false` no servidor; 2) `VITE_FREE_BETA=false`
+no build; 3) configurar `PLAN_PRO_TOKENS` e o checkout externo. Preço final
+ainda não foi definido.
 
 ## Arquitetura
 
@@ -160,9 +190,9 @@ Redis não é exposto no host.
   `MELHORIAS.md`).
 - **Precisão:** geocodificação gratuita pode errar número/bairro; o app
   permite corrigir o pino arrastando no mapa e reaproveitar a correção.
-- A dependência `xlsx` (SheetJS) do npm está congelada em uma versão com
-  vulnerabilidades conhecidas; a correção exige migrar a fonte do pacote —
-  detalhes e decisão pendente em `MELHORIAS.md`.
+- Arquivos `.xls` antigos (formato binário) não são mais lidos: salve como
+  `.xlsx` ou `.csv` no Excel. A biblioteca vulnerável que lia `.xls` foi
+  removida e trocada por alternativas mantidas.
 
 ## Licença
 

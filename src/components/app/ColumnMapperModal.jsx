@@ -32,7 +32,7 @@ const ColumnMapperForm = ({ inspection, onApply, onCancel }) => {
     return (
         <>
             <p className="sheet-modal-subtitle">
-                Associe as colunas da planilha aos campos do RotaBoa. Apenas endereço é obrigatório.
+                Não reconheci as colunas sozinho. Diga qual coluna é o endereço (só ele é obrigatório); o resto ajuda a achar cada parada.
             </p>
 
             <form onSubmit={handleSubmit}>

@@ -69,8 +69,23 @@ const buildExportRow = (item, sequenceNumber, deliveryStatus, failureReason = ''
     return base;
 };
 
+// write-excel-file (MIT, maintained, lazy-loaded, no Blob worker so the CSP
+// stays strict) replaces the vulnerable npm-abandoned xlsx@0.18.5. The
+// universal-single-thread entry returns a Blob; the download is ours.
+const downloadBlob = (blob, filename) => {
+    if (typeof document === 'undefined') return;
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = filename;
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+};
+
 export const exportEnrichedExcel = async (routeItems, stopStatuses = {}, { unresolvedItems = [], failureReasons = {}, deliveryProofs = {}, filename = 'rota_cache_atualizado.xlsx' } = {}) => {
-    const XLSX = await import('xlsx');
+    const { default: writeExcelFile } = await import('write-excel-file/universal-single-thread');
     const safeRoute = Array.isArray(routeItems) ? routeItems : [];
     const includedIds = new Set(safeRoute.map((item) => String(item.id)));
     const safeUnresolved = (Array.isArray(unresolvedItems) ? unresolvedItems : [])
@@ -84,9 +99,17 @@ export const exportEnrichedExcel = async (routeItems, stopStatuses = {}, { unres
         ...safeUnresolved.map((item) => buildExportRow(item, null, 'pending'))
     ];
 
-    const worksheet = XLSX.utils.json_to_sheet(rows);
-    const workbook = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(workbook, worksheet, 'Rota_Cache_Master');
-    XLSX.writeFile(workbook, filename);
+    const headers = [...new Set(rows.flatMap((row) => Object.keys(row)))];
+    const toCell = (value) => {
+        if (value === null || value === undefined || value === '') return null;
+        if (typeof value === 'number' && Number.isFinite(value)) return { value, type: Number };
+        return { value: String(value), type: String };
+    };
+    const sheetData = [
+        headers.map((header) => ({ value: header, type: String, fontWeight: 'bold' })),
+        ...rows.map((row) => headers.map((header) => toCell(row[header])))
+    ];
+    const blob = await writeExcelFile(sheetData, { sheet: 'Rota_Cache_Master' }).toBlob();
+    downloadBlob(blob, filename);
     return rows.length;
 };
