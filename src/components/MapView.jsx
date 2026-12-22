@@ -173,8 +173,8 @@ function MapViewportController({
             lastBoundsKeyRef.current = boundsKey;
             try {
                 map.fitBounds(bounds, {
-                    paddingTopLeft: [42, hasBottomOverlay ? 64 : 48],
-                    paddingBottomRight: [42, hasBottomOverlay ? 225 : 48]
+                    paddingTopLeft: [32, hasBottomOverlay ? 56 : 48],
+                    paddingBottomRight: [hasBottomOverlay ? 58 : 42, hasBottomOverlay ? 172 : 48]
                 });
             } catch (err) {
                 console.warn('Map fitBounds error:', err);
@@ -309,6 +309,7 @@ const MapView = ({
     items,
     routeGeometry,
     routeSummary = null,
+    mobileRouteSummary = null,
     stopStatuses = {},
     nextStopIndex = -1,
     focusStop = null,
@@ -745,34 +746,22 @@ const MapView = ({
                 </div>
             )}
 
-            {isRouteActive && coords.length > 0 && (routeSummary || onOpenAllPoints || unresolvedCount > 0) && (
+            {isRouteActive && coords.length > 0 && (mobileRouteSummary || routeSummary || unresolvedCount > 0) && (
                 <div className="map-mobile-top-bar" aria-label="Resumo rápido da rota no mapa">
-                    {routeSummary && (
+                    {(mobileRouteSummary || routeSummary) && (
                         <span className="map-overlay-card map-mobile-summary-chip tabular-nums">
-                            {routeSummary}
+                            {mobileRouteSummary || routeSummary}
                         </span>
                     )}
-                    <div className="map-mobile-top-actions">
-                        {unresolvedCount > 0 && onOpenIssuesFix && (
-                            <button
-                                type="button"
-                                className="map-overlay-card map-overlay-ctrl-btn map-overlay-ctrl-warn"
-                                onClick={onOpenIssuesFix}
-                            >
-                                Corrigir {unresolvedCount}
-                            </button>
-                        )}
-                        {onOpenAllPoints && (
-                            <button
-                                type="button"
-                                className="map-overlay-card map-overlay-ctrl-btn"
-                                onClick={onOpenAllPoints}
-                            >
-                                <ExternalLink size={13} aria-hidden="true" />
-                                <span>Maps / KML</span>
-                            </button>
-                        )}
-                    </div>
+                    {unresolvedCount > 0 && onOpenIssuesFix && (
+                        <button
+                            type="button"
+                            className="map-overlay-card map-overlay-ctrl-btn map-overlay-ctrl-warn"
+                            onClick={onOpenIssuesFix}
+                        >
+                            Corrigir {unresolvedCount}
+                        </button>
+                    )}
                 </div>
             )}
 
@@ -789,8 +778,8 @@ const MapView = ({
                             title="Mostrar onde eu estou"
                             aria-label="Mostrar onde eu estou"
                         >
-                            <LocateFixed size={14} aria-hidden="true" />
-                            <span>Onde estou</span>
+                            <LocateFixed size={16} aria-hidden="true" />
+                            <span className="map-ctrl-label">Onde estou</span>
                         </button>
                     )}
                     {hasFocusTarget && (
@@ -804,8 +793,8 @@ const MapView = ({
                             title="Aproximar da entrega atual"
                             aria-label="Aproximar da entrega atual"
                         >
-                            <Crosshair size={14} aria-hidden="true" />
-                            <span>Entrega atual</span>
+                            <Crosshair size={16} aria-hidden="true" />
+                            <span className="map-ctrl-label">Entrega atual</span>
                         </button>
                     )}
                     {coords.length > 0 && (
@@ -819,8 +808,8 @@ const MapView = ({
                             title="Ver toda a rota no mapa"
                             aria-label="Ver toda a rota no mapa"
                         >
-                            {hasFocusTarget ? <Maximize2 size={14} aria-hidden="true" /> : <LocateFixed size={14} aria-hidden="true" />}
-                            <span>{hasFocusTarget ? 'Rota toda' : 'Centralizar'}</span>
+                            {hasFocusTarget ? <Maximize2 size={16} aria-hidden="true" /> : <LocateFixed size={16} aria-hidden="true" />}
+                            <span className="map-ctrl-label">{hasFocusTarget ? 'Rota toda' : 'Centralizar'}</span>
                         </button>
                     )}
                 </div>

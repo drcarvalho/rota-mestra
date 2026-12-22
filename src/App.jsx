@@ -728,6 +728,11 @@ function App() {
     return parts.join(' · ');
   }, [optimizedKm, optimizedMin, totalWithServiceMin, etaClock, savedKm, savedPct, estimatedFuelCost]);
 
+  const mobileRouteSummary = useMemo(() => {
+    if (optimizedKm === null || optimizedMin === null) return '';
+    return `${optimizedKm.toFixed(1).replace('.', ',')} km · ${totalWithServiceMin} min`;
+  }, [optimizedKm, optimizedMin, totalWithServiceMin]);
+
   const currentStopProgress = useMemo(() => {
     if (!currentStopInfo?.itemIds) return null;
     const total = currentStopInfo.itemIds.length;
@@ -815,7 +820,7 @@ function App() {
         isMobile={isMobile}
         hasItems={items.length > 0}
         isDarkMode={isDarkMode}
-        betaBannerDismissed={betaBannerDismissed}
+        betaBannerDismissed={betaBannerDismissed || (isMobile && status === 'ready' && mobileView === 'map')}
         onResetWorkspace={resetWorkspace}
         onToggleTheme={toggleTheme}
         onOpenPlans={() => setShowPlans(true)}
@@ -1302,6 +1307,7 @@ function App() {
                 items={items}
                 routeGeometry={routeInfo?.geometry}
                 routeSummary={routeSummaryLine}
+                mobileRouteSummary={mobileRouteSummary}
                 stopStatuses={stopStatuses}
                 nextStopIndex={currentIdx}
                 focusStop={currentItem}
@@ -1368,6 +1374,11 @@ function App() {
                 onSnapStopToGps={handleSnapStopToCurrentGps}
                 onCopyText={handleCopyText}
                 onOpenPackageFinder={() => setShowPackageFinder(true)}
+                onOpenAllPoints={() => {
+                  setActiveTab('optimizer');
+                  setReadyView('export');
+                  setMobileView('panel');
+                }}
                 onShareDaySummary={shareDaySummary}
               />
             </Suspense>
